@@ -67,9 +67,103 @@ impl Heir {
     }
 }
 
+fn find(belts: &[Belt], id: u32) -> Option<&Belt> {
+    belts.iter().find(|belt| belt.id == id)
+}
+
+/// The belts that take over the first stretch of this one when it is taken up, each with its
+/// part, from the start on. The one that is ready first takes all up to where it leaves, so
+/// that no belt ever waits for another that is still being laid. Those that leave further on
+/// then leave that one, and the same goes for them.
+fn heirs(belts: &[Belt], id: u32, step: u32) -> Vec<Heir> {
+    let leaving = |after: usize| {
+        belts.iter().filter_map(move |belt| {
+            let split = belt.split.filter(|split| split.belt == id)?;
+            (split.place > after).then_some((belt, split.place))
+        })
+    };
+    let mut heirs = Vec::new();
+    let mut after = 0;
+    // Of those that are ready the last one, which leaves the others where they are.
+    while let Some((belt, up_to)) =
+        leaving(after).min_by_key(|&(belt, place)| (belt.ready_on_step.max(step), Reverse(place)))
+    {
+        let belt = belt.id;
+        heirs.push(Heir { belt, after, up_to });
+        after = up_to;
+    }
+    heirs
+}
+
+/// The metal that taking up this belt would give back now: what the belts there are worth less
+/// without it.
+fn refund(
+    belts: &[Belt],
+    belt: &Belt,
+    step: u32,
+    rules: &BeltRules,
+    splits: Option<&SplitRules>,
+    percent: u32,
+) -> u32 {
+    if belt.waits {
+        return rules.price(&belt.line);
+    }
+    let heirs = heirs(belts, belt.id, step);
+    if belt
+        .line
+        .is_cut_after(heirs.last().map_or(0, |heir| heir.up_to))
+    {
+        return 0;
+    }
+    // The first heir starts where this one does, so if that is at a building, a split is gone.
+    let split = belt.split.is_some() || !heirs.is_empty();
+    let splitting = splits.filter(|_| split).map_or(0, |splits| splits.metal);
+    let stays = heirs.iter().map(|heir| {
+        let own = find(belts, heir.belt).expect(KNOWN).line.length();
+        rules.price_of(own + heir.length() as u32) - rules.price_of(own)
+    });
+    let worth = rules.price(&belt.line) + splitting;
+    worth.saturating_sub(stays.sum()) * percent / 100
+}
+
+/// Gives the first stretch of a belt that is gone to those that need it, and returns them.
+fn pass_on(belts: &mut [Belt], gone: &Belt, rules: &BeltRules, step: u32) -> Vec<u32> {
+    let heirs = heirs(belts, gone.id, step);
+    for belt in belts.iter_mut() {
+        let Some(split) = &mut belt.split else {
+            continue;
+        };
+        if split.belt != gone.id {
+            // It leaves one of them, whose line gets longer at its start.
+            if let Some(heir) = heirs.iter().find(|heir| heir.belt == split.belt) {
+                split.place += heir.length();
+            }
+            continue;
+        }
+        let own = heirs.iter().position(|heir| heir.belt == belt.id);
+        if let Some(index) = own {
+            belt.line
+                .go_on_from(&gone.line, heirs[index].after, split.place);
+            // What is taken up need not be finished first.
+            let whole = step + rules.steps_to_lay(&belt.line);
+            belt.ready_on_step = belt.ready_on_step.max(gone.ready_on_step).min(whole);
+            belt.split = match index.checked_sub(1) {
+                None => gone.split,
+                Some(before) => Some(Split {
+                    belt: heirs[before].belt,
+                    place: heirs[before].length(),
+                }),
+            };
+        } else if let Some(heir) = heirs.iter().find(|heir| split.place <= heir.up_to) {
+            (split.belt, split.place) = (heir.belt, split.place - heir.after);
+        }
+    }
+    heirs.iter().map(|heir| heir.belt).collect()
+}
+
 impl Chains {
     fn belt(&self, id: u32) -> Option<&Belt> {
-        self.belts.iter().find(|belt| belt.id == id)
+        find(&self.belts, id)
     }
 
     /// Whether goods can go along this belt, all the way from the building where they start.
@@ -109,33 +203,7 @@ impl Chains {
         }
     }
 
-    /// The belts that take over the first stretch of this one when it is taken up, each with its
-    /// part, from the start on. The one that is ready first takes all up to where it leaves, so
-    /// that no belt ever waits for another that is still being laid. Those that leave further on
-    /// then leave that one, and the same goes for them.
-    fn heirs(&self, id: u32) -> Vec<Heir> {
-        let step = self.flows.step();
-        let leaving = |after: usize| {
-            self.belts.iter().filter_map(move |belt| {
-                let split = belt.split.filter(|split| split.belt == id)?;
-                (split.place > after).then_some((belt, split.place))
-            })
-        };
-        let mut heirs = Vec::new();
-        let mut after = 0;
-        // Of those that are ready the last one, which leaves the others where they are.
-        while let Some((belt, up_to)) = leaving(after)
-            .min_by_key(|&(belt, place)| (belt.ready_on_step.max(step), Reverse(place)))
-        {
-            let belt = belt.id;
-            heirs.push(Heir { belt, after, up_to });
-            after = up_to;
-        }
-        heirs
-    }
-
-    /// The metal that taking up this belt would give back now: what the belts there are worth less
-    /// without it.
+    /// The metal that taking up this belt would give back now.
     pub(super) fn refund(
         &self,
         belt: &Belt,
@@ -143,25 +211,7 @@ impl Chains {
         splits: Option<&SplitRules>,
         percent: u32,
     ) -> u32 {
-        if belt.waits {
-            return rules.price(&belt.line);
-        }
-        let heirs = self.heirs(belt.id);
-        if belt
-            .line
-            .is_cut_after(heirs.last().map_or(0, |heir| heir.up_to))
-        {
-            return 0;
-        }
-        // The first heir starts where this one does, so if that is at a building, a split is gone.
-        let split = belt.split.is_some() || !heirs.is_empty();
-        let splitting = splits.filter(|_| split).map_or(0, |splits| splits.metal);
-        let stays = heirs.iter().map(|heir| {
-            let own = self.belt(heir.belt).expect(KNOWN).line.length();
-            rules.price_of(own + heir.length() as u32) - rules.price_of(own)
-        });
-        let worth = rules.price(&belt.line) + splitting;
-        worth.saturating_sub(stays.sum()) * percent / 100
+        refund(&self.belts, belt, self.flows.step(), rules, splits, percent)
     }
 
     /// The metal that taking up every belt of this building, one after the other, gives back. Each
@@ -173,56 +223,25 @@ impl Chains {
         splits: Option<&SplitRules>,
         percent: u32,
     ) -> u32 {
-        let mut left = self.clone();
+        // Only belts from the same building can share a stretch, so the others don't matter.
+        let joined = || self.belts.iter().filter(|belt| belt.joins(building));
+        let matters = |belt: &&Belt| joined().any(|one| one.from == belt.from);
+        let mut left: Vec<Belt> = self.belts.iter().filter(matters).cloned().collect();
+        let step = self.flows.step();
         let mut metal = 0;
-        while let Some(index) = left.belts.iter().position(|belt| belt.joins(building)) {
-            metal += left.refund(&left.belts[index], rules, splits, percent);
-            let gone = left.belts.remove(index);
-            left.pass_on(&gone, rules, self.flows.step());
+        while let Some(index) = left.iter().position(|belt| belt.joins(building)) {
+            metal += refund(&left, &left[index], step, rules, splits, percent);
+            let gone = left.remove(index);
+            pass_on(&mut left, &gone, rules, step);
         }
         metal
     }
 
     /// Gives the first stretch of a belt that has just been taken up to those that need it.
     pub(super) fn hand_over(&mut self, gone: &Belt, rules: &BeltRules, step: u32) {
-        for heir in self.pass_on(gone, rules, step) {
+        for heir in pass_on(&mut self.belts, gone, rules, step) {
             self.belt_changed(heir, step);
         }
-    }
-
-    /// The same without the flows. Returns the belts that got a part.
-    fn pass_on(&mut self, gone: &Belt, rules: &BeltRules, step: u32) -> Vec<u32> {
-        let heirs = self.heirs(gone.id);
-        for belt in &mut self.belts {
-            let Some(split) = &mut belt.split else {
-                continue;
-            };
-            if split.belt != gone.id {
-                // It leaves one of them, whose line gets longer at its start.
-                if let Some(heir) = heirs.iter().find(|heir| heir.belt == split.belt) {
-                    split.place += heir.length();
-                }
-                continue;
-            }
-            let own = heirs.iter().position(|heir| heir.belt == belt.id);
-            if let Some(index) = own {
-                belt.line
-                    .go_on_from(&gone.line, heirs[index].after, split.place);
-                // What is taken up need not be finished first.
-                let whole = step + rules.steps_to_lay(&belt.line);
-                belt.ready_on_step = belt.ready_on_step.max(gone.ready_on_step).min(whole);
-                belt.split = match index.checked_sub(1) {
-                    None => gone.split,
-                    Some(before) => Some(Split {
-                        belt: heirs[before].belt,
-                        place: heirs[before].length(),
-                    }),
-                };
-            } else if let Some(heir) = heirs.iter().find(|heir| split.place <= heir.up_to) {
-                (split.belt, split.place) = (heir.belt, split.place - heir.after);
-            }
-        }
-        heirs.iter().map(|heir| heir.belt).collect()
     }
 
     /// The belts that share a stretch with others, each with the first belt of its group.

@@ -120,25 +120,16 @@
     {
       "name": "extra_plates",
       "on": false,
-      "metal": 40,
-      "rare_metal": 0,
-      "changes": { "fighter": { "health_percent": 127, "reach_percent": 100 } }
-    },
-    {
-      "name": "double_armor",
-      "on": false,
-      "needs": "extra_plates",
-      "metal": 40,
-      "rare_metal": 10,
-      "changes": { "fighter": { "health_percent": 200, "reach_percent": 100 } }
+      "metal": 60,
+      "rare_metal": 5,
+      "changes": { "fighter": { "health_percent": 300, "reach_percent": 100 } }
     },
     {
       "name": "long_gun",
       "on": false,
-      "needs": "extra_plates",
-      "metal": 40,
-      "rare_metal": 10,
-      "changes": { "fighter": { "health_percent": 100, "reach_percent": 200 } }
+      "metal": 60,
+      "rare_metal": 5,
+      "changes": { "fighter": { "health_percent": 100, "reach_percent": 150 } }
     }
   ]
 }

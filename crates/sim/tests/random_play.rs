@@ -437,15 +437,10 @@ impl Random {
             }
             _ if now.upgrades.is_some() && self.one_in(4) => {
                 let UpgradesView { parts, fitted, .. } = now.upgrades.as_ref().unwrap();
-                // Chance alone hardly ever finds the one thing that can have a second step, or a
-                // fighter that is home.
+                // Chance alone hardly ever finds the one thing that can have a second step.
                 let mut target = None;
-                if let Some(fighters) = &now.fighters
-                    && self.one_in(2)
-                {
-                    let at_pad = |one: &&FighterView| (one.x, one.y) == (now.pad.x, now.pad.y);
-                    let home = fighters.all.iter().find(at_pad);
-                    target = home.map(|one| (UpgradeTarget::Fighter, one.id));
+                if now.fighters.is_some() && self.one_in(2) {
+                    target = Some((UpgradeTarget::Fighter, 0));
                 } else if !fitted.is_empty() && self.one_in(2) {
                     let one = &fitted[self.between(0, fitted.len() as i32 - 1) as usize];
                     target = Some((one.on, one.id));
@@ -482,8 +477,8 @@ impl Random {
                 let building_to_fit = if at_outpost {
                     Some(0)
                 } else if for_fighter {
-                    let all = now.fighters.iter().flat_map(|all| &all.all);
-                    all.map(|one| one.id).next_back()
+                    // Sometimes it asks for one alone, which is refused.
+                    Some(u32::from(self.one_in(4)))
                 } else {
                     building_to_fit
                 };
@@ -1720,21 +1715,31 @@ fn check_fighters(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u
     let on_order_of = |now: &Snapshot| now.rams.as_ref().map(|rams| rams.ready_at_steps.clone());
     let mut rams_on_order = on_order_of(before).unwrap_or_default();
     let mut full: BTreeMap<u32, u32> = was.all.iter().map(|one| (one.id, one.max_health)).collect();
+    let all_rams = before.rams.iter().flat_map(|rams| &rams.all);
+    let mut rams: BTreeSet<u32> = all_rams.map(|ram| ram.fighter).collect();
+    // A new one has the part too.
+    let part = before.upgrades.as_ref().and_then(|all| {
+        let mut fitted = all.fitted.iter();
+        let has = fitted.find(|one| one.on == UpgradeTarget::Fighter)?;
+        all.parts.iter().find(|part| part.upgrade == has.upgrade)
+    });
+    let mut of_new = part.map_or(is.max_health, |part| part.max_health.unwrap());
     for event in events {
         if let EventKind::Upgrades(UpgradeEvent::UpgradeFitted {
             upgrade,
             on: UpgradeTarget::Fighter,
-            id,
             ..
         }) = &event.kind
         {
-            // What a part adds is whole, and a weaker one leaves no more than it can hold.
+            // It is for every one but the rams, and what it adds is whole.
             let parts = &after.upgrades.as_ref().unwrap().parts;
             let part = parts.iter().find(|part| part.upgrade == *upgrade).unwrap();
             let now = part.max_health.unwrap();
-            let old = full.insert(*id, now).unwrap_or(is.max_health);
-            let left = all.get_mut(id).unwrap();
-            *left = (*left + now.saturating_sub(old)).min(now);
+            for (id, left) in all.iter_mut().filter(|(id, _)| !rams.contains(*id)) {
+                let old = full.insert(*id, now).unwrap();
+                *left = (*left + now.saturating_sub(old)).min(now);
+            }
+            of_new = now;
         }
         if let EventKind::Fighters(
             FighterEvent::EnemyHitFighter {
@@ -1774,6 +1779,7 @@ fn check_fighters(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u
                 let health = after.rams.as_ref().unwrap().max_health;
                 assert_eq!(all.insert(*fighter, health), None, "seed {seed}");
                 full.insert(*fighter, health);
+                rams.insert(*fighter);
                 continue;
             }
             _ => continue,
@@ -1782,7 +1788,8 @@ fn check_fighters(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u
             FighterEvent::FighterBought { ready_at_step, .. } => on_order.push(ready_at_step),
             FighterEvent::FighterReady { fighter, .. } => {
                 assert_eq!(on_order.remove(0), event.step, "seed {seed}");
-                assert_eq!(all.insert(fighter, is.max_health), None, "seed {seed}");
+                assert_eq!(all.insert(fighter, of_new), None, "seed {seed}");
+                full.insert(fighter, of_new);
             }
             FighterEvent::FighterLost { fighter, .. } => {
                 assert_eq!(all.remove(&fighter), Some(0), "seed {seed}");
@@ -1800,8 +1807,8 @@ fn check_fighters(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u
     assert_eq!(rams_on_order, ready_at_steps, "seed {seed}");
     assert!(is.all.len() + on_order.len() + rams_on_order.len() <= is.most as usize);
     let is_there = |ram: &RamView| is.all.iter().any(|one| one.id == ram.fighter);
-    let mut rams = after.rams.iter().flat_map(|rams| &rams.all);
-    assert!(rams.all(is_there), "seed {seed}");
+    let mut still = after.rams.iter().flat_map(|rams| &rams.all);
+    assert!(still.all(is_there), "seed {seed}");
     assert!(
         is.all.iter().map(|one| &one.id).eq(all.keys()),
         "seed {seed}"
@@ -1812,7 +1819,7 @@ fn check_fighters(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u
             one.health > 0 && (all[&one.id]..=mended).contains(&one.health),
             "seed {seed}: health changed without an event: {one:?}"
         );
-        let most = full.get(&one.id).unwrap_or(&is.max_health);
+        let most = &full[&one.id];
         assert!(
             one.max_health == *most && one.health <= *most,
             "seed {seed}: {one:?}"
@@ -2031,9 +2038,6 @@ fn check_upgrades(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u
     for event in events {
         if let EventKind::Buildings(BuildingEvent::BuildingRemoved { building, .. }) = event.kind {
             expected.retain(|one| (one.on, one.id) != (UpgradeTarget::Building, building));
-        }
-        if let EventKind::Fighters(FighterEvent::FighterLost { fighter, .. }) = event.kind {
-            expected.retain(|one| (one.on, one.id) != (UpgradeTarget::Fighter, fighter));
         }
         if let EventKind::Upgrades(UpgradeEvent::UpgradeFitted {
             upgrade, on, id, ..
@@ -3110,6 +3114,10 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         if (seed / 2).is_multiple_of(2) {
             rules = with_trainings(rules);
             carried.trainings = vec![Training::Rally];
+        } else {
+            // Most of it is found or destroyed before the second fall is over.
+            let all = &mut rules.lasting.as_mut().unwrap().lost_property;
+            all[0].gone_after_fall = 1;
         }
         carried.upgrades = LastingUpgrade::ALL.map(|upgrade| (upgrade, 1)).into();
         carried.danger = 3;
@@ -3397,7 +3405,7 @@ fn random_orders_never_break_a_run() {
             && reached.lobbers_left > 0
             && reached.fighters_bought > 0
             && reached.fighters_upgraded > 0
-            && (["double_armor", "long_gun", "long_barrel", "armored_mount"].iter())
+            && (["extra_plates", "long_gun", "long_barrel", "armored_mount"].iter())
                 .all(|part| reached.choices_fitted.contains(*part))
             && reached.fighters_lost > 0
             && reached.fighters_lost_to_slag > 0

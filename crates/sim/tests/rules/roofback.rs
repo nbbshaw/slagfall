@@ -15,8 +15,9 @@ use slagfall_sim::{
 const ROOF: EnemyKind = EnemyKind::Roofback;
 
 /// The wave of fall 7 is two marchers, a roofback and a last marcher.
+/// The roofback is slower than the shipped one, so that marchers soon catch up with it.
 fn rules_with_roofbacks() -> Rules {
-    only(ROOF, |_| {})
+    only(ROOF, |kind| kind.numbers.speed_per_second = 180)
 }
 
 fn away(one: (i32, i32), other: (i32, i32)) -> f64 {

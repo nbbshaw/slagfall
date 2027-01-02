@@ -10,7 +10,7 @@
     "ignores": ["wall"],
     "climb_seconds": 1,
     "numbers": {
-      "health": 60,
+      "health": 90,
       "speed_per_second": 512,
       "reach": 384,
       "pad_damage_per_second": 1,
@@ -33,7 +33,7 @@
     },
     "numbers": {
       "health": 200,
-      "speed_per_second": 180,
+      "speed_per_second": 240,
       "reach": 384,
       "pad_damage_per_second": 1,
       "crew_damage_per_second": 5,

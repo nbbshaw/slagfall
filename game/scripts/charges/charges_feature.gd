@@ -57,7 +57,8 @@ func show_choice(crew: int, _thing: int, _placing: bool) -> void:
 		var place := ChargeWords.place(one, _snapshot)
 		if not place.has_enough:
 			line = tr("charges.too_few")
-		elif ChargeWords.guns_go_short(place.building, [one.id] + orders.chosen_crews(), _snapshot):
+		elif ChargeWords.guns_go_short(place.building, [one.id] + orders.chosen_crews(), _snapshot) \
+				or not ChargeWords.mortars_miss(place.building, _snapshot).is_empty():
 			line = tr("charges.price.guns")
 		if not place.found:
 			_why_not = tr("charges.nothing_makes_it").format(words)

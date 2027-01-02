@@ -23,10 +23,10 @@ func _ready() -> void:
 	_repair.pressed.connect(repair_pressed.emit)
 
 
-func show_offer(words: String, metal: int, allowed: bool) -> void:
+func show_offer(words: String, price: String, allowed: bool) -> void:
 	_show_only([_buy])
 	_say(words, WIDE if _is_low() else WIDTH)
-	_buy.text = tr("trucks.buy").format({"metal": metal})
+	_buy.text = price
 	_buy.disabled = not allowed
 	_appear()
 

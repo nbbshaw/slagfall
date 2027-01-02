@@ -477,10 +477,18 @@ func _say_what_is_new() -> void:
 	_uncovered = 0
 
 
+## Later, so that it joins what the same step says about the coming fall.
+func _warn_of_heavy_falls() -> void:
+	var words := CalmLength.heavy_falls(_sim.snapshot())
+	if not words.is_empty():
+		_hud.notice.add_news(words)
+
+
 func _on_phase_started(event: Dictionary) -> void:
 	match event.phase:
 		"calm":
 			_awaiting.clear()
+			_warn_of_heavy_falls.call_deferred()
 		"warning":
 			_slowed_for.clear()
 			_report.start_fall(event.fall)

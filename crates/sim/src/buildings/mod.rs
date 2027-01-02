@@ -20,7 +20,6 @@ use crate::point::Point;
 use crate::save::ensure;
 use crate::shields::Toll;
 use crate::sim::{Sim, on_map};
-use crate::upgrades::UpgradeTarget;
 use crate::{
     EventKind, FinishedReason, MAP_SIZE, RefusedReason, Rules, STEPS_PER_SECOND, UNITS_PER_TILE,
 };
@@ -559,7 +558,7 @@ impl Sim {
             self.end_tasks(task, FinishedReason::BuildingRemoved);
         }
         self.gun_removed(id);
-        self.upgrade_removed(UpgradeTarget::Building, id);
+        self.upgrade_removed(id);
         Ok(())
     }
 

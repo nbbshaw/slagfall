@@ -1,7 +1,7 @@
 //! Vents: rare metal far from the pad, for as long as salvage lasts.
 
 use slagfall_planet::{Planet, PlanetSize, RegionKind, RegionPos};
-use slagfall_sim::{CarryEvent, Snapshot, VentEvent, VentPlace, VentRules, VentsView};
+use slagfall_sim::{CarryEvent, CrewView, Snapshot, VentEvent, VentPlace, VentRules, VentsView};
 
 use super::trucks::{build, take, with_trucks};
 use super::*;
@@ -494,4 +494,38 @@ fn rules_that_do_not_fit_are_refused() {
         },
         "walk_around",
     );
+}
+
+/// Crews set off for home by themselves only as the warning begins.
+#[test]
+fn a_crew_too_far_out_for_the_warning_learns_in_calm_when_to_leave() {
+    let leaves = |warning_seconds: u32| {
+        let mut rules = with_vents(1);
+        rules.phases.warning_seconds = warning_seconds;
+        rules.phases.calm_seconds = vec![200];
+        let mut sim = canyon(3, rules);
+        let VentPlace { x, y } = vents(&sim).places[0];
+        give(&mut sim, move_crew(1, x, y));
+        run(&mut sim, 1500);
+        let now = sim.snapshot();
+        assert_eq!(now.phase, Phase::Calm);
+        assert_eq!((now.crews[0].x, now.crews[0].y), (x, y));
+        let leave_by = |crew: &CrewView| crew.load.as_ref().unwrap().leave_by_step;
+        assert_eq!(leave_by(&now.crews[1]), None, "at home");
+        let left = leave_by(&now.crews[0]).map(|step| step - now.step);
+        if let Some(left) = left {
+            run(&mut sim, left);
+            give(&mut sim, Order::ShelterCrew { crew: 1 });
+            let fall = until(&mut sim, |now| now.phase == Phase::Fall);
+            assert!(!fall.is_empty());
+            let crew = &sim.snapshot().crews[0];
+            assert_eq!(
+                (crew.x, crew.y),
+                (sim.snapshot().pad.x, sim.snapshot().pad.y)
+            );
+        }
+        left
+    };
+    assert!(leaves(5).is_some());
+    assert_eq!(leaves(60), None);
 }

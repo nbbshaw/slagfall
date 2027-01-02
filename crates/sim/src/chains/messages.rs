@@ -147,6 +147,16 @@ pub struct BeltRefundView {
     pub metal: u32,
 }
 
+/// What mortars go short of for longer if goods are taken from this place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct MissedView {
+    /// A workshop or storehouse. `None` is the landing pad.
+    pub building: Option<u32>,
+    pub mortars: u32,
+    /// What they all still have room for together.
+    pub count: u32,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct DepositView {
     pub id: u32,

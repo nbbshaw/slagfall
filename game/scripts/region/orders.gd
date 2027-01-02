@@ -685,6 +685,8 @@ func _target(kind: String, thing: Dictionary) -> Dictionary:
 func _describe(pile: Dictionary) -> String:
 	if pile.get("scrap", false):
 		return tr("screen.pile.scrap").format({"metal": pile.metal})
+	if pile.get("vent", false):
+		return VentWords.open(_snapshot, steps_per_second)
 	var cools: bool = pile.cools_at_step != null and pile.rare_metal_after_cooling < pile.rare_metal
 	var text := tr("screen.pile.cooling" if cools else "screen.pile.steady")
 	var words := {"metal": pile.metal, "rare": pile.rare_metal}

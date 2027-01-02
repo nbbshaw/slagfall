@@ -3,6 +3,9 @@ extends RegionFeature
 ## Metal that crews carry home: how full each crew is, and the last moment to set off. Metal
 ## counts only once it is at the outpost.
 
+## How long before a crew has to set off in calm a message says so, in seconds.
+const SET_OFF_NOTICE := 15.0
+
 var _snapshot := {}
 var _steps_per_second := 1
 ## What was lost because the run ended first.
@@ -11,6 +14,8 @@ var _late := {"metal": 0, "rare": 0}
 var _is_told := false
 ## Whether a truck has gone on to another pile by itself in this run, which needs telling once.
 var _has_gone_on := false
+## The crews that were told to set off before this warning.
+var _told := {}
 
 
 func is_on(snapshot: Dictionary) -> bool:
@@ -22,6 +27,7 @@ func clear() -> void:
 	_late = {"metal": 0, "rare": 0}
 	_is_told = false
 	_has_gone_on = false
+	_told.clear()
 
 
 func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
@@ -34,6 +40,7 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 		notice_wanted.emit(tr("loads.started"))
 	_snapshot = snapshot
 	_steps_per_second = steps_per_second
+	_say_who_must_set_off()
 
 
 ## The last moment matters more than how full the crew is.
@@ -129,6 +136,24 @@ func _say_if_half_empty(event: Dictionary) -> void:
 			var away := at.distance_to(Vector2(pile.x, pile.y))
 			return away > 0.0 and away < home):
 		notice_wanted.emit(tr("loads.half_empty").format({"crew": crew.name, "held": held, "most": crew.load.most}))
+
+
+## Crews only set off by themselves as the warning begins. For those so far out that this is too
+## late, the message comes while there is still time.
+func _say_who_must_set_off() -> void:
+	if _snapshot.phase != "calm" or _snapshot.outcome != null:
+		_told.clear()
+		return
+	var names: Array[String] = []
+	var least := INF
+	for crew: Dictionary in _snapshot.crews:
+		var left := _seconds_to_leave(crew)
+		if crew.id not in _told and left >= 0 and left <= SET_OFF_NOTICE:
+			_told[crew.id] = true
+			names.append(crew.name)
+			least = minf(least, left)
+	if not names.is_empty():
+		notice_wanted.emit(tr("loads.must_set_off").format({"crews": Orders.names_of(names), "seconds": int(least)}))
 
 
 ## How long a crew can stay out, INF if being late costs nothing or it is on its way in time,

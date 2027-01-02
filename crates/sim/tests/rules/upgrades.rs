@@ -824,7 +824,7 @@ fn parts_for_guns_and_fighters_need_them() {
     };
     assert_eq!(offered(with(rules())), (0, 0));
     assert_eq!(offered(with(guns::rules_with_guns())), (3, 0));
-    assert_eq!(offered(with(fighters::rules_with_fighters())), (0, 3));
+    assert_eq!(offered(with(fighters::rules_with_fighters())), (0, 2));
 
     // Without guns nothing says that a building is none.
     let mut shed = with(buildings::with_buildings(rules()));

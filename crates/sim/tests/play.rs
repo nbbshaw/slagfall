@@ -118,6 +118,28 @@ fn players_upgrade_once_that_is_on() {
     assert_eq!(play(Plan::ABSENT), 0);
 }
 
+/// Both have the id 0, and a player without rigs has no use for a part for them.
+#[test]
+fn parts_for_rigs_are_not_counted_as_magnets() {
+    let mut rules = shipped_rules();
+    for part in &mut rules.upgrades.as_mut().unwrap().parts {
+        part.on = true;
+    }
+    let bought = |plan: Plan| {
+        let runs = (0..4).map(|seed| play(plan, seed, &rules, Region::flat()));
+        runs.fold((0, 0), |(parts, magnets), run| {
+            (parts + run.fighter_parts, magnets + run.magnets)
+        })
+    };
+    let (parts, magnets) = bought(Plan::CAREFUL);
+    assert!(parts > 0 && magnets == 0, "{parts}, {magnets}");
+    let without = Plan {
+        fighters: 0,
+        ..Plan::CAREFUL
+    };
+    assert_eq!(bought(without), (0, 0));
+}
+
 /// On more maps than the other tests, because one hundred of them give anything from 32 to 61
 /// percent of the damage. Two thousand give 45.
 #[test]

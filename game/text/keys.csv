@@ -60,6 +60,7 @@ keys.action.level_with_goods,,Pay for the level partly with powder,
 keys.action.order_metal,,Send powder for metal,"Only while the panel of the outpost is open, which the key for its next level does."
 keys.action.order_relief,,Send powder for a relief crew,The same. A relief crew is one more crew for a short time.
 keys.action.order_shield,,Send powder for the rare metal of a shield,"The same. The player picks a place for the shield next."
+keys.action.belt_first,,Let the chosen belt fill first or not,
 keys.action.remove_building,,Remove the chosen building,
 keys.action.move_gun,,Move the chosen gun,
 keys.action.load_gun,,Load the chosen gun with powder or not,
