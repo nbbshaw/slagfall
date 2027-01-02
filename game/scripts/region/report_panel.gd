@@ -3,6 +3,8 @@ extends PanelContainer
 ## Tells the player what a fall did, or how the run ended.
 
 signal play_again_pressed
+## The player wants to see Tally's lasting upgrades before playing again.
+signal upgrades_pressed
 ## All of the report shows now, or only its title.
 signal opened
 
@@ -30,6 +32,9 @@ var room := INF:
 			_fit_height()
 
 var _run_over := false
+## Whether a pick waits, so that the button leads to it, and whether the player has any upgrades.
+var _pick_waits := false
+var _has_upgrades := false
 
 @onready var _title: Label = %ReportTitle
 @onready var _text: Label = %ReportText
@@ -37,10 +42,12 @@ var _run_over := false
 @onready var _lines: Control = $Lines
 @onready var _words: Control = _scroll.get_child(0)
 @onready var button: Button = %ReportButton
+@onready var _upgrades: Button = %ReportUpgrades
 
 
 func _ready() -> void:
 	button.pressed.connect(press_button)
+	_upgrades.pressed.connect(upgrades_pressed.emit)
 	# Turning a phone changes how much room there is.
 	get_window().size_changed.connect(_fit_height)
 	_words.minimum_size_changed.connect(_fit_height)
@@ -73,8 +80,11 @@ func is_open() -> bool:
 ## Shows the whole report, or only its title.
 func open(whole: bool) -> void:
 	_scroll.visible = whole
-	button.text = tr("screen.report.play_again" if _run_over
-			else "screen.report.close" if whole else "screen.report.details")
+	_upgrades.visible = _run_over and _has_upgrades and not _pick_waits
+	if _run_over:
+		button.text = tr("lasting.report.pick") if _pick_waits else LastingWords.start_button(tr("screen.report.play_again"))
+	else:
+		button.text = tr("screen.report.close" if whole else "screen.report.details")
 	opened.emit()
 
 
@@ -92,6 +102,14 @@ func _fit_height() -> void:
 	if height > room - rest:
 		height = minf(height, maxf(room - rest, LEAST_HEIGHT))
 	_scroll.custom_minimum_size.y = height
+
+
+## Says what Tally's lasting upgrades have for the player once the run is over.
+func offer_upgrades(pick_waits: bool, has_any: bool) -> void:
+	_pick_waits = pick_waits
+	_has_upgrades = has_any
+	if _run_over:
+		open(is_open())
 
 
 ## Everything but the words: the title, its button and the edges.

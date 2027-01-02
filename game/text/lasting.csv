@@ -1,0 +1,90 @@
+keys,?plural,en,_notes
+lasting.title,,Tally's upgrades,"Heading of the list of what Tally, the ship's computer, keeps for every later run."
+lasting.cause.machines,,Outpost lost to machines,Title of the page with the pick. At most 40 letters. NOT A JOKE. Machines did at least half of the harm in the last two falls.
+lasting.cause.crews_down,,Outpost lost: too many crews down,Title of the page with the pick. At most 40 letters. NOT A JOKE. Two crews or more were down as the run ended.
+lasting.cause.no_metal,,Outpost lost: too little metal,Title of the page with the pick. At most 40 letters. NOT A JOKE.
+lasting.cause.big_hit,,Outpost lost to large slag,Title of the page with the pick. At most 40 letters. NOT A JOKE. The last hit was slag of size 3 or more.
+lasting.cause.no_cover,,Outpost lost: no shield stopped the slag,"Title of the page with the pick. At most 40 letters. NOT A JOKE. Also used when no other cause fits, so it must be true for a broken shield too."
+lasting.cause.won,,The outpost came through. You won.,Title of the page with the pick. At most 40 letters. NOT A JOKE.
+lasting.cause.not_secured,,"Outpost stands, region not taken",Title of the page with the pick. At most 40 letters. NOT A JOKE.
+lasting.cause.given_up,,You ended this run early,"Title of the page with the pick. At most 40 letters. NOT A JOKE. The player gave the run up, or a new run took its place."
+lasting.cause.unknown,,That run is over,Title of the page with the pick. At most 40 letters. NOT A JOKE. For a cause of null: another version of the game knows how the run ended.
+lasting.ask.lost.1,,The form asks: what would have helped? It leaves one line for the answer.,"Under the title after a lost outpost. Tally speaks. May joke about the form, never about the loss. These take turns."
+lasting.ask.lost.2,,"There is a box for advice on the form. It is small, so choose one thing.","Under the title after a lost outpost. Tally speaks. May joke about the form, never about the loss. These take turns."
+lasting.ask.lost.3,,The claim is filed. A reply takes 61 years. This part we can do today.,"Under the title after a lost outpost. Tally speaks. May joke about the form, never about the loss. These take turns."
+lasting.ask.lost.plain,,The form asks: what would have helped?,"NOT A JOKE. Takes the place of the three above, for players who turned the jokes down. Never say that the player should have known."
+lasting.ask.other.1,,I am packing for next time. There is room for one more thing.,Under the title after any other run. Tally speaks. These take turns.
+lasting.ask.other.2,,No claim to file. I have some time to improve the form.,Under the title after any other run. Tally speaks. These take turns.
+lasting.ask.other.plain,,What should we bring next time?,"NOT A JOKE. Takes the place of the two above, for players who turned the jokes down."
+lasting.pick,,Pick one upgrade. It stays for every later run.,Above the two or three upgrades on the card.
+lasting.pick.last,,One upgrade is left. It stays for every later run.,The same when only one is offered.
+lasting.waiting,lasting.waiting.many,You have {count} more pick after this one.,When several runs have a pick waiting.
+,,You have {count} more picks after this one.,
+lasting.fits,,Fits this loss,Mark on the one upgrade that fits what cost the run. At most three short words.
+lasting.later,,Pick later,Button. Closes the card. The same three wait until the player picks.
+lasting.later.about,,Your pick waits. You find it under Tally's upgrades.,A message after pressing Pick later. Use the heading of the list.
+lasting.no_pick,,"This run was too short to count, so it brings no upgrade.","At the end of a run that ended too early to count. Not for a file that cannot be read, or when every upgrade is owned."
+lasting.grace_period,,Grace period,"Name of an upgrade for Tally, the ship's computer."
+lasting.grace_period.about,,"Once a run, a hit that would destroy the outpost leaves it standing with very little health. Repair it at once.","What it does, on the card and in the list."
+lasting.grace_period.picked,,Filed. There is now a box for 'almost'.,"A JOKE, right after the pick. Tally speaks. Use lasting.picked instead when the jokes are turned down."
+lasting.longer_form,,Longer form,"Name of an upgrade for Tally, the ship's computer."
+lasting.longer_form.about,,Training cards have one more choice. The first training you buy in each run is free.,"What it does, on the card and in the list."
+lasting.longer_form.picked,,Filed. The form is longer now. I am pleased.,"A JOKE, right after the pick. Tally speaks. Use lasting.picked instead when the jokes are turned down."
+lasting.lost_property,,Lost property,"Name of an upgrade for Tally, the ship's computer."
+lasting.lost_property.about,,"Each run starts with a packed gun far out on the map. Fetch it by the end of fall {fall}, before slag hits it.","What it does, on the card and in the list. {fall} is gone_after_fall."
+lasting.lost_property.picked,,"Filed. One gun, listed as mislaid. I know exactly where it is.","A JOKE, right after the pick. Tally speaks. Use lasting.picked instead when the jokes are turned down."
+lasting.checked_twice,,Checked twice,"Name of an upgrade for Tally, the ship's computer."
+lasting.checked_twice.about,,"As a warning starts, you see exactly where the largest piece lands, and its size. In a shower: the nearest piece, without its size.","What it does, on the card and in the list."
+lasting.checked_twice.picked,,Filed. I will check twice. I was going to anyway.,"A JOKE, right after the pick. Tally speaks. Use lasting.picked instead when the jokes are turned down."
+lasting.familiar_face,,Familiar face,"Name of an upgrade for Tally, the ship's computer."
+lasting.familiar_face.about,,Someone from your last run joins your first crew. That crew works at {percent}% and starts with the Padded suit.,"What it does, on the card and in the list. {percent} is work_percent, such as 150."
+lasting.familiar_face.picked,,Filed. I have kept a seat free.,"A JOKE, right after the pick. Tally speaks. Use lasting.picked instead when the jokes are turned down."
+lasting.handover_notes,,Handover notes,"Name of an upgrade for Tally, the ship's computer."
+lasting.handover_notes.about,,Each run starts with one training from your last run. It counts toward the most you can have.,"What it does, on the card and in the list."
+lasting.handover_notes.picked,,Filed. Your notes are the first thing I will unpack.,"A JOKE, right after the pick. Tally speaks. Use lasting.picked instead when the jokes are turned down."
+lasting.picked,,Filed. It counts from the next run on.,"NOT A JOKE. Takes the place of the six lines that end in .picked, for players who turned the jokes down."
+lasting.none,,Tally has no upgrades yet.,In the list. The next line follows.
+lasting.how,,"You pick one after a win, after losing the outpost from fall {lost} on, or after ending a run from fall {ended} on.",Under the list. {lost} is losses_count_from_fall and {ended} is giving_up_counts_from_fall.
+lasting.start.handover_notes,,Handover notes: you start with {training}.,"A message as a run starts. {training} is a name, or a list of names."
+lasting.start.familiar_face,,"{name} is back, in {crew}. That crew works at {percent}%.","A message as a run starts. {name} is a person, {crew} a crew. Never call them a leader."
+lasting.start.lost_property,,"A packed gun lies far out. Fetch it by the end of fall {fall}, or it is gone.",A message as a run starts.
+lasting.gun.map,,Packed gun: gone after fall {fall},On the map over the gun. Keep it short.
+lasting.gun.fetched,,The packed gun is yours now.,"A message. A crew has packed it up, or set it up on the spot."
+lasting.gun.destroyed,,Slag destroyed the packed gun before a crew fetched it.,A message and a line in the report.
+lasting.gun.expired,,Nobody fetched the packed gun in time. It is gone.,A message and a line in the report.
+lasting.spared,,Grace period saved the outpost. It has {health} health left. Repair it now.,A message right after the hit that would have ended the run. It works once a run.
+lasting.checked.map,,Checked,On the map at the zone that Tally checked. One short word.
+lasting.checked,,"Tally checked the largest piece: it lands right here, size {size}.","About that zone. Small slag is size 1, medium 2, large 3 and huge 4."
+lasting.checked.shower,,"Tally checked the place of this piece, not its size.","The same in a shower. NEVER say or hint how large it is, or that a huge piece is hidden."
+lasting.free,,Free,"In place of the price on a training card: the first one bought, with Longer form."
+lasting.did.title,,What Tally's upgrades did,Heading above the next lines.
+lasting.did.grace_period,,Grace period saved the outpost once.,"At the end of a run, what the upgrade did. Show nothing when it did nothing."
+lasting.did.longer_form,,Longer form gave you one free training.,"At the end of a run, what the upgrade did. Show nothing when it did nothing."
+lasting.did.lost_property,lasting.did.lost_property.many,The packed gun fired {count} time.,"At the end of a run, what the upgrade did. Show nothing when it did nothing."
+,,The packed gun fired {count} times.,
+lasting.did.checked_twice,lasting.did.checked_twice.many,Tally checked where {count} piece of slag would land.,"At the end of a run, what the upgrade did. Show nothing when it did nothing."
+,,Tally checked where {count} pieces of slag would land.,
+lasting.did.familiar_face,,"{crew}, with {name}, gathered {count} metal and rare metal.","At the end of a run, what the upgrade did. Show nothing when it did nothing. {count} is both kinds together."
+lasting.did.handover_notes,,Handover notes gave you {training}.,"At the end of a run, what the upgrade did. Show nothing when it did nothing. {training} is a name, or a list of names."
+lasting.danger,,Danger: {danger},"Above the steps, before a run. {danger} is a whole number from 0."
+lasting.danger.none,,A run as usual.,For danger 0.
+lasting.danger.adds,,Waves are {waves}% stronger. Slag holds {rare}% more rare metal.,"What the chosen danger adds, all its steps together."
+lasting.danger.slag,lasting.danger.slag.many,Each fall brings {count} more piece of slag.,Follows the line above from danger 2 on.
+,,Each fall brings {count} more pieces of slag.,
+lasting.danger.about,,You choose. Each upgrade you pick allows one step more.,Under the steps.
+lasting.danger.suggested,,You have won several runs in a row. Danger {danger} may suit you.,"The game only suggests it, and never sets it."
+lasting.file.restored,,"The file with Tally's upgrades was damaged. An older copy is in use, so your last pick may be missing.",A notice as the game starts.
+lasting.file.damaged,,"The file with Tally's upgrades was damaged, so Tally starts again without any. The damaged file was kept.",The same when no copy was of use.
+lasting.file.other_version,,"A newer version of the game saved Tally's upgrades. They are kept, but this version cannot use them or add any.",The same for other_version.
+lasting.file.unreadable,,Tally's upgrades cannot be read right now. The file was not changed. Runs bring no upgrades until it can be read.,The same for unreadable.
+lasting.file.not_saved,,Your pick could not be saved. Try again.,When picking fails because of the disk.
+lasting.report.pick,,Pick an upgrade,Button at the end of a run that brings a pick. Opens the page with the pick.
+lasting.start,,Start the next run,Button under the danger of the next run.
+lasting.start.danger,,{start}\n{danger},"A button that starts a run, such as New run, and below it lasting.danger. Shows only for a danger above 0."
+lasting.next,,Next run,Title of the page where the player chooses the danger of the next run.
+lasting.next.familiar_face,,{name} joins your first crew in the next run.,In the list of upgrades. Never call them a leader.
+lasting.next.handover_notes,,The next run starts with {training}.,"In the list of upgrades. {training} is a name, or a list of names."
+lasting.danger.less,,−,Button that lowers the danger by one step.
+lasting.danger.less.about,,Less danger,The same button for a screen reader.
+lasting.danger.more,,+,Button that raises the danger by one step.
+lasting.danger.more.about,,More danger,The same button for a screen reader.

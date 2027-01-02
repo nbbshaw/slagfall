@@ -33,6 +33,7 @@ var _step_shown := 0
 ## Whether the run goes on once nothing covers the screen.
 var _resume := false
 var _leave: LeaveScreen
+var _lasting: LastingPage
 ## The crews that wait for treatment as calm begins, by name, and what it costs in rare metal.
 var _awaiting: Dictionary[String, int] = {}
 ## The crews that the game already slowed down for in this fall, because they had to leave a zone.
@@ -67,6 +68,7 @@ func _ready() -> void:
 	_hud.setup.settings_pressed.connect(settings_wanted.emit)
 	_hud.setup.menu_pressed.connect(_on_menu_pressed)
 	_hud.report.play_again_pressed.connect(_on_play_again_pressed)
+	_hud.report.upgrades_pressed.connect(func() -> void: _open_lasting(_hud.setup.seed_value()))
 	_hud.pause_pressed.connect(_on_pause_pressed)
 	_hud.speed_pressed.connect(_sim.set_speed)
 	_hud.cancel_pressed.connect(_orders.clear)
@@ -234,6 +236,49 @@ func _stay() -> void:
 
 
 func _on_start_pressed(run_seed: int) -> void:
+	if TallyProgress.is_on():
+		_sim.give_up()
+		if TallyProgress.has_pick():
+			_open_lasting(run_seed)
+			return
+	_start(run_seed)
+
+
+## The page about Tally's lasting upgrades, and then the run on this map.
+func _open_lasting(run_seed: int) -> void:
+	if _lasting != null:
+		return
+	cover(true)
+	_lasting = LastingPage.open_on(self, true)
+	_lasting.closed.connect(_close_lasting.bind(true), CONNECT_DEFERRED)
+	_lasting.start_pressed.connect(func() -> void:
+		_close_lasting(false)
+		_start(run_seed), CONNECT_DEFERRED)
+
+
+func _close_lasting(went_back: bool) -> void:
+	if _lasting == null:
+		return
+	_lasting.free()
+	_lasting = null
+	cover(false)
+	if not went_back:
+		return
+	if not _run_over:
+		# The run was given up, so there is nothing here to go back to.
+		screen_wanted.emit(&"menu")
+		return
+	_show_lasting_buttons()
+	if TallyProgress.has_pick():
+		_hud.notice.show_notice(tr("lasting.later.about"))
+
+
+## What the report at the end of a run offers.
+func _show_lasting_buttons() -> void:
+	_hud.report.offer_upgrades(TallyProgress.has_pick(), TallyProgress.has_any())
+
+
+func _start(run_seed: int) -> void:
 	var problem := _sim.start(run_seed)
 	if not problem.is_empty():
 		_hud.notice.show_notice(problem)
@@ -526,6 +571,7 @@ func _on_run_ended(event: Dictionary) -> void:
 	var title := tr(_features.end_title(event.outcome)).format({"fall": event.fall})
 	var score := tr("screen.report.score").format(
 			{"kept": event.rare_metal, "gathered": event.rare_metal_gathered})
+	_show_lasting_buttons()
 	_hud.report.show_report(title, _features.add_to_report(score + "\n" + _report.run_text(), true), true)
 	_hud.targets.close()
 

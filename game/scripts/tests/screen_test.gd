@@ -31,6 +31,9 @@ func open_game() -> void:
 	for lesson in Lessons.ALL:
 		Lessons.learn(lesson)
 	remove_save()
+	# Without Tally's lasting upgrades, and away from the real file. test_lasting.gd is about those.
+	TallyProgress.make = func() -> Object: return null
+	TallyProgress.close()
 	tree.root.size = Vector2i(1280, 720)
 	_main = load("res://scenes/main.tscn").instantiate()
 	# Most tests wait on a paused run, and need every frame.
@@ -74,6 +77,7 @@ func _find_menu() -> void:
 func close_game() -> void:
 	_main.queue_free()
 	await tree.process_frame
+	TallyProgress.close()
 	remove_logs()
 	_remove_settings()
 	remove_save()

@@ -61,3 +61,12 @@ unique_name_in_owner = true
 layout_mode = 2
 visible = false
 autowrap_mode = 3
+
+[node name="ReportUpgrades" type="Button" parent="Lines"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+custom_minimum_size = Vector2(96, 48)
+focus_mode = 3
+autowrap_mode = 3
+text = "lasting.title"

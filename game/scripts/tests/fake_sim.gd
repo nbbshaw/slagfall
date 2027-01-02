@@ -50,6 +50,22 @@ func start_on_land(value: int) -> String:
 	return start(value)
 
 
+## What the run was started with, if lasting upgrades are on.
+var progress: Object
+var danger := 0
+
+
+func start_with(value: int, kept: Object, chosen: int) -> String:
+	progress = kept
+	danger = chosen
+	return start(value)
+
+
+func start_on_land_with(value: int, kept: Object, chosen: int) -> String:
+	on_land = true
+	return start_with(value, kept, chosen)
+
+
 ## Hills, with a cliff beside the pad and a level place around it.
 func region() -> Dictionary:
 	var heights := PackedInt32Array()

@@ -85,7 +85,7 @@ func show_seed(run_seed: int) -> void:
 
 ## Says how many falls the map of this seed has, if maps differ in that.
 func show_length() -> void:
-	_length.text = RunLength.words(length_of.call(_seed_value()))
+	_length.text = RunLength.words(length_of.call(seed_value()))
 	_length.visible = not _length.text.is_empty()
 
 
@@ -150,10 +150,10 @@ func fit_text() -> void:
 ## Starts at once, without asking.
 func press_start() -> void:
 	_seed.release_focus()
-	start_pressed.emit(_seed_value())
+	start_pressed.emit(seed_value())
 
 
 ## Any text works as a seed: whole numbers are used as they are, words are hashed.
-func _seed_value() -> int:
+func seed_value() -> int:
 	var text := _seed.text.strip_edges()
 	return text.to_int() if text.is_valid_int() else text.hash()
