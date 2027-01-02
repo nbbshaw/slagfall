@@ -206,9 +206,9 @@ func test_warned_before_paying_for_a_shield_too_many() -> void:
 	_check(_control("PowerPanel").is_visible_in_tree() and "another shield" in _text("PowerTitle"),
 			"one that will not is told while its place is chosen: " + _text("PowerTitle"))
 	_check("2× damage" in _text("PowerText"), "with what it does to all: " + _text("PowerText"))
-	_check(_words_of_place().begins_with("No power for it. Build a generator first, or all shields take 2× damage. Tap"), "also beside the button: " + _words_of_place())
+	_check(_words_of_place().begins_with("No power for it. Get another generator working first, or all shields take 2× damage. Tap"), "also beside the button: " + _words_of_place())
 	orders.pick({"kind": "place", "id": 0, "x": 8192, "y": 8192})
-	_check(_words_of_place().begins_with("No power for it. Build a generator first, or all shields take 2× damage. It would cover"), "and once a place is chosen: " + _words_of_place())
+	_check(_words_of_place().begins_with("No power for it. Get another generator working first, or all shields take 2× damage. It would cover"), "and once a place is chosen: " + _words_of_place())
 	_check(sim.command.get("type") != "build_shield", "before anything is paid")
 	tree.root.size = Vector2i(360, 640)
 	await tree.process_frame
@@ -216,6 +216,10 @@ func test_warned_before_paying_for_a_shield_too_many() -> void:
 	tree.root.size = Vector2i(1280, 720)
 	await tree.process_frame
 	_check("another shield" in _feature().words_at("place", Vector2i(5000, 5000)), "also in the list")
+	sim.state.power["weakened_by_flare"] = true
+	_sim.advanced.emit(sim.steps)
+	_check(_words_of_place().begins_with("The flare takes power until the next warning.") and "enerator" not in _words_of_place(),
+			"after a solar flare no generator is needed: " + _words_of_place())
 	orders.clear()
 	_check(not _control("PowerPanel").visible, "the warning goes with the choice")
 	_check(_feature().words_at("place", Vector2i(5000, 5000)).is_empty(), "in the list too")

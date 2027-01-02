@@ -370,7 +370,7 @@ func _is_same(one: Dictionary, other: Dictionary) -> bool:
 
 
 func _has_warning() -> bool:
-	return not GunWords.out_of_reach(_kind, spot, _snapshot).is_empty()
+	return not (BuildingWords.not_needed(_kind, _snapshot) + GunWords.out_of_reach(_kind, spot, _snapshot)).is_empty()
 
 
 func _draw_spot() -> void:
