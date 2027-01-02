@@ -146,7 +146,7 @@ func things(snapshot: Dictionary) -> Array[Dictionary]:
 		if snapshot.has("chains"):
 			for more: String in [ChainWords.stocks(building.id, snapshot.chains), GunWords.load_mark(building, snapshot)]:
 				words += "" if more.is_empty() else "\n" + more
-			if building.id in ChainWords.slowest(snapshot.chains).buildings:
+			if snapshot.chains.works.any(func(one: Dictionary) -> bool: return one.building == building.id and one.get("slowest", false)):
 				words += "\n" + tr("chains.map.slowest")
 		if _is_in_danger(building):
 			words += "\n" + tr("buildings.danger")

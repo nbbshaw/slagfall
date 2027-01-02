@@ -16,6 +16,7 @@ chains.cut,chains.cut.many,A belt with {goods} is cut.,"Beside the button Mend, 
 ,,{count} belts are cut.,
 chains.take_up,,Take up,Button. Removes the chosen belt.
 chains.take_up_for,,"Take it up?\n+{metal} metal",Button. Takes the place of Take up until it is pressed again. {metal} is what comes back.
+chains.on_its_way,,{crew} is on its way to mend it.,"After pressing Mend for a belt that a crew is going to already. {crew} is its name."
 chains.choose_crew,,Choose the crew that should mend it.,Shown after pressing Mend.
 chains.laid,,The belt is being laid for {metal} metal.,A message.
 chains.taken_up,,The belt is gone. You got {metal} metal back.,A message.

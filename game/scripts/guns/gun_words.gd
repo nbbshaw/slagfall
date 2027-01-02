@@ -91,7 +91,7 @@ static func load_mark(gun: Dictionary, snapshot: Dictionary) -> String:
 		return _tr("guns.map.off").format({"goods": ChainWords.capital(ChainWords.goods(powder.goods))})
 	var wanted := 0
 	for other: Dictionary in snapshot.buildings.placed:
-		if _could_load(other) and other.powder.on and not other.powder.loaded:
+		if _could_load(other) and other.powder.on and not other.powder.loaded and not other.powder.get("missed", false):
 			wanted += _powder_for(other, snapshot).goods_each
 	var count := 0
 	for stock: Dictionary in snapshot.chains.pad:
@@ -99,6 +99,8 @@ static func load_mark(gun: Dictionary, snapshot: Dictionary) -> String:
 			count = stock.count
 	if count < powder.goods_each:
 		return _tr("chains.map.lacks").format({"goods": ChainWords.goods(powder.goods)})
+	if gun.powder.get("missed", false):
+		return _tr("guns.map.next_wave")
 	# The simulation gives it to the guns nearest to the path first.
 	return _tr("guns.map.loads" if count >= wanted else "guns.map.may_load")
 

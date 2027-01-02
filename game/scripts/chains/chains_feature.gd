@@ -23,8 +23,6 @@ var _deposits: Dictionary[int, DepositShape] = {}
 var _troubles: Dictionary[int, MapLabel] = {}
 ## What lies at each drill or workshop, and whether a gun has powder, by the building's id.
 var _marks: Dictionary[int, MapLabel] = {}
-## What `ChainWords.slowest` found.
-var _slowest := {}
 ## Rings on what can be chosen next, while a belt is planned.
 var _rings: Array[MeshInstance3D] = []
 var _ringed := []
@@ -108,7 +106,6 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	_steps_per_second = steps_per_second
 	_button.visible = snapshot.outcome == null
 	grey_out(_button, why_not_paid(snapshot, 1) if _may_lay() else tr("screen.refused.not_now"))
-	_slowest = ChainWords.slowest(snapshot.chains)
 	_show_belts()
 	_show_deposits()
 	_show_troubles()
@@ -445,12 +442,18 @@ func _press_mend() -> void:
 		if cut.is_empty():
 			return
 		belt = cut[0]
+	var mender := _mender(belt.id)
+	if not mender.is_empty():
+		notice_wanted.emit(tr("chains.on_its_way").format({"crew": mender.name}))
+		return
 	var crew := _nearest_free_crew(belt.cuts[0])
 	if crew != 0:
 		_send_to_mend(crew, belt.id)
 		return
 	_to_mend = belt.id
-	# On a phone, this brings back the crews.
+	# Choosing the belt keeps the question until the player does something else. On a phone, the crews
+	# come back.
+	orders.choose_thing(self, belt.id, "")
 	_show_panel()
 	notice_wanted.emit(tr("chains.choose_crew"))
 
@@ -462,9 +465,26 @@ func _send_to_mend(crew: int, belt: int) -> void:
 ## Those with a cut that no crew is on its way to.
 func _cut_belts() -> Array:
 	return _snapshot.chains.belts.filter(func(belt: Dictionary) -> bool:
-		return not belt.cuts.is_empty() and not _snapshot.crews.any(func(crew: Dictionary) -> bool:
-			return crew.task == "repair_belt" and belt.cuts.any(func(cut: Dictionary) -> bool:
-				return Vector2(crew.target_x - cut.x, crew.target_y - cut.y).length() <= 2.0 * Ground.UNITS_PER_TILE)))
+		return not belt.cuts.is_empty() and _mender(belt.id).is_empty())
+
+
+## The crew that is on its way to mend a belt, or nothing. Each crew goes to one belt, the one with a
+## cut nearest to its target.
+func _mender(id: int) -> Dictionary:
+	for crew: Dictionary in _snapshot.crews:
+		if crew.task != "repair_belt":
+			continue
+		var nearest := 0
+		var least := 2.0 * Ground.UNITS_PER_TILE
+		for belt: Dictionary in _snapshot.chains.belts:
+			for cut: Dictionary in belt.cuts:
+				var distance := Vector2(crew.target_x - cut.x, crew.target_y - cut.y).length()
+				if distance < least:
+					least = distance
+					nearest = belt.id
+		if nearest == id:
+			return crew
+	return {}
 
 
 ## Or 0. One in the shelter is free only when no slag comes down.
@@ -474,7 +494,7 @@ func _nearest_free_crew(place: Dictionary) -> int:
 	for crew: Dictionary in _snapshot.crews:
 		var is_free: bool = crew.task == "idle" or crew.task == "shelter" and _snapshot.phase in ["calm", "salvage"]
 		var distance := Vector2(crew.x - place.x, crew.y - place.y).length()
-		if crew.health > 0 and is_free and distance < least:
+		if crew.health > 0 and crew.get("food", "") != "resting" and is_free and distance < least:
 			least = distance
 			nearest = crew.id
 	return nearest
@@ -544,7 +564,7 @@ func _show_belts() -> void:
 		shape.show_cuts(one.cuts)
 		var steps_left: int = one.ready_at_step - _snapshot.step
 		shape.label.text = ChainWords.brings(one)
-		if one.id in _slowest.belts:
+		if one.get("slowest", false):
 			shape.label.text += ("" if shape.label.text.is_empty() else "\n") + tr("chains.map.slowest")
 		# What only says how it gets on makes way for what is wrong.
 		shape.label.gives_way = one.cuts.is_empty() and steps_left <= 0
@@ -580,7 +600,7 @@ func _show_marks() -> void:
 	if _snapshot.outcome == null:
 		for one: Dictionary in _snapshot.chains.works:
 			# The slowest one hands on all it makes, so what it holds says little. One line finds room more often than two.
-			words[one.building] = tr("chains.map.slowest") if one.building in _slowest.buildings else ChainWords.made(one)
+			words[one.building] = tr("chains.map.slowest") if one.get("slowest", false) else ChainWords.made(one)
 		for one: Dictionary in _snapshot.get("buildings", {}).get("placed", []):
 			if one.has("powder"):
 				words[one.id] = GunWords.load_mark(one, _snapshot)

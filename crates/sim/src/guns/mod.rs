@@ -468,6 +468,7 @@ impl Sim {
             powder: gun.powder.map(|powder| PowderView {
                 on: powder.on,
                 loaded: gun.is_loaded(),
+                missed: powder.load == Load::Without,
             }),
         })
     }

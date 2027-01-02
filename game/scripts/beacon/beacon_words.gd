@@ -33,8 +33,8 @@ static func _gamble(beacon: Dictionary) -> String:
 	if beacon.takes.is_empty():
 		return _tr("beacon.small_chance").format(words) if more == 0 \
 				else TranslationServer.translate_plural("beacon.likely", "beacon.likely.many", more).format(words)
-	return TranslationServer.translate_plural("beacon.sure", "beacon.sure.many", beacon.takes.size()).format(words) \
-			+ " " + _tr("beacon.maybe_more" if more == 0 else "beacon.likely_more").format(words)
+	var sure := TranslationServer.translate_plural("beacon.sure", "beacon.sure.many", beacon.takes.size()).format(words)
+	return sure if beacon.may_take_percent == 0 else sure + " " + _tr("beacon.maybe_more" if more == 0 else "beacon.likely_more").format(words)
 
 
 ## How many more pieces than `takes` it calls on average, to the nearest whole one.

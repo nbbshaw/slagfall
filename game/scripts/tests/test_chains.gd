@@ -188,6 +188,15 @@ func test_what_buildings_hold() -> void:
 		_show(sim)
 		_check(marks[3].text == "Loaded" and marks[4].text == "Powder off" and marks[5].text == case[1] and marks[6].text == case[1],
 				"with %d powder: %s" % [case[0], marks.values().map(func(mark: MapLabel) -> String: return mark.text)])
+	sim.state.buildings.placed[-1].powder["missed"] = true
+	_show(sim)
+	_check(marks[6].text == "Next wave" and marks[5].text == "Will load", "one that got none in this wave waits: " + marks[6].text)
+	sim.change({"pad": [{"goods": "powder", "count": 4, "holds": 20}]})
+	_show(sim)
+	_check(marks[6].text == "Needs powder", "and needs some first: " + marks[6].text)
+	sim.state.buildings.placed[-1].powder.erase("missed")
+	sim.change({"pad": [{"goods": "powder", "count": 10, "holds": 20}]})
+	_show(sim)
 	_check("Will load" in _building(sim, 5).text, "the list says it too: " + _building(sim, 5).text)
 	sim.state.buildings.placed[-1].setup_steps_left = 20
 	_show(sim)
@@ -200,20 +209,23 @@ func test_what_buildings_hold() -> void:
 
 func test_what_a_line_brings_and_its_slowest_part() -> void:
 	var sim := _new_chain_run()
-	var work := func(building: int, makes: String, state: String, lacks: Variant) -> Dictionary:
-		return {"building": building, "makes": makes, "state": state, "lacks": lacks, "stocks": [{"goods": makes, "count": 1, "holds": 10}]}
+	var work := func(building: int, makes: String) -> Dictionary:
+		return {"building": building, "makes": makes, "state": "working", "lacks": null, "stocks": [{"goods": makes, "count": 1, "holds": 10}]}
 	sim.lay({"goods_an_hour": 720})
 	var inner: Dictionary = sim.state.chains.belts[0]
 	sim.change({"belts": [inner, inner.merged({"id": 2, "from": 2, "to": null, "goods": "powder", "goods_an_hour": 360, "goods_a_fall": 18}, true)]})
-	for case: Array in [["working", null, "slow", "sulphur", [1], []], ["working", null, "working", null, [2], []],
-			["slow", null, "slow", "sulphur", [], [1]], ["slow", null, "slow", null, [], [2]]]:
-		sim.change({"works": [work.call(1, "sulphur", case[0], case[1]), work.call(2, "powder", case[2], case[3])]})
+	for case: Array in [[[1], []], [[2], []], [[], [1]], [[], [2]]]:
+		sim.change({"works": [work.call(1, "sulphur"), work.call(2, "powder")]})
+		for one: Dictionary in sim.state.chains.works:
+			one["slowest"] = one.building in case[0]
+		for one: Dictionary in sim.state.chains.belts:
+			one["slowest"] = one.id in case[1]
 		_show(sim)
-		var found := ChainWords.slowest(sim.state.chains)
-		_check(found.buildings.keys() == case[4] and found.belts.keys() == case[5], "%s: %s" % [case, found])
 		for id: int in [1, 2]:
-			_check(("Slowest" in _feature()._marks[id].text) == (id in case[4]), "the mark on the building: " + _feature()._marks[id].text)
-			_check(("Slowest" in _feature()._belts[id].label.text) == (id in case[5]), "and on the belt: " + _feature()._belts[id].label.text)
+			_check(("Slowest" in _feature()._marks[id].text) == (id in case[0]), "the mark on the building: " + _feature()._marks[id].text)
+			_check(("Slowest" in _building(sim, id).text) == (id in case[0]), "and in the list: " + _building(sim, id).text)
+			_check(("Slowest" in _feature()._belts[id].label.text) == (id in case[1]), "and on the belt: " + _feature()._belts[id].label.text)
+		_check(("Slowest" in _thing(sim, "belt").text) == (1 in case[1]), "and in the list: " + _thing(sim, "belt").text)
 	_check(_feature()._belts[2].label.text.begins_with("18 powder a fall") and "a fall" not in _feature()._belts[1].label.text, "one number for the whole line")
 	sim.change({"belts": [inner.merged({"goods_an_hour": 0}, true), sim.state.chains.belts[1].merged({"cuts": [{"x": 9000, "y": 9000}], "goods_an_hour": 0, "goods_a_fall": 0}, true)]})
 	_show(sim)
@@ -240,6 +252,44 @@ func test_a_cut_line_calls_for_a_crew() -> void:
 	_show(sim)
 	await _frames()
 	_check(not _shown("MendBelt"), "then it is quiet")
+	orders.pick(_thing(sim, "belt"))
+	await _frames()
+	sim.command = {}
+	await _tap(_centre("MendBelt"))
+	_check(sim.command.is_empty() and "is on its way to mend it" in _text("Notice"), "no second crew goes: " + _text("Notice"))
+	orders.clear()
+	# A second cut belt, a tile beside the first.
+	var first: Dictionary = sim.state.chains.belts[0]
+	sim.change({"belts": [first, first.merged({"id": 2, "cuts": [{"x": 10240 + 256, "y": 8448 + 256}]}, true)]})
+	_show(sim)
+	await _frames()
+	_check(_shown("MendBelt") and _feature()._cut_belts()[0].id == 2, "one crew mends one belt")
+	# With nobody free, the question stays while the game runs on.
+	for crew: Dictionary in sim.state.crews:
+		crew.task = "gather"
+	_show(sim)
+	await _frames()
+	await _tap(_centre("MendBelt"))
+	for time in 3:
+		sim.steps += 1
+		_show(sim)
+		await _frames()
+	_check(sim.command.is_empty() and _shown("Crew3"), "it asks for a crew")
+	orders.toggle_crew(3)
+	await _frames()
+	_check(sim.command.get("type") == "repair_belt" and sim.command.crew == 3 and sim.command.belt == 1, "the next one chosen goes: %s" % sim.command)
+	sim.change({"belts": [first]})
+	orders.clear()
+	_show(sim)
+	await _frames()
+	await _tap(_centre("MendBelt"))
+	orders.clear()
+	_show(sim)
+	sim.command = {}
+	orders.toggle_crew(3)
+	await _frames()
+	_check(sim.command.is_empty(), "and not once the player has let it go")
+	orders.clear()
 	sim.state.crews[1].task = "idle"
 	sim.state.phase = "warning"
 	_show(sim)

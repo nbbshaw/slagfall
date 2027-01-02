@@ -224,6 +224,65 @@ fn a_whole_line_brings_powder_to_the_pad() {
     );
 }
 
+/// The number for a line doesn't jump with what happens to lie in the stores.
+#[test]
+fn a_line_tells_what_it_brings_in_the_long_run() {
+    let slowest = |view: &ChainsView| {
+        let works = view.works.iter().filter(|work| work.slowest);
+        let belts = view.belts.iter().filter(|belt| belt.slowest);
+        (
+            works.map(|work| work.building).collect::<Vec<_>>(),
+            belts.map(|belt| belt.id).collect::<Vec<_>>(),
+        )
+    };
+    let mut rules = chain_rules();
+    rules.chains.as_mut().unwrap().pad.holds = 12;
+    let mut sim = rich(rules.clone());
+    give(&mut sim, place("sulphur_drill", DRILL));
+    give(&mut sim, place("powder_workshop", SHOP));
+    give(&mut sim, lay(1, Some(2)));
+    run(&mut sim, 1200);
+    let view = chains(&sim);
+    assert_eq!(view.works[1].stocks[1].count, 10, "the workshop is full");
+    assert_eq!(slowest(&view), (vec![], vec![]), "no line reaches the pad");
+    give(&mut sim, lay(2, None));
+    assert_eq!(chains(&sim).belts[1].goods_a_fall, 0, "not laid yet");
+    run(&mut sim, 10);
+    let view = chains(&sim);
+    assert_eq!(view.belts[1].goods_an_hour, 3600, "its store drains");
+    assert_eq!(
+        (view.belts[0].goods_a_fall, view.belts[1].goods_a_fall),
+        (57, 29)
+    );
+    assert_eq!(slowest(&view), (vec![1], vec![]));
+    run(&mut sim, 500);
+    let view = chains(&sim);
+    assert_eq!((view.pad[0].count, view.belts[1].goods_an_hour), (12, 0));
+    assert_eq!(view.belts[1].goods_a_fall, 29, "a full pad hides nothing");
+    assert_eq!(slowest(&view), (vec![1], vec![]));
+
+    rules.chains.as_mut().unwrap().belts.goods_a_minute = 4;
+    let mut sim = whole_line(rules.clone());
+    run(&mut sim, 60);
+    let view = chains(&sim);
+    assert_eq!(view.belts[1].goods_a_fall, 10, "four sulphur a minute");
+    assert_eq!(slowest(&view), (vec![], vec![1]));
+
+    let work = |rules: &mut Rules, name: &str, seconds: u32| {
+        let kinds = &mut rules.chains.as_mut().unwrap().kinds;
+        let kind = kinds.iter_mut().find(|kind| kind.building.name == name);
+        kind.unwrap().work.batch_seconds = seconds;
+    };
+    rules.chains.as_mut().unwrap().belts.goods_a_minute = 60;
+    work(&mut rules, "powder_workshop", 20);
+    let mut sim = whole_line(rules);
+    run(&mut sim, 60);
+    let view = chains(&sim);
+    assert_eq!(view.belts[1].goods_a_fall, 15, "a batch every 20 seconds");
+    assert_eq!(view.belts[0].goods_a_fall, 29, "the drill waits for it");
+    assert_eq!(slowest(&view), (vec![2], vec![]));
+}
+
 /// The preview must say the same as the order, and neither may change anything.
 #[test]
 fn a_bad_belt_is_refused_with_the_reason() {

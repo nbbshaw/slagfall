@@ -148,6 +148,40 @@ impl Chains {
         let left = drill.and_then(|work| self.flows.deposit(work.flow).ok().flatten());
         left.unwrap_or(self.left[deposit])
     }
+
+    /// The buildings and belts that hold up the rest of their line to the pad, as the flows are in
+    /// `later`. Up a line, that is the first building that works as fast as it can, or the belt that
+    /// is full.
+    fn slowest(&self, later: &Production) -> (Vec<u32>, Vec<u32>) {
+        let carried = |belt: &Belt| later.goods_an_hour(belt.flow).unwrap_or(0);
+        let (mut works, mut belts) = (Vec::new(), Vec::new());
+        let to_pad = self.belts.iter().filter(|belt| belt.to.is_none());
+        for last in to_pad.filter(|belt| carried(belt) > 0) {
+            let mut belt = last;
+            // Goods never go round in a loop, so this ends.
+            while let Some(work) = self.work_of(belt.from) {
+                match later.working(work.flow) {
+                    Ok(Working::Fully | Working::Dry) => works.push(belt.from),
+                    Ok(Working::Blocked) => belts.push(belt.id),
+                    Ok(Working::Short(good)) => {
+                        let brings = |one: &&Belt| {
+                            let joins = later.joins(one.flow);
+                            one.to == Some(belt.from) && joins.is_ok_and(|joins| joins.2 == good)
+                        };
+                        // The one that brings least gains most from help.
+                        let feeders = self.belts.iter().filter(brings);
+                        if let Some(least) = feeders.min_by_key(|one| carried(one)) {
+                            belt = least;
+                            continue;
+                        }
+                    }
+                    Ok(Working::Stopped | Working::Stores) | Err(_) => {}
+                }
+                break;
+            }
+        }
+        (works, belts)
+    }
 }
 
 /// Orders and previews.
@@ -780,6 +814,8 @@ impl Sim {
                 building: chains.drill_on(index).map(|work| work.building),
             })
         });
+        let later = chains.flows.in_the_long_run();
+        let (slowest_works, slowest_belts) = chains.slowest(&later);
         let works = chains.works.iter().filter_map(|place| {
             let work = self.work_done_by(place.building).ok()??;
             let is_moving = chains.flows.made_an_hour(place.flow) != Ok(0);
@@ -804,11 +840,12 @@ impl Sim {
                 stocks: goods
                     .map(|batch| stock(place.flow, &batch.goods, work.holds))
                     .collect(),
+                slowest: slowest_works.contains(&place.building),
             })
         });
         let seconds = u64::from(self.seconds_a_fall());
         let belts = chains.belts.iter().map(|belt| {
-            let goods_an_hour = chains.flows.goods_an_hour(belt.flow).unwrap_or(0);
+            let in_the_long_run = u64::from(later.goods_an_hour(belt.flow).unwrap_or(0));
             BeltView {
                 id: belt.id,
                 from: belt.from,
@@ -818,8 +855,9 @@ impl Sim {
                     .map_or_else(|_| String::new(), |good| rules.name(good)),
                 route: belt.line.corners(),
                 tiles: belt.line.length(),
-                goods_an_hour,
-                goods_a_fall: ((u64::from(goods_an_hour) * seconds + 1800) / 3600) as u32,
+                goods_an_hour: chains.flows.goods_an_hour(belt.flow).unwrap_or(0),
+                goods_a_fall: ((in_the_long_run * seconds + 1800) / 3600) as u32,
+                slowest: slowest_belts.contains(&belt.id),
                 cuts: belt.line.cuts().map(spot).collect(),
                 ready_at_step: belt.ready_on_step,
                 refund: self.belt_refund(&belt.line),
