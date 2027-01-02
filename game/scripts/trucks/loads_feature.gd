@@ -64,8 +64,13 @@ func crew_notes() -> Dictionary[int, String]:
 func short_notes() -> Dictionary[int, String]:
 	var notes: Dictionary[int, String] = {}
 	for crew: Dictionary in _snapshot.crews:
-		if crew.health > 0 and _seconds_to_leave(crew) >= 0 and _goes_on(crew):
+		var left := _seconds_to_leave(crew)
+		if crew.health == 0 or left < 0:
+			continue
+		if _goes_on(crew):
 			notes[crew.id] = tr("loads.note.goes_on.short").format({"count": _total_of(_next_pile(crew))})
+		elif left < INF:
+			notes[crew.id] = tr("loads.note.leave.short").format({"seconds": int(left)})
 	return notes
 
 
