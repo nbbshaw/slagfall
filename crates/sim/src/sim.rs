@@ -181,7 +181,12 @@ impl Sim {
             seed,
             clock: Clock::new(&rules, &region),
             shields: starting_shields(&rules, &pad),
-            people: starting_people(seed, &rules, &crews),
+            people: starting_people(
+                seed,
+                &rules,
+                &crews,
+                lasting.as_ref().and_then(Lasting::face),
+            ),
             crews,
             fetching: Fetching::new(&rules),
             shelter_alone: None,
@@ -227,6 +232,7 @@ impl Sim {
             walls: Walls::new(&rules),
             rules,
         };
+        sim.fit_familiar_part();
         sim.leave_lost_property();
         sim.start_scouting();
         sim.tell_side();

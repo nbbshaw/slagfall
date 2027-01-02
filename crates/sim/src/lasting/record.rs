@@ -10,7 +10,9 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use super::{Carried, Cause, Choice, LastingRules, LastingUpgrade, Offer, PickRefused, RecordView};
+use super::{
+    Carried, Cause, Choice, Face, LastingRules, LastingUpgrade, Offer, PickRefused, RecordView,
+};
 use crate::random::Random;
 use crate::save::{ensure, nothing_left, read, sections, with_header, write};
 use crate::trainings::{Training, TrainingRules};
@@ -47,6 +49,9 @@ pub struct Record {
     /// One that this build does not know stays here.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     trainings: Vec<String>,
+    /// Somebody who was alive at the end of that run, for Familiar face.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    face: Option<Face>,
     /// Runs whose pick the player has not made yet, the oldest first.
     owed: Vec<Owed>,
 }
@@ -61,6 +66,32 @@ struct Owed {
     /// Whether it had a training. Without one, Handover notes are not offered.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     trained: bool,
+    /// Whether anybody with a name was alive at its end. Otherwise Familiar face is not offered.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    named: bool,
+}
+
+/// What a run had that the next one can get from it.
+#[derive(Clone, Copy, Debug)]
+struct Had {
+    trained: bool,
+    named: bool,
+}
+
+impl Had {
+    /// Whether `other` had all of this too.
+    fn within(self, other: Self) -> bool {
+        self.trained <= other.trained && self.named <= other.named
+    }
+}
+
+impl Owed {
+    fn had(&self) -> Had {
+        Had {
+            trained: self.trained,
+            named: self.named,
+        }
+    }
 }
 
 impl Record {
@@ -126,6 +157,7 @@ impl Record {
             upgrades: self.upgrades(own),
             danger,
             trainings: self.to_pass_on(rules),
+            face: self.to_come_back(rules),
         };
         carried.check(rules, own)?;
         Ok(carried)
@@ -150,6 +182,13 @@ impl Record {
         all
     }
 
+    /// Who is there again in the next run. Nobody if that one could not name them.
+    fn to_come_back(&self, rules: &Rules) -> Option<Face> {
+        let own = rules.lasting.as_ref()?;
+        self.upgrades(own).get(&LastingUpgrade::FamiliarFace)?;
+        self.face.filter(|face| face.can_come(rules))
+    }
+
     /// Counts a run that is over, or one that the player gives up now, and returns whether that
     /// changed anything. The same run never counts twice, also when it is played again from a
     /// save. `rules` are those of the game now, because an update may have brought something new to
@@ -166,40 +205,51 @@ impl Record {
         let mut trainings = sim.trainings_taken().to_vec();
         Random::for_handover(sim.seed).shuffle(&mut trainings);
         self.trainings = trainings.into_iter().map(name).collect();
-        let trained = !self.trainings.is_empty();
+        self.face = sim.survivor();
+        let had = Had {
+            trained: !self.trainings.is_empty(),
+            named: self.face.is_some(),
+        };
         self.wins_in_a_row = match cause {
             Cause::Won => self.wins_in_a_row + 1,
             _ => 0,
         };
         // A pick that could never offer anything would wait for good.
-        if self.has_room(rules, trained) {
+        if self.has_room(rules, had) {
             self.owed.push(Owed {
                 run,
                 seed: sim.seed,
                 cause: name(cause),
-                trained,
+                trained: had.trained,
+                named: had.named,
             });
         }
         true
     }
 
-    /// Whether enough is left to pick for one more run, after all that wait already.
-    fn has_room(&self, rules: &Rules, trained: bool) -> bool {
-        let left = |trained| {
-            let open = self.open(rules, trained).into_iter();
-            open.map(|upgrade| versions(rules, upgrade) - self.version(upgrade))
-                .sum::<u32>() as usize
-        };
-        let untrained = self.waiting(rules).filter(|owed| !owed.trained);
-        self.waiting(rules).count() < left(true) && (trained || untrained.count() < left(false))
+    /// Whether enough is left to pick for one more run, after all that wait already. Some of those
+    /// may only take what every run offers, so there must be enough for each kind of run alone.
+    fn has_room(&self, rules: &Rules, had: Had) -> bool {
+        let kinds = [(false, false), (false, true), (true, false), (true, true)];
+        let kinds = kinds.map(|(trained, named)| Had { trained, named });
+        kinds
+            .into_iter()
+            .filter(|&kind| had.within(kind))
+            .all(|kind| {
+                let open = self.open(rules, kind).into_iter();
+                let left = open.map(|upgrade| versions(rules, upgrade) - self.version(upgrade));
+                let waiting = self.waiting(rules).filter(|owed| owed.had().within(kind));
+                waiting.count() < left.sum::<u32>() as usize
+            })
     }
 
     /// The upgrades that have a version the player does not have yet, and that can be offered after
-    /// a run with or without a training.
-    fn open(&self, rules: &Rules, trained: bool) -> Vec<LastingUpgrade> {
+    /// a run that had this. Familiar face only helps while people have names.
+    fn open(&self, rules: &Rules, had: Had) -> Vec<LastingUpgrade> {
         let all = LastingUpgrade::ALL.into_iter();
         let helps = |upgrade: &LastingUpgrade| match upgrade {
-            LastingUpgrade::HandoverNotes => trained,
+            LastingUpgrade::HandoverNotes => had.trained,
+            LastingUpgrade::FamiliarFace => had.named && rules.people.is_some(),
             _ => true,
         };
         all.filter(helps)
@@ -211,13 +261,13 @@ impl Record {
     /// those after it from the player.
     fn waiting(&self, rules: &Rules) -> impl Iterator<Item = &Owed> {
         let all = self.owed.iter();
-        all.filter(|owed| !self.open(rules, owed.trained).is_empty())
+        all.filter(|owed| !self.open(rules, owed.had()).is_empty())
     }
 
     /// The pick that waits for the player. It stays the same until they make it.
     fn offer(&self, rules: &Rules) -> Option<Offer> {
         let owed = self.waiting(rules).next()?;
-        let mut open = self.open(rules, owed.trained);
+        let mut open = self.open(rules, owed.had());
         let picked = self.upgrades.values().sum();
         Random::for_pick(owed.seed, picked).shuffle(&mut open);
         let cause: Option<Cause> = known(&owed.cause);
@@ -252,6 +302,7 @@ impl Record {
     /// `None` while lasting upgrades are off.
     pub fn view(&self, rules: &Rules) -> Option<RecordView> {
         let to_pass_on = self.to_pass_on(rules);
+        let familiar_face = self.to_come_back(rules);
         let offer = self.offer(rules);
         let picks_waiting = self.waiting(rules).count() as u32;
         let rules = rules.lasting.as_ref()?;
@@ -267,6 +318,7 @@ impl Record {
             suggested_danger: suggested.then_some(harder),
             upgrades,
             to_pass_on,
+            familiar_face,
             picks_waiting,
             offer,
         })

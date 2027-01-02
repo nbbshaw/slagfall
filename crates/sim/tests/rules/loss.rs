@@ -28,7 +28,7 @@ fn people() -> Option<PeopleRules> {
     })
 }
 
-fn no_buildings() -> Option<BuildingRules> {
+pub(super) fn no_buildings() -> Option<BuildingRules> {
     Some(BuildingRules {
         refund_percent: 50,
         steepest: 192,

@@ -21,6 +21,7 @@ mod crews;
 mod danger;
 mod enemy_kinds;
 mod falls;
+mod familiar;
 mod fetching;
 mod fighters;
 mod foreman_school;

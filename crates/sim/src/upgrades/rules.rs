@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::UpgradeTarget;
 use crate::chains::ChainRules;
 use crate::guns::GunRules;
 use crate::rules::{MOST, in_range};
@@ -95,6 +96,12 @@ fn is_usual(percent: &u32) -> bool {
 }
 
 impl UpgradeRules {
+    /// The place of this part in the list, if it is a first step for such things.
+    pub(crate) fn first_step_for(&self, on: UpgradeTarget, name: &str) -> Option<usize> {
+        let mut parts = self.parts.iter();
+        parts.position(|part| part.name == name && part.needs.is_none() && part.changes.on() == on)
+    }
+
     /// Leaves out the parts that no run can have.
     pub(crate) fn drop_parts_that_are_off(&mut self) {
         self.parts.retain(|part| part.on);

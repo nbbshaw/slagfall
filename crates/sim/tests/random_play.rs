@@ -17,7 +17,7 @@ use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, BeltView, BuildingEvent, BuildingKind, BuildingOrder,
     BuildingRules, Carried, CarryEvent, CarryRules, ChainEvent, ChainOrder, ChainRules, Changes,
     ChargeEvent, ChargeOrder, ChargeRules, ColdRules, Command, CrewSight, CrewView, DustRules,
-    EnemyKind, EnemyKindsRules, EnemyRules, Event, EventKind, FallKind, FetchingEvent,
+    EnemyKind, EnemyKindsRules, EnemyRules, Event, EventKind, Face, FallKind, FetchingEvent,
     FetchingOrder, FetchingRules, FighterEvent, FighterOrder, FighterRules, FighterView,
     FinishedReason, FirstPrice, FittedView, FlareRules, FogRules, Food, GaleRules, GoodsDiscount,
     GoodsPrice, GunEvent, GunKind, GunOrder, GunRules, HeavyFallRules, HeavySizes, HiringEvent,
@@ -3091,6 +3091,14 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         }
         carried.upgrades = LastingUpgrade::ALL.map(|upgrade| (upgrade, 1)).into();
         carried.danger = 3;
+        // Among the first words of each list, so that they are in any of them.
+        carried.face = rules.people.is_some().then_some(Face {
+            given_name: 3,
+            family_name: 4,
+            job: 2,
+            reason: 1,
+            habit: 2,
+        });
     }
     let mut random = Random(seed);
     // Seeds from both ends of the range, on flat and on generated land.
