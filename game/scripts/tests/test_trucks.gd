@@ -252,16 +252,25 @@ func test_truck_that_fills_up() -> void:
 	crew.load.most = 90
 	_show(sim)
 	var goes_on := {"type": "load_goes_on", "crew": 1, "x": 3000, "y": 9500, "metal": 10, "rare_metal": 2, "to_pile": 7}
+	crew.load.most = 30
+	_show(sim)
 	_event(goes_on)
-	_check("room for 78 more" in _notice(), "the first time says why: " + _notice())
+	_event({"type": "crew_finished", "crew": 2, "reason": "pile_empty"})
+	crew.load.most = 90
+	_show(sim)
+	await tree.process_frame
+	_check("room for 78 more" in _notice(), "the first time says why, with the room of the truck it has just got in: " + _notice())
+	_check("has gathered everything" in _notice(), "and takes no other message away: " + _notice())
 	hud.notice.show_notice("")
 	_event(goes_on)
+	await tree.process_frame
 	_check("goes on" not in _notice(), "and only the first")
 	crew.merge({"task": "gather", "x": 3000, "y": 9500, "target_x": 3600, "target_y": 9500}, true)
 	crew.load["fills_up_at"] = 7
 	crew.load.leave_by_step = sim.steps + 90
 	_show(sim)
-	_check("next: 24 metal" in _text("Crew1"), "its button says where it goes next: " + _text("Crew1"))
+	_check("next: 24" in _text("Crew1"), "its button says where it goes next: " + _text("Crew1"))
+	_check("20 metal and 4 rare" in _feature_of("LoadsFeature").words_for_crew(1), "the list tells the kinds apart")
 	_check("leave" not in _text("Crew1"), "and not when to leave, because it does so by itself")
 	crew.x = 3600
 	_show(sim)
@@ -284,15 +293,17 @@ func test_warns_of_a_truck_outside_a_shield() -> void:
 		_event({"type": "phase_started", "phase": "warning", "fall": 1, "ends_at_step": 999})
 		hud.notice.show_notice("")
 		_show(sim)
-	step.call()
+		await tree.process_frame
+	await step.call()
 	_check("Truck 1 stands outside a working shield" in _notice(), "one that could be hit is told: " + _notice())
 	_check("Truck not covered" in _feature()._shapes[1].label.text and _feature()._shapes[1]._danger.visible, "and marked on the map")
 	hud.notice.show_notice("")
 	_show(sim)
+	await tree.process_frame
 	_check("outside" not in _notice(), "once in a warning")
 	_check(_feature().things(_sim.snapshot())[0].text.contains("slag could hit it"), "the list of the map says it too")
 	sim.add(2, at + Vector2i(200, 0), 60)
-	step.call()
+	await step.call()
 	_check("Truck 1" in _notice() and "Truck 2" in _notice(), "two are told together: " + _notice())
 	sim.state.trucks.placed.pop_back()
 	var shield := {"id": 1, "x": at.x, "y": at.y, "health": 100, "max_health": 100, "radius": 800, "ready_at_step": 0}
@@ -303,11 +314,29 @@ func test_warns_of_a_truck_outside_a_shield() -> void:
 		truck.driver = 1 if safe == "driven away" else null
 		sim.state.crews[0].merge({"x": at.x, "y": at.y, "target_x": 0 if safe == "driven away" else at.x, "target_y": at.y}, true)
 		sim.state.shields = [shield] if safe == "covered" else []
-		step.call()
+		await step.call()
 		_check("outside" not in _notice() and not _feature()._shapes[1]._danger.visible, "nothing is said of one that is " + safe)
 	shield.health = 0
-	step.call()
+	await step.call()
 	_check("outside" in _notice(), "a broken shield covers nothing")
+	shield.merge({"health": 100, "ready_at_step": sim.steps + 50}, true)
+	sim.phase_ends = sim.steps + 90
+	await step.call()
+	_check("outside" not in _notice(), "one that is ready before the fall does")
+	sim.phase_ends = sim.steps + 30
+	await step.call()
+	_check("outside" in _notice(), "and one that is not, does not")
+	sim.state.trucks.placed[0].driver = 1
+	sim.state.crews[0].merge({"x": at.x, "y": at.y, "target_x": at.x, "target_y": at.y}, true)
+	_event({"type": "phase_started", "phase": "warning", "fall": 1, "ends_at_step": 999})
+	hud.notice.show_notice("No shield")
+	_show(sim)
+	await tree.process_frame
+	_check(_notice().begins_with("No shield\n") and "Truck 1" in _notice(), "one whose driver works is told too, below other messages: " + _notice())
+	_check(_feature()._shapes[1]._danger.visible, "and marked")
+	sim.state.outcome = "lost"
+	_show(sim)
+	_check(not _feature()._shapes[1]._danger.visible, "the mark goes as the run ends")
 
 
 func test_truck_without_driver_leaves_its_load_in_reach() -> void:
@@ -331,8 +360,10 @@ func test_events_are_told() -> void:
 	for told: Array in [["idle", null, "waits for an order"], ["gather", 3, "goes back to its metal"], ["shelter", null, "now drives Truck 1."]]:
 		sim.state.crews[1].task = told[0]
 		_event({"type": "truck_taken", "truck": 1, "crew": 2, "x": 7000, "y": 9500, "back_to_pile": told[1]})
+		_event({"type": "crew_finished", "crew": 3, "reason": "truck_taken"})
 		_show(sim)
 		await tree.process_frame
+		_check(tr("screen.crew.finished.truck_taken").format({"crew": sim.state.crews[2].name}) in _notice(), "why another crew stopped stays: " + _notice())
 		_check("now drives Truck 1" in _notice() and told[2] in _notice(), "a crew that takes one says what it does then: " + _notice())
 	_event({"type": "truck_damaged", "truck": 1, "x": 7000, "y": 9500, "zone": 1, "size": 2, "damage": 60, "health": 0, "cover": "none", "shield": null})
 	_check("Truck 1 is broken" in _notice(), "a broken truck is told")
@@ -358,6 +389,30 @@ func test_words_for_every_reason() -> void:
 			"screen.crew.task.take_truck", "screen.crew.task.repair_truck", "screen.crew.task.deliver",
 			"accessibility.crew.take_truck", "accessibility.crew.repair_truck", "accessibility.crew.deliver"]:
 		_check(tr(key) != key, key + " has words")
+
+
+## Whole words, with the number of the crew, also in large text.
+func test_notes_fit_on_buttons() -> void:
+	var sim := _truck_run()
+	sim.add(1, Vector2i(7000, 9500), 60, 1)
+	sim.load_up(1, 10, 2, sim.steps + 900)
+	sim.state.piles = [{"id": 7, "x": 3600, "y": 9500, "size": 0, "metal": 140, "rare_metal": 4, "heat": 0, "heat_percent": 0,
+			"cools_at_step": null, "rare_metal_after_cooling": 4}]
+	sim.state.crews[0].merge({"task": "gather", "x": 7000, "y": 9500, "target_x": 3600, "target_y": 9500}, true)
+	sim.state.crews[0].load["fills_up_at"] = 7
+	for factor: float in [1.0, 1.5, 2.0]:
+		TextSize.apply(tree, factor)
+		for size in SIZES:
+			tree.root.size = size
+			_show(sim)
+			for frame in 4:
+				await tree.process_frame
+			_show(sim)
+			var button := _control("Crew1") as CrewButton
+			_check("144" in button.words and button.words.begins_with("1"), "it says how much and who at %s, %s: %s" % [size, factor, button.words])
+			_check(button.width_for(button.words) <= button.size.x + 1.0, "%s fits at %s, %s" % [button.words.c_escape(), size, factor])
+			_check(button._first.get_theme_font(&"font").has_char("→".unicode_at(0)), "the font has the arrow")
+	TextSize.apply(tree, 1.0)
 
 
 func test_fits_on_phones() -> void:
@@ -406,7 +461,11 @@ func _event(event: Dictionary) -> void:
 
 
 func _feature() -> TrucksFeature:
-	return screen.find_children("*", "TrucksFeature", true, false)[0]
+	return _feature_of("TrucksFeature")
+
+
+func _feature_of(kind: String) -> RegionFeature:
+	return screen.find_children("*", kind, true, false)[0]
 
 
 func _tap_ground(x: int, y: int) -> void:

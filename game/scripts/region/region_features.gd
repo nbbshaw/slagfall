@@ -151,6 +151,20 @@ func crew_notes() -> Dictionary[int, String]:
 	return found
 
 
+## The shorter form of those notes, where there is one.
+func short_notes() -> Dictionary[int, String]:
+	var found: Dictionary[int, String] = {}
+	var has_note := {}
+	for feature in used():
+		var short := feature.short_notes()
+		for id in feature.crew_notes():
+			if id not in has_note:
+				has_note[id] = true
+				if id in short:
+					found[id] = short[id]
+	return found
+
+
 ## The words of a report, after the reason for the end of a run and before what each feature adds.
 func add_to_report(text: String, whole_run: bool) -> String:
 	var reasons: Array = used().map(func(feature: RegionFeature) -> String: return feature.reason()) if whole_run else []

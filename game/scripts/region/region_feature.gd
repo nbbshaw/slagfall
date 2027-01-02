@@ -7,6 +7,9 @@ extends Node3D
 ## Send this instead of talking to the simulation. The answer comes as events.
 signal order_given(command: Dictionary)
 signal notice_wanted(text: String)
+## For news that answers no order. It waits for the other messages of the same moment and stands
+## below them, so that none of them is lost.
+signal news_wanted(text: String)
 
 ## For starting and ending a choice: `place_with`, `choose_thing` and `clear`.
 var orders: Orders
@@ -138,6 +141,11 @@ func width_at(_place: Vector2i, _snapshot: Dictionary) -> float:
 
 ## A few signs for the badge and the button of a crew, by its id, such as "27 s".
 func crew_notes() -> Dictionary[int, String]:
+	return {}
+
+
+## Shorter ones, for a button that has no room for the usual note, such as in large text.
+func short_notes() -> Dictionary[int, String]:
 	return {}
 
 

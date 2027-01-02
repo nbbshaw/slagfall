@@ -26,7 +26,7 @@ var _model: FinishedModel
 var _plain: Node3D
 var _ring := LandMarking.ring(3.0, 3.8, Palette.LAMP)
 ## Around one that slag could hit. Wider than the other, so that both can be seen.
-var _danger := LandMarking.ring(4.2, 4.8, Palette.DANGER)
+var _danger := LandMarking.ring(4.2, 4.8, Palette.shown(Palette.DANGER))
 var _from := Vector3.ZERO
 var _to := Vector3.ZERO
 var _step := -1

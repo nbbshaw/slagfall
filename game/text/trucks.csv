@@ -45,8 +45,9 @@ accessibility.crew.deliver,,"Crew {number}, {crew}, is bringing metal home. Heal
 loads.started,,Metal now counts only once a crew has brought it to the outpost.,A message.
 loads.half_empty,,"{crew} heads home with {held} of {most}. To fill the truck first, send it to more metal.","Shown when a truck turns back with little metal, while more lies close by. {crew} is the crew's name, {held} what it carries and {most} the most it can."
 loads.goes_on,,{crew} has room for {room} more and goes on to other metal close by. An order stops it.,Shown the first time in a run that a truck goes on to another pile by itself. {crew} is the crew's name.
-loads.note.goes_on,,next: {count} metal,A truck goes on by itself to a pile with this much in it. On a small badge. Keep it very short.
-loads.fills_up,,Fills up its truck at another pile with {count} metal and comes home in time by itself.,About a crew in the list of the map.
+loads.note.goes_on,,next: {count},"A truck goes on by itself to a pile with this much metal in it, rare metal included. On a small badge. Keep it very short."
+loads.note.goes_on.short,,→{count},The same where that has no room. An arrow and the number.
+loads.fills_up,,Fills up its truck at another pile with {metal} metal and {rare} rare metal and comes home in time by itself.,About a crew in the list of the map.
 loads.map.goes_on,,On to more,On the map above a truck that goes on to another pile by itself. Keep it short.
 loads.note.load,,{held}/{most},How much metal a crew carries and the most it can. On a small badge.
 loads.note.leave,,leave {seconds} s,The seconds until a crew must leave to be home in time. On a small badge. Keep it very short.

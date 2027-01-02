@@ -46,11 +46,19 @@ func crew_notes() -> Dictionary[int, String]:
 		if left < 0:
 			notes[crew.id] = tr("loads.note.late")
 		elif _goes_on(crew):
-			notes[crew.id] = tr("loads.note.goes_on").format({"count": _next_pile(crew)})
+			notes[crew.id] = tr("loads.note.goes_on").format({"count": _total_of(_next_pile(crew))})
 		elif left < INF:
 			notes[crew.id] = tr("loads.note.leave").format({"seconds": int(left)})
 		elif _total(crew) > 0:
 			notes[crew.id] = tr("loads.note.load").format({"held": _total(crew), "most": crew.load.most})
+	return notes
+
+
+func short_notes() -> Dictionary[int, String]:
+	var notes: Dictionary[int, String] = {}
+	for crew: Dictionary in _snapshot.crews:
+		if crew.health > 0 and _seconds_to_leave(crew) >= 0 and _goes_on(crew):
+			notes[crew.id] = tr("loads.note.goes_on.short").format({"count": _total_of(_next_pile(crew))})
 	return notes
 
 
@@ -65,7 +73,8 @@ func words_for_crew(id: int) -> String:
 		if left < 0:
 			lines.append(tr("loads.is_late"))
 		elif crew.load.has("fills_up_at"):
-			lines.append(tr("loads.fills_up").format({"count": _next_pile(crew)}))
+			var pile := _next_pile(crew)
+			lines.append(tr("loads.fills_up").format({"metal": pile.get("metal", 0), "rare": pile.get("rare_metal", 0)}))
 		elif left < INF:
 			lines.append(tr("loads.must_leave").format({"seconds": int(left)}))
 		return "\n".join(lines)
@@ -77,7 +86,8 @@ func show_event(event: Dictionary) -> void:
 		"load_set_off":
 			_say_if_half_empty(event)
 		"load_goes_on":
-			_say_why_it_goes_on(event)
+			# How much its truck holds is only in the snapshot that follows, if it has just got in.
+			_say_why_it_goes_on.call_deferred(event)
 		"load_too_late":
 			_late.metal += event.metal
 			_late.rare += event.rare_metal
@@ -92,10 +102,10 @@ func report(whole_run: bool) -> String:
 ## The button and the map show it from then on.
 func _say_why_it_goes_on(event: Dictionary) -> void:
 	if not _has_gone_on:
-		_has_gone_on = true
 		var crew := _find_crew(event.crew)
 		if not crew.is_empty():
-			notice_wanted.emit(tr("loads.goes_on").format(
+			_has_gone_on = true
+			news_wanted.emit(tr("loads.goes_on").format(
 					{"crew": crew.name, "room": crew.load.most - event.metal - event.rare_metal}))
 
 
@@ -138,12 +148,12 @@ func _goes_on(crew: Dictionary) -> bool:
 	return crew.load.has("fills_up_at") and (crew.x != crew.target_x or crew.y != crew.target_y)
 
 
-## How much lies in that pile.
-func _next_pile(crew: Dictionary) -> int:
+## That pile, or nothing once it is gone.
+func _next_pile(crew: Dictionary) -> Dictionary:
 	for pile: Dictionary in _snapshot.piles:
 		if pile.id == crew.load.fills_up_at:
-			return pile.metal + pile.rare_metal
-	return 0
+			return pile
+	return {}
 
 
 func _find_crew(id: int) -> Dictionary:
@@ -154,4 +164,8 @@ func _find_crew(id: int) -> Dictionary:
 
 
 static func _total(crew: Dictionary) -> int:
-	return crew.load.metal + crew.load.rare_metal
+	return _total_of(crew.load)
+
+
+static func _total_of(held: Dictionary) -> int:
+	return held.get("metal", 0) + held.get("rare_metal", 0)
