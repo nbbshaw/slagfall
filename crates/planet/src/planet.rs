@@ -29,6 +29,19 @@ impl RegionKind {
         Self::Megastructure,
     ];
 
+    /// The name that the game's files use for it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::GlassDesert => "glass_desert",
+            Self::SlagSea => "slag_sea",
+            Self::FungusForest => "fungus_forest",
+            Self::PolarIce => "polar_ice",
+            Self::Canyon => "canyon",
+            Self::Megastructure => "megastructure",
+            Self::Caves => "caves",
+        }
+    }
+
     /// The first landing is on one of these if it can be. The others change under the crews'
     /// feet, or need rules that a new player has not met.
     fn is_gentle(self) -> bool {

@@ -47,6 +47,8 @@ var make_sim := func() -> Object:
 
 ## Where slag landed in this run, also before it was saved.
 var craters := CraterLog.new()
+## What was counted in this run, also before it was saved. Up to date before each event is sent.
+var ledger := RunLedger.new()
 
 var _sim: Object
 var _part_step := 0.0
@@ -117,6 +119,7 @@ func save() -> bool:
 	var problem: String = _sim.save_run(save_path)
 	if problem.is_empty():
 		craters.save(save_path, str(_sim.snapshot().seed))
+		ledger.save(save_path, str(_sim.snapshot().seed), step())
 		return true
 	push_warning("The run was not saved: " + problem)
 	if not _save_failed:
@@ -215,6 +218,7 @@ func _process(delta: float) -> void:
 ## If this fails, it is tried again when the player leaves or closes the game.
 func _remove_save() -> void:
 	CraterLog.remove(save_path)
+	RunLedger.remove(save_path)
 	var problem: String = _sim.remove_run(save_path)
 	if not problem.is_empty():
 		push_warning("The save of a finished run is still there: " + problem)
@@ -231,8 +235,11 @@ func _begin(sim: Object, run_seed: int, continued: bool) -> void:
 	speed = 1
 	if continued:
 		craters.restore(save_path, str(sim.snapshot().seed), step())
+		ledger.restore(save_path, sim.snapshot())
 	else:
 		craters.clear()
+		ledger.clear()
+	ledger.biome = str(region().get("biome", ""))
 	# A saved run whose clock never ran still waits too.
 	waits_for_order = step() == 0
 	started.emit(run_seed)
@@ -255,6 +262,7 @@ func _advance_by(delta: float) -> void:
 
 func _report(events: Array) -> void:
 	for event: Dictionary in events:
+		ledger.add(event)
 		if event.type == "phase_started":
 			_save_wanted = true
 		elif event.type == "slag_landed":

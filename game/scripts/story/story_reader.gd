@@ -4,6 +4,9 @@ extends Node
 ##
 ## Does nothing at all while `enabled` is false in res://text/voices.json.
 
+## Tally opened the door.
+signal door_opened
+
 ## How long a crew's reply stays, in seconds. The time stops while the game is paused.
 const REPLY_TIME := 3.0
 ## Where a reply is: this many metres above its crew, as the crew's number is, and then this
@@ -28,6 +31,9 @@ var reply: Label
 
 ## Gives the moving node of a crew by its id, or null. Its reply follows it.
 var crew_node := Callable()
+
+## Says whether somebody else speaks about a moment, which then gets no line here. See CommsDirector.
+var is_taken := Callable()
 
 var _sim: SimLink
 var _lines: StoryLines
@@ -97,7 +103,10 @@ func answer_tap(at: Vector2i, now := Time.get_ticks_msec()) -> String:
 	if _knocks.size() < KNOCKS:
 		return ""
 	_knocks.clear()
-	return StoryLines.words(_lines.pick(_moments.door(), _moments.fall))
+	var line := _lines.pick(_moments.door(), _moments.fall)
+	if not line.is_empty():
+		door_opened.emit()
+	return StoryLines.words(line)
 
 
 func _on_started(_run_seed: int) -> void:
@@ -128,7 +137,7 @@ func _on_event(event: Dictionary) -> void:
 	_say(_moments.for_tally(event, crew_name))
 	_say_on_card(event, crew_name)
 	if crew != 0:
-		var moments := _moments.for_crew(event, crew_name)
+		var moments := _leave_out_taken(_moments.for_crew(event, crew_name))
 		# Good news does not talk over a crew that is hurt or answering an order.
 		if event.type != "crew_saved" or _reply_timer.is_stopped():
 			_reply(crew, _lines.pick(moments, _moments.fall))
@@ -138,7 +147,14 @@ func _on_pace_changed(paused: bool, _speed: int) -> void:
 	_reply_timer.paused = paused
 
 
-func _say(moments: Array[Dictionary]) -> void:
+func _leave_out_taken(moments: Array[Dictionary]) -> Array[Dictionary]:
+	if not is_taken.is_valid():
+		return moments
+	return moments.filter(func(moment: Dictionary) -> bool: return not is_taken.call(moment))
+
+
+func _say(all: Array[Dictionary]) -> void:
+	var moments := _leave_out_taken(all)
 	if moments.is_empty():
 		return
 	var line := _lines.pick(moments, _moments.fall)

@@ -10,6 +10,8 @@ const SAVE_PATH := "user://test_run.save"
 var failed := 0
 ## Most tests start on the region screen, though the game starts on the menu.
 var starts_on_menu := false
+## Tally and the crews speak at random moments, so only the tests about that have it on.
+var has_comms := false
 var tree: SceneTree
 
 var _main: Main
@@ -25,6 +27,7 @@ var _camera: MapCamera
 ## Opens the game on the region screen, in a window of the usual size.
 func open_game() -> void:
 	Main.with_menu = starts_on_menu
+	CommsDirector.enabled = has_comms
 	remove_logs()
 	_remove_settings()
 	# The player here is not new. test_hints.gd is about those who are.
