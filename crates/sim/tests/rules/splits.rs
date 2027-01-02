@@ -278,6 +278,26 @@ fn one_way_of_a_split_can_come_first() {
     );
 }
 
+/// The first workshop is soon full, and then takes less than one in an hour. That shows as 0, but
+/// it still gets some.
+#[test]
+fn a_thin_flow_is_not_taken_for_a_full_end() {
+    let mut rules = with_splits(chain_rules());
+    let work = &mut rules.chains.as_mut().unwrap().kinds[1].work;
+    (work.batch_seconds, work.holds, work.takes[0].count) = (3600, 5, 1);
+    let mut sim = split_line(rich(rules));
+    give(&mut sim, first(1, true));
+    let mut thin = 0;
+    for _ in 0..1500 {
+        let events = chain_events(sim.advance());
+        let told =
+            |(_, event): &(u32, ChainEvent)| matches!(event, ChainEvent::BeltPassedBy { .. });
+        assert!(!events.iter().any(told), "{}: {events:?}", sim.step());
+        thin += u32::from(matches!(hourly(&sim)[..], [0, other] if other > 0));
+    }
+    assert!(thin > 0);
+}
+
 #[test]
 fn only_one_belt_from_a_building_comes_first() {
     let mut sim = split_line(rich(with_splits(chain_rules())));
@@ -720,6 +740,7 @@ fn a_mender_opens_both_ways_of_a_split() {
     }
     run(&mut without, 3);
     accept(&mut without, remove(1));
+    assert!(!belt(&without, 2).cuts.is_empty(), "it has the cut now");
     for (sim, ways) in [(&mut sim, 2), (&mut without, 1)] {
         while hourly(sim).contains(&0) {
             sim.advance();

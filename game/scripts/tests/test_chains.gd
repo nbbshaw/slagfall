@@ -414,10 +414,65 @@ func test_one_belt_comes_first() -> void:
 	orders.pick(_thing(sim, "belt"))
 	await _frames()
 	_check(_shown("MendBelt") and not _shown("FirstBelt"), "a cut belt has to be mended")
+	sim.state.chains.belts[0].cuts = []
+	_show(sim)
+	await _frames()
+	var place := _centre("FirstBelt")
+	sim.state.chains.belts[0].cuts = [{"x": 10240, "y": 8448}]
+	_show(sim)
+	await _frames()
+	sim.command = {}
+	await _tap(place)
+	_check(sim.command.is_empty(), "a tap as the cut comes sends nobody: %s" % sim.command)
+	_feature()._panel._mend_came_at -= ChainsFeature.TOO_SOON
+	await _tap(_centre("MendBelt"))
+	_check(sim.command.get("type") == "repair_belt", "a later one does: %s" % sim.command)
 	sim.lay()
 	_show(sim)
 	await _frames()
 	_check(not _shown("FirstBelt"), "the only belt of a building has nobody to come before")
+	sim.add_second_belt()
+	sim.state.chains.belts[1].from = 2
+	_show(sim)
+	await _frames()
+	_check(not _shown("FirstBelt"), "and a belt from another building does not count")
+
+
+func test_what_it_says_of_the_first_belt() -> void:
+	var sim := _new_chain_run()
+	sim.lay()
+	sim.add_second_belt()
+	_show(sim)
+	var event := {"type": "belt_first_set", "step": 1, "belt": 1, "on": true}
+	sim.state.chains.belts[0].to = null
+	_sim.event_received.emit(event)
+	_check("sulphur goes to the outpost first" in _text("Notice"), "the outpost: " + _text("Notice"))
+	sim.state.chains.belts[0].ready_at_step = 100
+	_sim.event_received.emit(event)
+	_check("first once it is ready" in _text("Notice"), "one that is still being laid: " + _text("Notice"))
+	_sim.event_received.emit(event.merged({"on": false}, true))
+	_check("get the sulphur from there share it evenly again" in _text("Notice"), "sharing: " + _text("Notice"))
+
+
+func test_the_first_belt_by_key() -> void:
+	var sim := _new_chain_run()
+	sim.lay()
+	_show(sim)
+	orders.pick(_thing(sim, "belt"))
+	await _press_key(KEY_F5)
+	_check(sim.command.is_empty(), "the key does nothing without the rule")
+	sim.change({"split_metal": 1})
+	_show(sim)
+	await _press_key(KEY_F5)
+	_check(sim.command.is_empty() and "only belt from there" in _text("Notice"), "or for a single belt: " + _text("Notice"))
+	sim.add_second_belt()
+	_show(sim)
+	await _press_key(KEY_F5)
+	_check(sim.command.get("type") == "set_belt_first" and sim.command.belt == 1 and sim.command.on, "it gives the order: %s" % sim.command)
+	orders.clear()
+	sim.command = {}
+	await _press_key(KEY_F5)
+	_check(sim.command.is_empty(), "but not while no belt is chosen")
 
 
 func test_removing_a_building_counts_its_belts() -> void:
@@ -510,8 +565,9 @@ func test_fits_phones() -> void:
 				orders.clear()
 				if state == "first":
 					# Without a cut, next to another belt.
-					sim.lay({"first": true})
+					sim.lay()
 					sim.add_second_belt()
+					sim.state.chains.belts[0]["first"] = true
 					sim.change({"split_metal": 1})
 				else:
 					sim.state.chains.erase("split_metal")
