@@ -71,6 +71,9 @@ pub(crate) enum Task {
     RepairTruck {
         truck: u32,
     },
+    RepairMender {
+        mender: u32,
+    },
     /// `None` is the landing pad.
     FetchCharge {
         building: Option<u32>,
@@ -210,6 +213,7 @@ impl Task {
             Self::BreakPods => TaskKind::BreakPods,
             Self::TakeTruck { .. } => TaskKind::TakeTruck,
             Self::RepairTruck { .. } => TaskKind::RepairTruck,
+            Self::RepairMender { .. } => TaskKind::RepairMender,
             Self::SetUpGun { .. } => TaskKind::SetUpBuilding,
             Self::PackGun { .. } | Self::CarryGun { .. } => TaskKind::MoveBuilding,
             Self::FetchCharge { .. } => TaskKind::FetchCharge,
@@ -227,6 +231,7 @@ impl Task {
             | Self::RepairBelt { .. }
             | Self::RepairRoad { .. }
             | Self::RepairTruck { .. }
+            | Self::RepairMender { .. }
             | Self::BuildMemorial { .. }
             | Self::RaiseWall { .. }
             | Self::SetUpGun { .. }
@@ -483,7 +488,8 @@ impl Sim {
                 Task::RepairPad
                 | Task::RepairShield { .. }
                 | Task::RepairBuilding { .. }
-                | Task::RepairTruck { .. } => {
+                | Task::RepairTruck { .. }
+                | Task::RepairMender { .. } => {
                     self.repair(index, task);
                 }
                 Task::BreakSite { site } | Task::TurnSite { site } => {
@@ -533,6 +539,7 @@ impl Sim {
         let (health, full) = match (task, shield) {
             (Task::RepairBuilding { building }, _) => self.building_health(building),
             (Task::RepairTruck { truck }, _) => self.truck_health(truck),
+            (Task::RepairMender { mender }, _) => self.mender_health(mender),
             (_, Some(shield)) => (self.shields[shield].health, self.rules.shields.health),
             (_, None) => (self.pad.health, self.rules.pad.health),
         };
@@ -551,6 +558,8 @@ impl Sim {
             self.building_repaired(building, crew, health);
         } else if let Task::RepairTruck { truck } = task {
             self.truck_repaired(truck, crew, health);
+        } else if let Task::RepairMender { mender } = task {
+            self.mender_repaired(mender, crew, health);
         } else if let Some(shield) = shield {
             let shield = &mut self.shields[shield];
             shield.health = health;
@@ -573,6 +582,10 @@ impl Sim {
         }
         if health == full {
             self.finish(index, FinishedReason::Repaired);
+            // It flies off, and may come down somewhere else before the others get there.
+            if let Task::RepairMender { .. } = task {
+                self.end_tasks(task, FinishedReason::Repaired);
+            }
         }
     }
 
@@ -887,6 +900,7 @@ impl Sim {
                     crew.arrived_on_step.is_none() && self.can_be_taking(truck, crew.target)
                 }
                 Task::RepairTruck { truck } => self.can_be_repairing(truck, crew.id, crew.target),
+                Task::RepairMender { mender } => self.mender_lies_at(mender, crew.target),
                 Task::SetUpGun { .. } | Task::PackGun { .. } | Task::CarryGun { .. } => {
                     self.gun_work_fits(crew.task, crew.target)
                 }

@@ -27,6 +27,8 @@ screen.forecast.hidden,,One piece is huge but looks small.,After the line for a 
 screen.forecast.hidden_breaks,,One piece is huge but looks small. It breaks even a full shield.,After the line for a shower.
 screen.forecast.hidden_is_down,,The huge piece is down.,"After the line for a shower, and also on its own."
 screen.forecast.huge_breaks,,Huge slag breaks even a full shield.,After the line for a fall with huge slag.
+screen.forecast.then.shower,,A shower follows.,"After the lines above: what the fall after the next one brings. A shower is a fall of many small pieces."
+screen.forecast.then.hammer,,A hammer fall follows.,"After the lines above: what the fall after the next one brings. A hammer fall is a few large pieces."
 screen.rare_metal,,The ◆ rare metal you keep is your score. Shields and treatment cost some.,"In the first report of a run, and when the player touches the line below."
 screen.stores,,Metal {metal}   Score ◆{rare}   Outpost {health}/{max_health},"The rare metal that a player has is the score. ◆ stands for rare metal everywhere, and each price in it has ◆ too."
 screen.step.running,,Step {step}   {checksum},For testers.
@@ -113,6 +115,7 @@ screen.left_work.stops.repair_building,,repairing the building,{work} in the lin
 screen.left_work.stops.repair_belt,,mending the belt,{work} in the lines above.
 screen.left_work.stops.repair_road,,mending the road,{work} in the lines above.
 screen.left_work.stops.repair_truck,,repairing the truck,{work} in the lines above.
+screen.left_work.stops.repair_mender,,repairing the drone,{work} in the lines above.
 screen.left_work.stops.raise_wall,,raising the wall,{work} in the lines above.
 screen.left_work.stops.build_memorial,,building the memorial,{work} in the lines above.
 screen.left_work.stops.set_up_building,,setting up the gun,{work} in the lines above.
@@ -123,6 +126,7 @@ screen.left_work.to.repair_building,,repair the building,{next} in the lines abo
 screen.left_work.to.repair_belt,,mend the belt,{next} in the lines above.
 screen.left_work.to.repair_road,,mend the road,{next} in the lines above.
 screen.left_work.to.repair_truck,,repair the truck,{next} in the lines above.
+screen.left_work.to.repair_mender,,repair the drone,{next} in the lines above.
 screen.left_work.to.raise_wall,,raise the wall,{next} in the lines above.
 screen.left_work.to.build_memorial,,build the memorial,{next} in the lines above.
 screen.left_work.to.set_up_building,,set up the gun,{next} in the lines above.
@@ -173,6 +177,7 @@ screen.shield.leaves_outpost,,No shield covers the outpost now.,After the player
 screen.shield.none_damaged,,No shield is damaged.,
 screen.shield.stays,,The shield stays where it is.,
 screen.pile.steady,,{metal} metal and {rare} rare metal. Choose a crew to gather it.,
+screen.pile.scrap,,Scrap of slag that a shield stopped: {metal} metal. Choose a crew to gather it.,
 screen.pile.cooling,,"{metal} metal and {rare} rare metal. Only {rare_later} rare in {seconds} seconds, as it cools. Choose a crew to gather it.",
 screen.refused.crew_down,,That crew is down. Choose it and press Treat once it is calm.,Why an order was refused.
 screen.refused.crew_not_down,,That crew does not need treatment.,Why an order was refused.
@@ -276,6 +281,10 @@ screen.map.size.1,,"Small or\nmedium",Shown on the map. Keep it short. The likel
 screen.map.size.2,,"Medium,\n±1 size",Shown on the map. Keep it short.
 screen.map.size.3,,"Large or\nmedium",Shown on the map. Keep it short.
 screen.map.size.4,,"Huge or\nlarge",Shown on the map. Keep it short.
+screen.map.size.short.1,,Small?,"The four sizes above in large text on a small phone, which has no room for more. The mark says that it is only likely. At most eight letters."
+screen.map.size.short.2,,Medium?,The same.
+screen.map.size.short.3,,Large?,The same.
+screen.map.size.short.4,,Huge?,The same.
 screen.map.size.unsure,,Small?,"Shown on the map where slag looks small, while one piece of a shower is huge and nobody knows which. Keep it short."
 screen.map.size.certain,,Size {size},"Shown on the map where slag of a known size comes down. Small is 1, medium 2, large 3 and huge 4, and this can be larger. Keep it short."
 screen.wave_outside,,"Machines are coming from this way, out of view.","Shown when the mouse rests on an arrow at the side of the map."
@@ -284,8 +293,10 @@ screen.zones_outside,screen.zones_outside.many,"Slag lands this way, outside the
 screen.map.pad,,Outpost {health},Shown on the map. Keep it short.
 screen.map.pad_hurt,,Outpost -{damage},Shown on the map. Keep it short.
 screen.map.metal,,{count} metal,Shown on the map. Keep it short.
+screen.map.scrap,,+{count} scrap,Shown on the map where a shield stopped slag and left some of its metal. Keep it short.
 screen.map.rare,,◆{count} rare,Shown on the map. Keep it short.
 screen.map.rare_gained,,+◆{count} rare,Shown on the map. Keep it short.
+screen.map.both_gained,,"+{metal}, +◆{rare} rare",The same when a crew gathers metal and rare metal at once.
 screen.map.broken,,Broken,Shown on the map. Keep it short.
 screen.map.ready_in,,Ready in {seconds},Shown on the map. Keep it short.
 screen.map.on_the_way,,On the way,Shown on the map when there is too much to flash. Keep it short.

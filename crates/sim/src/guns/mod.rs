@@ -107,6 +107,16 @@ impl Sim {
         Some((gun, self.gun_kind(&kind.name)?))
     }
 
+    /// Where the middle of each one that has lost health is.
+    pub(crate) fn damaged_guns(&self) -> impl Iterator<Item = (u32, Point)> {
+        let guns = self.guns.iter().flat_map(|all| &all.guns);
+        guns.filter_map(|gun| {
+            let (health, full) = self.building_health(gun.building);
+            let at = self.building_middle(gun.building).ok()?;
+            (health < full).then_some((gun.building, at))
+        })
+    }
+
     fn gun_mut(&mut self, building: u32) -> &mut Gun {
         let mut guns = self.guns.iter_mut().flat_map(|all| &mut all.guns);
         let gun = guns.find(|gun| gun.building == building);
