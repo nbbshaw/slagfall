@@ -7,6 +7,8 @@
 
 mod messages;
 mod rules;
+#[cfg(test)]
+mod tests;
 
 use serde::{Deserialize, Serialize};
 

@@ -619,6 +619,8 @@ fn a_shove_back_never_helps_an_enemy() {
     let rams = rules.rams.as_mut().unwrap();
     (rams.shove_every_seconds, rams.again_after_seconds) = (1, 1);
     (rams.damage, rams.health, rams.zone_within) = (0, 10_000, 4000);
+    // So that it still reaches one that it shoved far towards a zone, once the slag is down.
+    rams.reach = 4000;
     let (mut aside, mut near_pad) = (0, 0);
     for seed in 1..40 {
         // By itself, far out and close to the outpost.
@@ -628,7 +630,8 @@ fn a_shove_back_never_helps_an_enemy() {
             let wave = waves(&sim).here.unwrap();
             let start = (wave.route[0].x, wave.route[0].y);
             let whole = far(start, (pad.x, pad.y));
-            while sim.snapshot().phase == Phase::Fall {
+            // Once all slag is down, every shove is back.
+            while sim.snapshot().phase != Phase::Calm {
                 for (_, said) in told(&sim.advance()) {
                     let RamEvent::EnemyShoved {
                         from_x,
@@ -646,10 +649,10 @@ fn a_shove_back_never_helps_an_enemy() {
                     let (was, is) = (far(pad, from), far(pad, to));
                     assert!(was <= radius || is > radius, "seed {seed}: {said:?}");
                     near_pad += u32::from(was > radius && was < radius + 768.0 && zone.is_some());
-                    // Beside the line from the start to the outpost, which is its way here.
-                    if zone.is_none() && far(start, from) + was > whole + 30.0 {
-                        aside += 1;
+                    if zone.is_none() {
                         assert!(is > was, "seed {seed}: {said:?}");
+                        // Beside the line from the start to the outpost, which is its way here.
+                        aside += u32::from(far(start, from) + was > whole + 30.0);
                     }
                 }
             }
