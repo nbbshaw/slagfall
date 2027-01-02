@@ -178,7 +178,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 | `place_blueprint` | `x`, `y`, `blueprint` | Only while blueprints are on. Pays for a group of buildings and belts at once, or refuses it and places nothing. See [Blueprints](#blueprints). |
 | `set_shelter_alone` | `on` | The player's setting for whether crews with no work go to the shelter by themselves, as a warning begins and as soon as they finish during a warning or a fall. It counts from then on, and changes nothing for a crew that is already on its way to the shelter. The choice is in the save, so send the player's setting after every load too, on or off. A run starts with `shelter_after_work` from `crews.json`. |
 | `finish_run` | | Ends the run right away, with the same `run_ended` as when it runs out. Allowed only while `can_finish` is in the snapshot, and refused with `not_now` otherwise. |
-| `build_truck` | | Pays for a truck, which stands on the pad at once. Each costs `metal_cost_rise` more than the one before, and there is no limit. |
+| `build_truck` | | Pays for a truck, which stands on the pad at once. Each costs `metal_cost_rise` more than the one before, and all cost the same `rare_metal_cost`. There is no limit. |
 | `take_truck` | `crew`, `truck` | Sends a crew to a truck that nobody drives. It is the driver when it gets there. A crew that was gathering then goes back to its pile, or takes home what it has if the pile is gone. Without time to go back it takes shelter, and a crew without such work stands idle. If it drove another truck, it leaves that one there. |
 | `leave_truck` | `crew` | The driver gets out where it is, and goes on with its task on foot. |
 | `repair_truck` | `crew`, `truck` | Sends a crew to repair a truck, at the same speed and price as other repairs. If somebody drives the truck, only the driver can. |
@@ -515,7 +515,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `road_laid` | The player laid a road. `tiles` are the new ones, from one end to the other, and `metal` is what they cost. |
 | `road_cut` | Slag cut a road. `x` and `y` are where it landed, and `tiles` are the ones it cut. `slag_landed` for the same `zone` comes first. |
 | `road_repaired` | A crew mended one tile, for `metal`. `x` and `y` are its middle. |
-| `truck_built` | The player built a truck, for `metal`. |
+| `truck_built` | The player built a truck, for `metal` and `rare_metal`, which is left out if it cost none. |
 | `truck_taken` | A crew reached a truck and drives it. `back_to_pile` is the pile it goes back to at once, or `null`. |
 | `truck_left` | A crew does not drive any more: it got out, it is down, or the truck is broken. |
 | `truck_damaged` | Slag hurt a truck. It is broken if `health` is 0. `cover` and `shield` say why nothing stopped it, as for the pad. |
@@ -907,7 +907,7 @@ For a preview while the player drags, `road_plan(x, y, to_x, to_y, bend)` on `Sl
 ```
 
 - `placed` has every truck there is, with broken ones. `driver` is the id of the crew that drives it, or `null`.
-- `truck_metal_cost` is the price of the next one. `road_speed_percent`, `open_speed_percent` and `damage_per_size` are the numbers from `trucks.json`.
+- `truck_metal_cost` is the price of the next one, and `truck_rare_metal_cost` what it costs besides, left out if that is none. `road_speed_percent`, `open_speed_percent` and `damage_per_size` are the numbers from `trucks.json`.
 - `fill_up` is there, and `true`, only once trucks that are not full go on to other piles by themselves.
 
 ### Vents

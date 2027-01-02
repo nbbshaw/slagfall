@@ -600,9 +600,16 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
                 RoadEvent::RoadLaid { metal: paid, .. }
                 | RoadEvent::RoadRepaired { metal: paid, .. },
             )
-            | EventKind::Trucks(TruckEvent::TruckBuilt { metal: paid, .. })
             | EventKind::Fighters(FighterEvent::FighterBought { metal: paid, .. })
             | EventKind::Mines(MineEvent::MineLaid { metal: paid, .. }) => metal -= paid,
+            EventKind::Trucks(TruckEvent::TruckBuilt {
+                metal: paid,
+                rare_metal: too,
+                ..
+            }) => {
+                metal -= paid;
+                rare -= too;
+            }
             EventKind::Mines(MineEvent::MineDugUp { metal: back, .. }) => metal += back,
             EventKind::Menders(MenderEvent::MenderBought { metal: paid, .. }) => metal -= paid,
             EventKind::Menders(MenderEvent::MenderMended {
@@ -1311,6 +1318,7 @@ fn with_roads(mut rules: Rules) -> Rules {
     rules.trucks = Some(TruckRules {
         metal_cost: 5,
         metal_cost_rise: 5,
+        rare_metal_cost: 1,
         road_speed_percent: 400,
         open_speed_percent: 150,
         health: 60,
@@ -2778,6 +2786,10 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     // In half of the runs with both loads and trucks.
     if let Some(carry) = &mut rules.carry {
         carry.trucks_fill_up = (seed / 24).is_multiple_of(2);
+        if let Some(trucks) = rules.trucks.as_mut().filter(|_| carry.trucks_fill_up) {
+            // Filling up is rare enough without trucks that are hard to pay.
+            trucks.rare_metal_cost = 0;
+        }
     }
     // Three of every eight, so that it meets every other choice above.
     rules.crews.walk_around = rules.roads.is_some() || seed % 8 % 3 == 1;

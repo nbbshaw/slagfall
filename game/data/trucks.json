@@ -1,7 +1,8 @@
 {
   "on": false,
   "metal_cost": 50,
-  "metal_cost_rise": 40,
+  "metal_cost_rise": 0,
+  "rare_metal_cost": 30,
   "road_speed_percent": 300,
   "open_speed_percent": 150,
   "health": 60,
