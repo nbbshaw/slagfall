@@ -54,6 +54,7 @@ const SILENT: Array[String] = [
 	# is heard, and the last with the start of calm. Nothing is heard with the second while crews
 	# carry metal home, so it needs a sound before the switch.
 	"outpost_spared", "lost_property_found", "lost_property_destroyed", "lost_property_expired",
+	"largest_zone_checked",  # Comes with the forecast, and the horn for the warning is heard.
 	"fall_announced",  # Comes with the start of calm, which has its own sound.
 ]
 ## Heard across the whole map, because the player must not miss them. Others fade with distance.

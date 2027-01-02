@@ -5,9 +5,10 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use super::{Cause, LastingUpgrade};
+use crate::ZoneView;
 use crate::trainings::Training;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum LastingEvent {
     /// Grace period kept the pad from being lost.
@@ -35,6 +36,8 @@ pub enum LastingEvent {
         /// What was still in it.
         metal: u32,
     },
+    /// Checked twice tells where the largest piece lands. Right after the forecast.
+    LargestZoneChecked(ZoneView),
     /// Nobody fetched all of it in time.
     LostPropertyExpired {
         pile: u32,

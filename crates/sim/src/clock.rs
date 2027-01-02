@@ -219,6 +219,7 @@ impl Sim {
                 self.open_vent();
                 self.forget_side();
                 self.forget_mast_sights();
+                self.forget_check();
                 self.ask_again_before_a_trap();
                 self.settle_if_proven();
                 self.finish_audit();

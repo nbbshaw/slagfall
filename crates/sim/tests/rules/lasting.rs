@@ -3,18 +3,29 @@ use std::collections::BTreeMap;
 use super::trainings::{run_to, trainings, with_trainings};
 use super::*;
 use slagfall_sim::{
-    Carried, Cause, CauseRules, Land, LastingEvent, LastingRules, LastingUpgrade, LastingView,
-    LoadError, PickRefused, PropertyRules, Record, ScoutingEvent, UNITS_PER_TILE, WaveEvent,
-    WaveRules,
+    Carried, Cause, CauseRules, GraceRules, Land, LastingEvent, LastingRules, LastingUpgrade,
+    LastingView, LoadError, PickRefused, PropertyRules, Record, ScoutingEvent, UNITS_PER_TILE,
+    WaveEvent, WaveRules,
 };
 
-use LastingUpgrade::{GracePeriod, LongerForm, LostProperty};
+use LastingUpgrade::{CheckedTwice, GracePeriod, LongerForm, LostProperty};
 
 const SPARED_STEPS: u32 = 10 * STEPS_PER_SECOND;
 
-pub(super) fn lasting() -> LastingRules {
+fn shipped_lasting() -> LastingRules {
     let text = content("lasting").replacen("\"on\": false,", "", 1);
     serde_json::from_str(&text).unwrap()
+}
+
+/// As shipped, but Grace period lasts long enough to see that nothing harms the pad in it.
+pub(super) fn lasting() -> LastingRules {
+    LastingRules {
+        grace_period: vec![GraceRules {
+            health_percent: 10,
+            spared_seconds: SPARED_STEPS / STEPS_PER_SECOND,
+        }],
+        ..shipped_lasting()
+    }
 }
 
 pub(super) fn with_lasting(mut rules: Rules) -> Rules {
@@ -156,6 +167,21 @@ fn grace_period_saves_the_outpost_once_and_then_nothing_harms_it_for_a_while() {
     assert!(events.last().unwrap().step > until);
     let now = view(&sim);
     assert!(!now.can_spare_outpost && now.spared_until_step.is_none());
+}
+
+#[test]
+fn the_shipped_grace_period_leaves_one_health_for_one_second() {
+    let mut rules = deadly();
+    rules.pad.health = 100;
+    rules.lasting = Some(shipped_lasting());
+    let events = to_the_end(&mut start(4, rules, having(&[GracePeriod])));
+    let spared = events.iter().find_map(|event| match event.kind {
+        EventKind::Lasting(LastingEvent::OutpostSpared {
+            health, until_step, ..
+        }) => Some((health, until_step - event.step)),
+        _ => None,
+    });
+    assert_eq!(spared, Some((1, STEPS_PER_SECOND)));
 }
 
 #[test]
@@ -538,11 +564,11 @@ fn only_runs_that_got_somewhere_count() {
 fn a_pick_stays_for_every_later_run_until_nothing_is_left() {
     let rules = harmless();
     let mut record = Record::default();
-    for picked in 1..=3 {
+    for picked in 1..=4 {
         record.count(&harmless(), &won(&record));
         let offer = record.view(&rules).unwrap().offer.unwrap();
         assert_eq!(offer.cause, Some(Cause::Won));
-        assert_eq!(offer.choices.len(), 4 - picked);
+        assert_eq!(offer.choices.len(), (5 - picked).min(3));
         assert!(offer.choices.iter().all(|choice| !choice.fits));
         let upgrade = offer.choices[0].upgrade;
         record.pick(&rules, upgrade).unwrap();
@@ -607,11 +633,13 @@ fn too_little_metal_offers_lost_property_first() {
 
 #[test]
 fn no_more_picks_wait_than_there_are_upgrades_left() {
-    let mut record = record_of(&[won, won, won, won, won]);
+    let mut record = record_of(&[won, won, won, won, won, won]);
     let waiting = |record: &Record| record.view(&harmless()).unwrap().picks_waiting;
-    assert_eq!(waiting(&record), 3);
+    assert_eq!(waiting(&record), 4);
     // None of these runs had a training to pass on.
-    for upgrade in [GracePeriod, LongerForm, LostProperty] {
+    for _ in 0..4 {
+        let offer = record.view(&harmless()).unwrap().offer.unwrap();
+        let upgrade = offer.choices[0].upgrade;
         record.pick(&harmless(), upgrade).unwrap();
     }
     assert_eq!(waiting(&record), 0);
@@ -631,6 +659,7 @@ fn no_more_picks_wait_than_there_are_upgrades_left() {
 fn a_second_version_is_offered_once_the_first_is_owned() {
     let mut rules = harmless();
     let all = rules.lasting.as_mut().unwrap();
+    all.checked_twice.clear();
     all.grace_period.clear();
     all.longer_form.clear();
     all.lost_property.push(PropertyRules {
@@ -840,7 +869,12 @@ fn a_record_of_the_first_version_still_opens() {
         let now = Record::load(&later).unwrap().view(&harmless()).unwrap();
         let offer = now.offer.unwrap();
         assert_eq!(offer.cause, Some(cause));
-        assert_eq!(offer.choices[0].upgrade, LongerForm);
+        let mut left: Vec<_> = offer.choices.iter().map(|one| one.upgrade).collect();
+        if cause == Cause::NoCover {
+            assert_eq!(left[0], CheckedTwice, "it fits");
+        }
+        left.sort();
+        assert_eq!(left, [CheckedTwice, LongerForm]);
     }
 }
 
@@ -852,8 +886,8 @@ fn numbers_out_of_range_are_refused() {
         |all| all.danger.waves_percent = 101,
         |all| all.danger.rare_metal_percent = 101,
         |all| all.danger.steps_for_slag = 0,
-        // Four versions make four steps, which may add 200 together.
-        |all| all.danger.waves_percent = 51,
+        // Five versions make five steps, which may add 200 together.
+        |all| all.danger.waves_percent = 41,
         |all| all.causes.crews_down = 0,
         |all| all.grace_period[0].health_percent = 0,
         |all| all.grace_period[0].health_percent = 101,

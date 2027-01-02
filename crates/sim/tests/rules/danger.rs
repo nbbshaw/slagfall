@@ -10,7 +10,7 @@ use slagfall_sim::{
     MapRules, Record, ShapeEvent, WaveEvent,
 };
 
-/// A run with one of each upgrade, so that the player may choose up to three.
+/// A run with one of each upgrade, so that the player may choose as many steps.
 fn facing(danger: u32) -> Carried {
     Carried {
         run: Some(1),
@@ -52,7 +52,7 @@ fn adds(waves_percent: u32, rare_metal_percent: u32, slag: u32) -> DangerView {
 
 #[test]
 fn the_player_can_read_what_each_danger_adds() {
-    let steps = [adds(10, 10, 0), adds(20, 20, 0), adds(30, 30, 1)];
+    let steps = [adds(10, 10, 0), adds(20, 20, 1), adds(30, 30, 1)];
     for (danger, step) in (1..).zip(steps) {
         let now = start(1, harmless(), facing(danger)).snapshot();
         assert_eq!(now.lasting.unwrap().danger_adds, step);
@@ -94,8 +94,11 @@ fn every_step_makes_waves_stronger() {
 
 #[test]
 fn slag_holds_more_rare_metal_in_every_step_of_cooling() {
+    let mut rules = harmless();
+    // Only the same slag can be compared.
+    rules.lasting.as_mut().unwrap().danger.steps_for_slag = 100;
     let piles = |danger| {
-        let mut sim = start(4, harmless(), facing(danger));
+        let mut sim = start(4, rules.clone(), facing(danger));
         let mut seen = Vec::new();
         while sim.snapshot().fall == 1 {
             run(&mut sim, 50);
@@ -150,14 +153,15 @@ fn a_mast_counts_the_rare_metal_that_danger_adds() {
 }
 
 #[test]
-fn only_every_third_step_brings_more_slag() {
+fn only_every_second_step_brings_more_slag() {
     let slag = |rules: &Rules, danger| {
         slag_of_falls(&to_the_end(&mut start(4, rules.clone(), facing(danger))))
     };
     let mut rules = without_shields();
     let plain = slag(&rules, 0);
     let more: Vec<_> = plain.iter().map(|slag| slag + 1).collect();
-    assert_eq!(slag(&rules, 2), plain);
+    assert_eq!(slag(&rules, 1), plain);
+    assert_eq!(slag(&rules, 2), more);
     assert_eq!(slag(&rules, 3), more);
 
     // There are no more zones, so what they can't hold does not come.
@@ -171,6 +175,7 @@ fn only_every_third_step_brings_more_slag() {
 /// With everything that the game ships switched on.
 #[test]
 fn the_most_danger_fits_the_rules_of_the_game() {
+    let most = LastingUpgrade::ALL.len() as u32;
     let mut kinds = [0; 3];
     for seed in 0..12 {
         let falls = |danger| {
@@ -198,11 +203,15 @@ fn the_most_danger_fits_the_rules_of_the_game() {
             }
             told
         };
-        let (plain, harder) = (falls(0), falls(3));
+        let (plain, harder) = (falls(0), falls(most));
         assert!(!plain.is_empty());
         assert_eq!(plain.len(), harder.len());
         for (before, after) in plain.iter().zip(harder) {
-            assert_eq!((before.0, before.1 + 1), (after.0, after.1), "seed {seed}");
+            assert_eq!(
+                (before.0, before.1 + most / 2),
+                (after.0, after.1),
+                "seed {seed}"
+            );
             let more = after.2 - before.2;
             let kind = match after.0 {
                 FallKind::Ordinary => 0,
@@ -211,8 +220,8 @@ fn the_most_danger_fits_the_rules_of_the_game() {
             };
             match kind {
                 0 => assert_eq!(more, 0),
-                1 => assert_eq!(more, 1),
-                _ => assert!(more <= 1),
+                1 => assert_eq!(more, most / 2),
+                _ => assert!(more <= most / 2),
             }
             kinds[kind] += 1;
         }

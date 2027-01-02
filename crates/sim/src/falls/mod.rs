@@ -39,6 +39,15 @@ pub(crate) struct Zone {
     pub(crate) size: u32,
 }
 
+impl Zone {
+    /// Where the slag comes down, for what may tell the player. A gale has carried it already when
+    /// the forecast was made.
+    pub(crate) fn real_spot(&self) -> Corner {
+        let Point { x, y } = self.lands_at;
+        Corner { x, y }
+    }
+}
+
 /// Works out a whole fall from the seed, the fall number and the land, and nothing the
 /// player did.
 pub(crate) fn forecast(
@@ -309,6 +318,7 @@ impl Sim {
         self.gale_carries_slag();
         self.masts_see_forecast();
         self.tell_forecast();
+        self.check_largest_zone();
     }
 
     pub(crate) fn zone_view(&self, zone: &Zone) -> ZoneView {
@@ -326,6 +336,7 @@ impl Sim {
             rough: area.is_rough,
             lands_at_step: self.known_landing(zone),
             by_mast: self.mast_sight(zone),
+            by_check: self.check_sight(zone),
         }
     }
 
