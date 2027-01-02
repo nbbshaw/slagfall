@@ -48,16 +48,23 @@ pub struct LengthRules {
     pub heavy_falls: Option<HeavyFallRules>,
 }
 
-/// More slag in the last falls of maps that are long enough.
+/// More slag in the last falls of a map.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HeavyFallRules {
-    /// A map with fewer falls than this has no heavy ones.
-    pub shortest_run: u32,
     /// How many falls are heavy, counted back from the map's last one.
     pub last_falls: u32,
-    /// How much more each of them brings, in sizes, like `first_slag` in `falls.json`.
-    pub extra_slag: u32,
+    pub extra_slag: HeavySizes,
+}
+
+/// How much more each heavy fall brings on each kind of map, in sizes, like `first_slag` in
+/// `falls.json`. With 0 that kind of map has no heavy falls.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HeavySizes {
+    pub short: u32,
+    pub normal: u32,
+    pub hard: u32,
 }
 
 /// What a map of one kind is like. Each number takes the place of one in `falls.json`.
@@ -76,19 +83,21 @@ impl LengthRules {
         in_range("short falls", self.short.falls, 1, 100)?;
         in_range("normal falls", self.normal.falls, self.short.falls, 100)?;
         in_range("hard falls", self.hard.falls, self.normal.falls, 100)?;
-        if let Some(heavy) = &self.heavy_falls {
-            in_range("shortest_run", heavy.shortest_run, 1, 100)?;
-            in_range("last_falls", heavy.last_falls, 1, heavy.shortest_run)?;
-            in_range("extra_slag of heavy falls", heavy.extra_slag, 1, MOST)?;
-        }
-        for (name, map) in [
-            ("short", &self.short),
-            ("normal", &self.normal),
-            ("hard", &self.hard),
+        for (name, kind) in [
+            ("short", LengthKind::Short),
+            ("normal", LengthKind::Normal),
+            ("hard", LengthKind::Hard),
         ] {
+            let map = self.map(kind);
+            if let Some(heavy) = &self.heavy_falls {
+                let extra_slag = heavy.on(kind);
+                in_range(&format!("extra_slag for {name}"), extra_slag, 0, MOST)?;
+                let most = if extra_slag > 0 { map.falls } else { 100 };
+                in_range(&format!("last_falls for {name}"), heavy.last_falls, 1, most)?;
+            }
             let mut rules = all.clone();
             rules.lengths = None;
-            rules.play_on(map, self.heavy_on(map));
+            rules.play_on(map, self.heavy_on(kind));
             rules.check().map_err(|why| format!("{name}: {why}"))?;
         }
         Ok(())
@@ -102,12 +111,23 @@ impl LengthRules {
         }
     }
 
-    fn heavy_on(&self, map: &MapRules) -> Option<HeavySlag> {
+    fn heavy_on(&self, kind: LengthKind) -> Option<HeavySlag> {
         let heavy = self.heavy_falls.as_ref()?;
-        (map.falls >= heavy.shortest_run).then(|| HeavySlag {
-            from_fall: map.falls - heavy.last_falls + 1,
-            extra_slag: heavy.extra_slag,
+        let extra_slag = heavy.on(kind);
+        (extra_slag > 0).then(|| HeavySlag {
+            from_fall: self.map(kind).falls - heavy.last_falls + 1,
+            extra_slag,
         })
+    }
+}
+
+impl HeavyFallRules {
+    fn on(&self, kind: LengthKind) -> u32 {
+        match kind {
+            LengthKind::Short => self.extra_slag.short,
+            LengthKind::Normal => self.extra_slag.normal,
+            LengthKind::Hard => self.extra_slag.hard,
+        }
     }
 }
 
@@ -120,11 +140,10 @@ impl Rules {
             1 => LengthKind::Normal,
             _ => LengthKind::Hard,
         };
-        let map = lengths.map(kind);
         Some(RunLength {
             kind,
-            falls: map.falls,
-            heavy_from: lengths.heavy_on(map).map(|heavy| heavy.from_fall),
+            falls: lengths.map(kind).falls,
+            heavy_from: lengths.heavy_on(kind).map(|heavy| heavy.from_fall),
         })
     }
 
@@ -143,7 +162,7 @@ impl Rules {
         }
         if let (Some(length), Some(lengths)) = (self.run_length(seed), &self.lengths) {
             let map = lengths.map(length.kind).clone();
-            let heavy = lengths.heavy_on(&map);
+            let heavy = lengths.heavy_on(length.kind);
             self.play_on(&map, heavy);
         }
         self.face_danger(danger);

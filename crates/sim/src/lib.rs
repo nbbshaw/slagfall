@@ -96,7 +96,7 @@ pub use lasting::{
     LastingRules, LastingUpgrade, LastingView, LongerFormRules, Offer, PickRefused, PropertyRules,
     PropertyView, Record, RecordView,
 };
-pub use lengths::{HeavyFallRules, LengthKind, LengthRules, MapRules, RunLength};
+pub use lengths::{HeavyFallRules, HeavySizes, LengthKind, LengthRules, MapRules, RunLength};
 pub use levels::{
     LevelEvent, LevelOrder, LevelPrice, LevelPriceView, LevelRules, LevelsView, Specialist,
     SpecialistRules, SpecialistView,

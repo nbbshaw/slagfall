@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use super::*;
 use slagfall_sim::{
-    HeavyFallRules, Land, LengthKind, LengthRules, MapRules, Question, QuestionEvent,
+    HeavyFallRules, HeavySizes, Land, LengthKind, LengthRules, MapRules, Question, QuestionEvent,
     QuestionRules, StageOrder, StageRules,
 };
 
@@ -177,12 +177,17 @@ fn a_hard_map_adds_more_zones_and_more_slag_with_every_fall() {
     }
 }
 
-fn with_heavy_falls(shortest_run: u32, last_falls: u32, extra_slag: u32) -> Rules {
+/// `slag` is how much more on a short, a normal and a hard map.
+fn with_heavy_falls(last_falls: u32, slag: [u32; 3]) -> Rules {
+    let [short, normal, hard] = slag;
     let mut rules = rules_with_lengths();
     rules.lengths.as_mut().unwrap().heavy_falls = Some(HeavyFallRules {
-        shortest_run,
         last_falls,
-        extra_slag,
+        extra_slag: HeavySizes {
+            short,
+            normal,
+            hard,
+        },
     });
     rules
 }
@@ -199,12 +204,12 @@ fn slag_of_run(sim: &mut Sim) -> Vec<u32> {
 }
 
 #[test]
-fn the_last_falls_of_longer_maps_are_heavy() {
-    let rules = with_heavy_falls(NORMAL, 2, 3);
+fn the_last_falls_are_as_heavy_as_the_file_says_for_each_length() {
+    let rules = with_heavy_falls(2, [0, 3, 4]);
     for ((seed, _), (slag, heavy_from)) in one_of_each(&rules).into_iter().zip([
         (vec![8, 10], None),
         (vec![8, 13, 15], Some(2)),
-        (vec![8, 12, 16, 23, 27], Some(4)),
+        (vec![8, 12, 16, 24, 28], Some(4)),
     ]) {
         let told = rules.run_length(seed).unwrap();
         assert_eq!(told.heavy_from, heavy_from);
@@ -216,7 +221,7 @@ fn the_last_falls_of_longer_maps_are_heavy() {
 
 #[test]
 fn heavy_falls_bring_no_more_than_their_zones_can_hold() {
-    let rules = with_heavy_falls(HARD, 2, 10_000);
+    let rules = with_heavy_falls(2, [0, 0, 10_000]);
     let (seed, _) = one_of_each(&rules)[2];
     let slag = slag_of_run(&mut sim_with(seed, rules));
     assert_eq!(slag, [8, 12, 16, 3 * 10, 3 * 12]);
@@ -224,7 +229,7 @@ fn heavy_falls_bring_no_more_than_their_zones_can_hold() {
 
 #[test]
 fn a_run_with_heavy_falls_goes_on_from_its_save() {
-    let rules = with_heavy_falls(NORMAL, 2, 3);
+    let rules = with_heavy_falls(2, [0, 3, 4]);
     let mut other = rules.clone();
     other.lengths.as_mut().unwrap().heavy_falls = None;
     for (seed, falls) in one_of_each(&rules) {
@@ -267,15 +272,16 @@ fn the_heavy_falls_in_the_file_are_the_last_three_of_maps_with_eight_or_twelve()
 
 #[test]
 fn heavy_falls_out_of_range_are_refused() {
-    for (shortest_run, last_falls, extra_slag, named) in [
-        (0, 1, 1, "shortest_run"),
-        (101, 1, 1, "shortest_run"),
-        (3, 0, 1, "last_falls"),
-        (3, 4, 1, "last_falls"),
-        (3, 2, 0, "extra_slag"),
-        (3, 2, 10_001, "extra_slag"),
+    for (last_falls, slag, named) in [
+        (0, [0, 1, 1], "last_falls for short"),
+        (101, [0, 0, 0], "last_falls for short"),
+        (3, [1, 1, 1], "last_falls for short"),
+        (4, [0, 1, 1], "last_falls for normal"),
+        (6, [0, 0, 1], "last_falls for hard"),
+        (2, [10_001, 1, 1], "extra_slag for short"),
+        (2, [0, 1, 10_001], "extra_slag for hard"),
     ] {
-        let rules = with_heavy_falls(shortest_run, last_falls, extra_slag);
+        let rules = with_heavy_falls(last_falls, slag);
         let error = Sim::new(1, rules, Region::flat()).unwrap_err();
         assert!(
             error.starts_with("lengths.json: ") && error.contains(named),

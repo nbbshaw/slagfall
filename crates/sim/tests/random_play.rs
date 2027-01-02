@@ -20,8 +20,8 @@ use slagfall_sim::{
     EnemyKind, EnemyKindsRules, EnemyRules, Event, EventKind, FallKind, FetchingEvent,
     FetchingOrder, FetchingRules, FighterEvent, FighterOrder, FighterRules, FighterView,
     FinishedReason, FittedView, FlareRules, FogRules, Food, GaleRules, GunEvent, GunKind, GunOrder,
-    GunRules, HeavyFallRules, HiringEvent, HiringOrder, HiringRules, HiveEvent, HiveOrder,
-    HiveRules, HiveView, HomeReason, Land, LastingEvent, LastingUpgrade, LearningRules,
+    GunRules, HeavyFallRules, HeavySizes, HiringEvent, HiringOrder, HiringRules, HiveEvent,
+    HiveOrder, HiveRules, HiveView, HomeReason, Land, LastingEvent, LastingUpgrade, LearningRules,
     LengthRules, LevelEvent, LevelOrder, LevelPrice, LevelRules, LobberEvent, LobberRules,
     LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, MapRules,
     MastRules, MenderEvent, MenderHomeReason, MenderJob, MenderOrder, MenderRules, MenderView,
@@ -2825,9 +2825,12 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         && let Some(lengths) = &mut rules.lengths
     {
         lengths.heavy_falls = Some(HeavyFallRules {
-            shortest_run: 6,
             last_falls: 2,
-            extra_slag: 4,
+            extra_slag: HeavySizes {
+                short: 0,
+                normal: 4,
+                hard: 6,
+            },
         });
     }
     // In a third of the runs few can pay for treatment, so that crews also come back for free.

@@ -3,5 +3,5 @@
   "short": { "falls": 5, "extra_zones": 1, "extra_slag": 1 },
   "normal": { "falls": 8, "extra_zones": 1, "extra_slag": 1 },
   "hard": { "falls": 12, "extra_zones": 1, "extra_slag": 1 },
-  "heavy_falls": { "on": false, "shortest_run": 8, "last_falls": 3, "extra_slag": 4 }
+  "heavy_falls": { "on": false, "last_falls": 3, "extra_slag": { "short": 0, "normal": 4, "hard": 6 } }
 }
