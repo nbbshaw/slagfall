@@ -94,22 +94,25 @@ fn every_step_makes_waves_stronger() {
 fn slag_holds_more_rare_metal_in_every_step_of_cooling() {
     let piles = |danger| {
         let mut sim = start(4, harmless(), facing(danger));
-        while sim.snapshot().phase != Phase::Salvage {
-            sim.advance();
+        let mut seen = Vec::new();
+        while sim.snapshot().fall == 1 {
+            run(&mut sim, 50);
+            let piles = sim.snapshot().piles.into_iter();
+            let slag = piles.filter(|pile| pile.size > 0);
+            seen.extend(slag.map(|pile| (pile.size, pile.heat, pile.metal, pile.rare_metal)));
         }
-        let piles = sim.snapshot().piles.into_iter();
-        let slag = piles.filter(|pile| pile.size > 0 && pile.heat > 0);
-        slag.map(|pile| (pile.size, pile.heat, pile.metal, pile.rare_metal))
-            .collect::<Vec<_>>()
+        seen
     };
     let (plain, harder) = (piles(0), piles(2));
-    assert!(!plain.is_empty());
     assert_eq!(plain.len(), harder.len());
     for (before, after) in plain.iter().zip(harder) {
         let (size, heat, metal, rare_metal) = after;
         assert_eq!((size, heat, metal), (before.0, before.1, before.2));
         // To the nearest whole one.
         assert_eq!(rare_metal, (before.3 * 120 + 50) / 100);
+    }
+    for heat in 0..=3 {
+        assert!(plain.iter().any(|pile| pile.1 == heat), "heat {heat}");
     }
 }
 

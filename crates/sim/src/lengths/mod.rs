@@ -132,6 +132,9 @@ impl Sim {
     }
 
     pub(crate) fn check_saved_length(&self) -> Result<(), String> {
-        ensure(self.plays_by(&self.rules), "the length of the run")
+        ensure(
+            self.plays_by(&self.rules),
+            "the length or danger of the run",
+        )
     }
 }
