@@ -6,7 +6,7 @@ use slagfall_planet::{Region, RegionKind};
 use crate::rules::in_range;
 use crate::save::ensure;
 use crate::sim::Sim;
-use crate::{CalmView, EventKind, Outcome, Phase, Rules, STEPS_PER_SECOND};
+use crate::{CalmView, EventKind, Outcome, Phase, RefusedReason, Rules, STEPS_PER_SECOND};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
 pub(crate) const VERSION: u32 = 3;
@@ -269,6 +269,26 @@ impl Sim {
         )
     }
 
+    /// Whether all there is left to do in this run is to gather.
+    pub(crate) fn can_finish(&self) -> bool {
+        self.clock.outcome.is_none() && self.pad_is_safe()
+    }
+
+    /// Nothing can hurt the pad any more: the last slag is down, and the last wave is gone.
+    fn pad_is_safe(&self) -> bool {
+        self.clock.phase == Phase::Salvage
+            && self.clock.fall == self.last_fall()
+            && !self.has_wave_here()
+    }
+
+    pub(crate) fn finish_run(&mut self) -> Result<(), RefusedReason> {
+        if !self.can_finish() {
+            return Err(RefusedReason::NotNow);
+        }
+        self.end(self.outcome_at_last());
+        Ok(())
+    }
+
     pub(crate) fn end(&mut self, outcome: Outcome) {
         self.lose_loads();
         self.clock.outcome = Some(outcome);
@@ -310,7 +330,8 @@ impl Sim {
         // that is longer than the run so far.
         let starts = clock.phase_ends.checked_sub(self.phase_steps());
         let starts = starts.map(|starts| starts.saturating_sub(self.held_steps()));
-        // The next phase begins on the last step of this one, unless the run ended there.
+        // The next phase begins on the last step of this one, unless the run ended there. The player
+        // can end it a little earlier.
         let last = clock.step == clock.phase_ends;
         let outcome_fits = match clock.outcome {
             None => self.pad.health > 0 && !last,
@@ -318,7 +339,7 @@ impl Sim {
             Some(outcome) => {
                 outcome == self.outcome_at_last()
                     && self.pad.health > 0
-                    && last
+                    && (last || self.pad_is_safe())
                     && clock.phase == Phase::Salvage
                     && clock.fall == falls
             }

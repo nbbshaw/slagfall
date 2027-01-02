@@ -542,7 +542,9 @@ func _check_fit(when: String, whole: bool) -> void:
 		_check(_too_high() <= 0.0, "nothing scrolls: " + when)
 	else:
 		_check(scroll.get_global_rect().intersects(Rect2(panel.global_position, Vector2(48, 40))), "it opens in view: " + when)
-	for part: Control in [panel.get_node("WordsPanel"), _control("PlaceBeacon"), _control("Beacon"), _control("Cancel")]:
+	# The button that opened it is in the Build list, which closes, so that has no place to check.
+	_check(not _control("Beacon").is_visible_in_tree(), "the Build list gives way: " + when)
+	for part: Control in [panel.get_node("WordsPanel"), _control("PlaceBeacon"), _control("Cancel")]:
 		_scroll_to(part)
 		await tree.process_frame
 		var rect := part.get_global_rect()

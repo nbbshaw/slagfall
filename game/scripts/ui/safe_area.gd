@@ -12,6 +12,11 @@ const PHONE_GAP := 18
 ## How often to look for the camera, in seconds. A phone that is turned right over keeps its
 ## size, so nothing says that the camera is at the other side now.
 const LOOK_EVERY := 1.0
+## On a computer, a window larger than this makes everything larger, or the buttons would be
+## small and far apart from each other in a corner of a large screen.
+const COMFORTABLE := Vector2(1600.0, 900.0)
+## In steps, so that lines and letters stay sharp.
+const SCALE_STEP := 0.25
 
 var on_phone := OS.has_feature("mobile")
 ## The part of the display without cameras and notches, in pixels. A test replaces it.
@@ -75,14 +80,21 @@ static func room(control: Control) -> Vector2:
 	return size
 
 
+## How large one layout unit is on a computer, in pixels. Windows does not always tell Godot how
+## large the player wants things, so the size of the window counts too.
+static func scale_on_computer(window: Vector2, system_scale: float) -> float:
+	var share := window / COMFORTABLE
+	return maxf(maxf(snappedf(minf(share.x, share.y), SCALE_STEP), system_scale), 1.0)
+
+
 ## Makes one layout unit about 1/160 inch on phones, so that a 48 unit button is
 ## finger sized on every screen.
 func _fit_screen() -> void:
 	var window := get_window()
-	var scale := DisplayServer.screen_get_scale()
 	if OS.has_feature("mobile"):
-		scale = DisplayServer.screen_get_dpi() / 160.0
-	window.content_scale_factor = maxf(scale, 1.0)
+		window.content_scale_factor = maxf(DisplayServer.screen_get_dpi() / 160.0, 1.0)
+	else:
+		window.content_scale_factor = scale_on_computer(window.size, DisplayServer.screen_get_scale())
 
 	var safe := Rect2(Vector2.ZERO, window.size)
 	if on_phone:

@@ -1,0 +1,15 @@
+keys,?plural,en,_notes
+stores.title,,In store,The title of the list that opens when the player presses the stores at the top.
+stores.outpost,,Outpost: {stocks},"{stocks} is a list such as Powder 6/20, 1 charge."
+stores.holds,,{goods} {count}/{holds},"How much of some goods a building holds. {goods} has a capital letter."
+stores.building,,{name}: {stocks},"{name} is a building, such as Powder workshop, and {stocks} a list such as Sulphur 3/10, Powder 2/10."
+stores.between,,", ",Goes between the entries of a list. Keep the space.
+stores.numbered,,{name} {number},"Tells several buildings of one kind apart, such as Ground gun 2."
+stores.loads,stores.loads.many,Powder there loads {count} gun.,How many guns the goods at the outpost are enough for when the next wave comes.
+,,Powder there loads {count} guns.,
+stores.gun.loaded,,"loaded, {times}× damage for this wave",After the name of a gun and a colon.
+stores.gun.loads,,"next wave takes {count} {goods} for {times}× damage",After the name of a gun and a colon.
+stores.gun.off,,{goods} switched off,After the name of a gun and a colon. {goods} has a capital letter.
+stores.gun.not_ready,,not ready to shoot,After the name of a gun and a colon. It is broken or not set up.
+stores.more,,{words} ›,The line with what is in store. The sign after it says that a press shows more.
+stores.close,,Close,Button.

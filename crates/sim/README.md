@@ -14,7 +14,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `pad/` | The landing pad |
 | `shields/` | Building, moving and breaking shields, and what they cover |
 | `crews/` | Walking, sheltering, work, injury and treatment |
-| `salvage/` | Metal on the ground, cooling and gathering |
+| `salvage/` | Metal on the ground, cooling and gathering. What shields leave of slag is in `scrap.rs` |
 | `scouting/` | Which ground has been seen, and what stays hidden on the rest. Code that puts something on the map asks `is_seen` before it tells the player |
 | `lengths/` | How many falls a map has and how fast they grow. Its rules put the numbers into those of `falls`, `stages` and `questions` as a run starts, so read them there and never in `lengths.json`. |
 | `stages/` | Scout, clear, secure and settle, and the proving fall that ends a region |
@@ -33,7 +33,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `beacon/` | The slag beacon: calling slag to another place |
 | `charges/` | What crews take along to empty hot slag faster |
 | `walls/` | Walls of cold slag around the pad: raising them, what they stop and what they trap |
-| `waves/` | Waves of enemies that march on the pad: when they come, their way, and fighting them. |
+| `waves/` | Waves of enemies that march on the pad: when they come, their way, and fighting them. `kinds.rs` says what else comes than marchers, off for now |
 | `guns/` | Guns against enemies: setting them up, moving them and shooting. New ones are just entries in `guns.json` |
 | `fighters/` | Machines the player buys to fight enemies, called guard rigs in the game: sending them, sheltering, mending and wrecks. Off for now |
 | `weather/` | Which falls have weather, and what it does. Only the cold snap comes today, because every run is on canyon land |

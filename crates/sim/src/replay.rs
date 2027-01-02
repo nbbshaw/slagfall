@@ -24,7 +24,7 @@ pub struct Replay {
 
 /// Every recording, by its path in `tests/`. The first is the fall loop itself, and the others
 /// each cover one feature that the fall loop does without.
-pub const RECORDINGS: [(&str, &str); 40] = [
+pub const RECORDINGS: [(&str, &str); 42] = [
     (
         "platform_check.json",
         include_str!("../tests/platform_check.json"),
@@ -85,7 +85,9 @@ pub const RECORDINGS: [(&str, &str); 40] = [
     ("lengths.json", include_str!("../tests/lengths.json")),
     ("powder.json", include_str!("../tests/powder.json")),
     ("rough.json", include_str!("../tests/rough.json")),
+    ("scrap.json", include_str!("../tests/scrap.json")),
     ("fighters.json", include_str!("../tests/fighters.json")),
+    ("enemies.json", include_str!("../tests/enemies.json")),
 ];
 
 /// Plays every recording. Returns the checksum this device reaches for the fall loop, so every
