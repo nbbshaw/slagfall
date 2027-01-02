@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum UpgradeOrder {
-    /// `id` is the crew, the shield or the building, or 0 for what the outpost sells for the
-    /// beacon. The part decides which of them it is.
+    /// `id` is the crew, the shield, the building or the fighter, or 0 for what the outpost sells
+    /// for the beacon. The part decides which of them it is.
     FitUpgrade { upgrade: String, id: u32 },
 }
 
@@ -32,7 +32,9 @@ pub enum UpgradeEvent {
 pub enum UpgradeTarget {
     Crew,
     Shield,
+    /// A gun too.
     Building,
+    Fighter,
     /// Every beacon, standing or not. Bought once, at the outpost or a building.
     Beacon,
 }
@@ -73,13 +75,19 @@ pub struct PartView {
     /// Only for a building: how much it uses for the same goods. 100 is as usual.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub takes_percent: Option<u32>,
-    /// Only for a beacon.
+    /// Only for a beacon, a gun and a fighter.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reach: Option<i32>,
     /// Only for a beacon: the total forecast size it then holds.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hold: Option<u32>,
-    /// Not for a beacon.
+    /// Only for a gun and a fighter.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_health: Option<u32>,
+    /// Only for a gun: what it does without powder.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub damage_per_second: Option<u32>,
+    /// Only for a crew, a shield, and a building that makes goods.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub damage_per_size: Option<u32>,
     /// Only for a shield: what it loses when it keeps a blast from what it covers. 0 while it

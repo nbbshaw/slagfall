@@ -146,6 +146,7 @@ pub struct FightersView {
     pub most: u32,
     /// When each one on order is ready.
     pub ready_at_steps: Vec<u32>,
+    /// Without a part, and so is `reach`.
     pub max_health: u32,
     pub reach: i32,
     pub damage_per_second: u32,
@@ -171,6 +172,9 @@ pub struct FighterView {
     pub post_x: i32,
     pub post_y: i32,
     pub health: u32,
+    /// With its part, if it has one, and so is `reach`.
+    pub max_health: u32,
+    pub reach: i32,
     /// Why it is at home or on its way there without an order.
     pub home: Option<HomeReason>,
     /// Nothing reaches it in the shelter, and it reaches nothing.

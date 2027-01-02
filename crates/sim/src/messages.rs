@@ -17,6 +17,7 @@ use crate::hiring::{Food, HiringEvent, HiringOrder, HiringView};
 use crate::lasting::{Cause, LastingEvent, LastingView};
 use crate::lengths::RunLength;
 use crate::levels::{LevelEvent, LevelOrder, LevelsView, Specialist};
+use crate::lobbers::{LobberEvent, LobbersView};
 use crate::loss::{LossEvent, LossOrder, MemorialView};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
 use crate::masts::MastSight;
@@ -369,6 +370,8 @@ pub enum EventKind {
     Fighters(FighterEvent),
     #[serde(untagged)]
     Trainings(TrainingEvent),
+    #[serde(untagged)]
+    Lobbers(LobberEvent),
     #[serde(untagged)]
     Menders(MenderEvent),
     #[serde(untagged)]
@@ -744,6 +747,9 @@ pub struct Snapshot {
     /// `None` while trainings are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trainings: Option<TrainingsView>,
+    /// `None` while lobbers don't throw.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lobbers: Option<LobbersView>,
     /// `None` while lasting upgrades are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lasting: Option<LastingView>,

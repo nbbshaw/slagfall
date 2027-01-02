@@ -1,7 +1,7 @@
 //! The numbers in `game/data/weather.json`.
 
 use serde::{Deserialize, Serialize};
-use slagfall_planet::{Region, RegionKind};
+use slagfall_planet::{REGION_SIZE, Region, RegionKind};
 
 use super::WeatherKind;
 use crate::rules::{MOST, in_range};
@@ -87,10 +87,18 @@ pub struct FlareRules {
     pub zone_radius_percent: u32,
 }
 
+/// Compares whole rows, because this is asked many times in a step and a check of each height is
+/// slow.
+pub(crate) fn is_flat(region: &Region) -> bool {
+    const ROW: [i16; REGION_SIZE] = [0; REGION_SIZE];
+    let mut rows = region.heights().chunks(REGION_SIZE);
+    rows.all(|row| row == &ROW[..row.len()])
+}
+
 impl RegionWeather {
     pub(crate) fn on(&self, region: &Region) -> &[WeatherKind] {
         // Flat land has no kind of its own. It says that it is a glass desert.
-        if region.heights().iter().all(|&height| height == 0) {
+        if is_flat(region) {
             return &self.flat;
         }
         match region.kind() {

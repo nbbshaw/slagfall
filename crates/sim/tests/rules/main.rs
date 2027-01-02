@@ -28,6 +28,7 @@ mod hive;
 mod lasting;
 mod lengths;
 mod levels;
+mod lobbers;
 mod loss;
 mod machines;
 mod masts;
