@@ -115,6 +115,15 @@ func offers() -> Array[Button]:
 	return []
 
 
+## Whether a tap on the outpost opens something of this feature, while nothing is chosen.
+func opens_at_outpost() -> bool:
+	return false
+
+
+func open_at_outpost() -> void:
+	pass
+
+
 ## What stands on the ground and throws a shadow there, by a name for each. Comes with every frame.
 ## A thing that gets another model needs another name.
 func standing() -> Dictionary[String, Node3D]:

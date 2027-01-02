@@ -529,11 +529,11 @@ func test_supply_line() -> void:
 	await tree.process_frame
 	_check(_hints._hint.is_empty(), "no charge without enough powder")
 	chains.pad[0].count = 9
-	_fake.state.charges["kept_for_guns"] = 5
+	_fake.state.charges["guns_need"] = 5
 	_look()
 	await tree.process_frame
-	_check(_hints._hint.is_empty(), "nor with what waits for the guns")
-	_fake.state.charges.kept_for_guns = 0
+	_check(_hints._hint.is_empty(), "nor with only what the guns need")
+	_fake.state.charges.guns_need = 0
 	_look()
 	await tree.process_frame
 	_advance(5.1)

@@ -1,0 +1,45 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/levels/level_panel.gd" id="level_panel"]
+
+[node name="LevelPanel" type="HFlowContainer"]
+visible = false
+mouse_filter = 2
+script = ExtResource("level_panel")
+
+[node name="WordsPanel" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"LowPanel"
+
+[node name="PlacingWords" type="Label" parent="WordsPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+accessibility_live = 1
+theme_type_variation = &"SmallLabel"
+autowrap_mode = 3
+
+[node name="PickGatherer" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(88, 48)
+layout_mode = 2
+focus_mode = 3
+toggle_mode = true
+theme_type_variation = &"ChoiceButton"
+text = "levels.job.gatherer"
+
+[node name="PickBuilder" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(88, 48)
+layout_mode = 2
+focus_mode = 3
+toggle_mode = true
+theme_type_variation = &"ChoiceButton"
+text = "levels.job.builder"
+
+[node name="BuyLevel" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(88, 48)
+layout_mode = 2
+focus_mode = 3

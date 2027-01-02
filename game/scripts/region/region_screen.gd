@@ -98,6 +98,7 @@ func _ready() -> void:
 	_hud.orders.menu.gather(_features.offers())
 	_orders.feature_things = _features.things
 	_orders.crew_at_badge = _region.crew_at_badge
+	_orders.at_outpost = _features.at_outpost
 	_orders.unit_at_badge = _features.unit_at_badge
 	_hud.targets.feature_things = _features.things
 	_hud.targets.feature_words = _features.words_at

@@ -30,7 +30,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `settled/` | A region that was won, once an administrator runs it. Off for now, and nothing uses it until there is a second region |
 | `questions/` | Questions the player answers during calm. The audit, a bet, is the only one so far |
 | `fetching/` | Bringing home a crew that is down, and what that saves |
-| `upgrades/` | One improvement and then a choice of parts, for a crew or a shield. Rules that depend on a number a part can change ask here for it, such as `shield_radius(id)` |
+| `upgrades/` | One improvement and then a choice of parts, for a crew, a shield, a building or a fighter. Rules that depend on a number a part can change ask here for it, such as `shield_radius(id)` |
 | `beacon/` | The slag beacon: calling slag to another place |
 | `charges/` | What crews take along to empty hot slag faster |
 | `walls/` | Walls of cold slag around the pad: raising them, what they stop and what they trap |
@@ -40,6 +40,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `fighters/` | Machines the player buys to fight enemies, called guard rigs in the game: sending them, sheltering, mending and wrecks. Off for now |
 | `mortars/` | Mortars that throw shells at groups of enemies and take goods for each from a store that a belt fills. A crew sets them up by the code in `guns/`. Off for now |
 | `trainings/` | What the governor learns during a run: the cards in calm, and what each training does. Off for now |
+| `lobbers/` | What sets lobbers apart from other enemies: standing out of reach, throwing shells and walking away. Off for now |
 | `lasting/` | The upgrades that last from run to run. `record.rs` is what is kept between runs, and a run never looks at it: it is started with a `Carried`, as with a seed. Off for now |
 | `menders/` | Small drones that mend belts, guns or walls by themselves: looking for work, paying for it, sheltering and falling. Off for now |
 | `mines/` | Mines that crews bury on the way of an announced wave. Off for now |
@@ -73,7 +74,7 @@ When two pull requests change the same recording, the second to merge takes in `
 
 ## Checking the balance
 
-`cargo run --release -p slagfall-sim --example balance` plays automatic players over 300 seeds and prints a report in Markdown: who survives, what they gather, which fall hurts them and why, and whether each choice in the game is worth making. It takes about 5 minutes, and `seeds=100` under 2.
+`cargo run --release -p slagfall-sim --example balance` plays automatic players over 300 seeds and prints a report in Markdown: who survives, what they gather, which fall hurts them and why, and whether each choice in the game is worth making. It takes about 7 seconds a seed, so half an hour for 300. Parts such as `seeds=50 from=50` can run at the same time.
 
 To try a change without editing `game/data/`, name the file and the number. The report then shows both sets of numbers side by side:
 
