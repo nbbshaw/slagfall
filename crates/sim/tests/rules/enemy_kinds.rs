@@ -24,7 +24,7 @@ fn all_on(name: &str) -> String {
     }
 }
 
-fn kinds_of(rules: &mut Rules) -> &mut EnemyKindsRules {
+pub(super) fn kinds_of(rules: &mut Rules) -> &mut EnemyKindsRules {
     rules.enemies.as_mut().unwrap()
 }
 
@@ -50,7 +50,7 @@ fn rules_with_shipped_kinds() -> Rules {
     rules
 }
 
-fn only(kind: EnemyKind, change: impl FnOnce(&mut EnemyKindRules)) -> Rules {
+pub(super) fn only(kind: EnemyKind, change: impl FnOnce(&mut EnemyKindRules)) -> Rules {
     let mut rules = rules_with_kinds();
     let kinds = kinds_of(&mut rules);
     let all = [
@@ -261,7 +261,7 @@ fn there_are_never_more_than_the_most() {
 }
 
 /// The calm of fall 7, whose wave brings this kind, with what it is made of.
-fn calm_with(rules: Rules) -> (Sim, Vec<EnemyCount>) {
+pub(super) fn calm_with(rules: Rules) -> (Sim, Vec<EnemyCount>) {
     let mut sim = sim_with(1, rules);
     until(&mut sim, |now| (now.fall, now.phase) == (7, Phase::Calm));
     let here = waves(&sim).here.unwrap();
@@ -365,7 +365,8 @@ fn each_kind_has_numbers_of_its_own() {
 /// How often climbers that ignore these hit a fighter and a crew that stand in the way.
 fn after_passing(ignores: &[EnemyTarget]) -> (u32, u32) {
     let mut rules = only(EnemyKind::Climber, |climber| {
-        climber.ignores = ignores.into()
+        climber.ignores = ignores.into();
+        climber.climb_seconds = None;
     });
     rules.fighters = rules_with_fighters().fighters;
     let fighters = rules.fighters.as_mut().unwrap();
@@ -466,7 +467,13 @@ fn rules_that_make_no_sense_are_refused() {
         ("Lobber: health", &|rules| {
             kinds_of(rules).lobber.as_mut().unwrap().numbers.health = 0;
         }),
-    ] as [(&str, &dyn Fn(&mut Rules)); 8]
+        ("Climber: climb_seconds", &|rules| {
+            kinds_of(rules).climber.as_mut().unwrap().climb_seconds = Some(0);
+        }),
+        ("Climber: it must ignore the wall", &|rules| {
+            kinds_of(rules).climber.as_mut().unwrap().ignores.clear();
+        }),
+    ] as [(&str, &dyn Fn(&mut Rules)); 10]
     {
         let why = refused(change);
         assert!(

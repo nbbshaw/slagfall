@@ -50,10 +50,16 @@ pub struct Guide {
     pub levels: String,
     /// The same for fighters, once one shoots.
     pub fighters: String,
+    /// A mortar of the snapshot, as a building, while it has powder.
+    pub mortar: String,
+    /// The part of the snapshot about shells, while one is in the air.
+    pub mortars: String,
     /// The same for the upgrades that last from run to run.
     pub lasting: String,
     /// The same for menders, once one has something to mend.
     pub menders: String,
+    /// The same for mines, once one lies ready.
+    pub mines: String,
 }
 
 pub fn to_text(message: &impl Serialize) -> String {
@@ -118,6 +124,22 @@ pub fn guide() -> Guide {
                     && guide.buildings.is_empty()
                 {
                     guide.buildings = to_text(&buildings);
+                }
+                let buildings = sim.snapshot().buildings;
+                let mut placed = buildings.into_iter().flat_map(|all| all.placed);
+                if guide.mortar.is_empty()
+                    && let Some(mortar) = placed.find(|one| {
+                        let mortar = one.mortar.as_ref();
+                        mortar.is_some_and(|mortar| mortar.has_powder)
+                    })
+                {
+                    guide.mortar = to_text(&mortar);
+                }
+                if let Some(mortars) = sim.snapshot().mortars
+                    && !mortars.shells.is_empty()
+                    && guide.mortars.is_empty()
+                {
+                    guide.mortars = to_text(&mortars);
                 }
                 let mut sites = sim.snapshot().sites.into_iter().flatten();
                 if guide.site.is_empty()
@@ -218,6 +240,12 @@ pub fn guide() -> Guide {
                     && guide.charges.is_empty()
                 {
                     guide.charges = to_text(&charges);
+                }
+                if let Some(mines) = sim.snapshot().mines
+                    && !mines.laid.is_empty()
+                    && guide.mines.is_empty()
+                {
+                    guide.mines = to_text(&mines);
                 }
                 let crews = sim.snapshot().crews;
                 let mut loads = crews.iter().filter_map(|crew| crew.load.as_ref());

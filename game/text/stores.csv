@@ -13,3 +13,5 @@ stores.gun.off,,{goods} switched off,After the name of a gun and a colon. {goods
 stores.gun.not_ready,,not ready to shoot,After the name of a gun and a colon. It is broken or not set up.
 stores.more,,{words} ›,The line with what is in store. The sign after it says that a press shows more.
 stores.close,,Close,Button.
+stores.report.crew_down,,{crew} was knocked out as a storehouse blew up.,A line in the report after a fall.
+stores.report.shield_broke,,A shield broke as a storehouse blew up.,A line in the report after a fall.

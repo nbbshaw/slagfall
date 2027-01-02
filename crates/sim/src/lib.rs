@@ -29,6 +29,8 @@ mod machines;
 mod masts;
 mod menders;
 mod messages;
+mod mines;
+mod mortars;
 mod opponents;
 mod pad;
 mod paths;
@@ -68,8 +70,8 @@ pub use buildings::{
 pub use carry::{CarryEvent, CarryRules, LoadView};
 pub use chains::{
     Batch, BeltRoute, BeltRules, BeltView, ChainEvent, ChainOrder, ChainRules, ChainsView,
-    DepositRules, DepositView, LandGoods, PadStore, Spot, StockView, Work, WorkKind, WorkState,
-    WorkView,
+    DepositRules, DepositView, LandGoods, PadStore, SplitRules, SplitStop, SplitView, Spot,
+    StockView, Work, WorkKind, WorkState, WorkView,
 };
 pub use charges::{ChargeEvent, ChargeOrder, ChargeRules, ChargesView};
 pub use clock::{CalmPercent, PhaseRules};
@@ -104,6 +106,8 @@ pub use menders::{
     Mends, OrderedMender,
 };
 pub use messages::*;
+pub use mines::{MineEvent, MineOrder, MineRules, MineView, MinesView};
+pub use mortars::{MortarEvent, MortarKindView, MortarRules, MortarView, MortarsView, ShellView};
 pub use opponents::{
     FlightView, HiveEvent, HiveOrder, HiveRules, HiveView, LearningRules, NestRules, NestView,
     PodsView, Share, Tactic, TacticView, WatcherRules, WatcherState, WatcherView,

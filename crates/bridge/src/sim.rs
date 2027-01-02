@@ -268,20 +268,21 @@ impl SlagfallSim {
     /// nothing. Empty while there are no belts, or if `to` or `bend` is anything else.
     #[func]
     fn belt_route(&self, from: u32, to: Variant, bend: Variant) -> VarDictionary {
-        let to = if to.is_nil() {
-            Some(None)
-        } else {
-            to.try_to::<u32>().ok().map(Some)
-        };
-        let bend = if bend.is_nil() {
-            Some(None)
-        } else {
-            bend.try_to::<Vector2i>().ok().map(Some)
-        };
-        let (Some(sim), Some(to), Some(bend)) = (&self.sim, to, bend) else {
+        let (Some(sim), Some((to, bend))) = (&self.sim, belt_end(&to, &bend)) else {
             return VarDictionary::new();
         };
-        sim.belt_route(from, to, bend.map(|at| (at.x, at.y)))
+        sim.belt_route(from, to, bend)
+            .map_or_else(VarDictionary::new, |route| to_dictionary(&route))
+    }
+
+    /// The same for a belt that leaves another one at its tile nearest to `at`. Empty while belts
+    /// cannot split.
+    #[func]
+    fn split_route(&self, belt: u32, at: Vector2i, to: Variant, bend: Variant) -> VarDictionary {
+        let (Some(sim), Some((to, bend))) = (&self.sim, belt_end(&to, &bend)) else {
+            return VarDictionary::new();
+        };
+        sim.split_route(belt, (at.x, at.y), to, bend)
             .map_or_else(VarDictionary::new, |route| to_dictionary(&route))
     }
 
@@ -402,6 +403,24 @@ fn land(region: &Region) -> VarDictionary {
         "ground" => &ground,
         "fall_risk" => &fall_risk,
     }
+}
+
+type Place = (i32, i32);
+
+/// Where a belt ends and where it bends. `null` stands for the landing pad, or for no bend.
+/// `None` if they are anything else.
+fn belt_end(to: &Variant, bend: &Variant) -> Option<(Option<u32>, Option<Place>)> {
+    let to = if to.is_nil() {
+        None
+    } else {
+        Some(to.try_to::<u32>().ok()?)
+    };
+    let bend = if bend.is_nil() {
+        None
+    } else {
+        Some(bend.try_to::<Vector2i>().ok()?)
+    };
+    Some((to, bend.map(|at| (at.x, at.y))))
 }
 
 /// More than any command needs. A dictionary can hold itself, and must not go round for ever.

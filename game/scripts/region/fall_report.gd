@@ -102,7 +102,13 @@ func add(event: Dictionary, crew_names: Dictionary) -> void:
 			_enemies_took_in_run += event.damage
 		"enemy_hit_crew":
 			if event.health == 0:
-				(_lines_since if _is_told else _lines).append(tr("waves.report.crew_down").format({"crew": _crew(event, crew_names)}))
+				_add_any_time(tr("waves.report.crew_down").format({"crew": _crew(event, crew_names)}))
+		"explosion_hurt_crew":
+			if event.health == 0:
+				_add_any_time(tr("stores.report.crew_down").format({"crew": _crew(event, crew_names)}))
+		"explosion_hurt_shield":
+			if event.health == 0:
+				_add_any_time(tr("stores.report.shield_broke"))
 
 
 ## `more` is how many losses others add to the report.
@@ -178,6 +184,11 @@ func _crew(event: Dictionary, crew_names: Dictionary) -> String:
 
 func _list(names: Array[String]) -> String:
 	return tr("screen.list.names").join(names)
+
+
+## For harm that enemies can also do between two falls.
+func _add_any_time(line: String) -> void:
+	(_lines_since if _is_told else _lines).append(line)
 
 
 func _add_once(names: Array[String], what: String) -> void:

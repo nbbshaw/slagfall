@@ -144,6 +144,26 @@ func test_report_of_blasts_on_shields() -> void:
 	_check(not "stopped" in report, "slag that landed was not stopped")
 
 
+## Enemies can also break a storehouse after the report. That counts for the next one.
+func test_report_of_a_storehouse_that_blew_up() -> void:
+	_new_paused_run()
+	var hurt := {"type": "explosion_hurt_crew", "step": 1, "building": 3, "crew": 1, "x": 0, "y": 0, "damage": 30, "health": 70}
+	var broke := {"type": "explosion_hurt_shield", "step": 1, "building": 3, "shield": 1, "x": 0, "y": 0, "damage": 30, "health": 0}
+	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "warning", "fall": 1, "ends_at_step": 9})
+	_sim.event_received.emit(hurt)
+	_sim.event_received.emit(broke)
+	_sim.event_received.emit({"type": "phase_started", "step": 3, "phase": "salvage", "fall": 1, "ends_at_step": 9})
+	_check("A shield broke as a storehouse blew up." in _text("ReportText"), "the report says why the shield broke")
+	_check("1 loss" in _text("ReportTitle"), "a crew that is only hurt is no loss")
+	_sim.event_received.emit(hurt.merged({"step": 4, "health": 0}, true))
+	_sim.event_received.emit({"type": "phase_started", "step": 9, "phase": "calm", "fall": 2, "ends_at_step": 19})
+	_sim.event_received.emit({"type": "phase_started", "step": 19, "phase": "warning", "fall": 2, "ends_at_step": 29})
+	_sim.event_received.emit({"type": "phase_started", "step": 29, "phase": "salvage", "fall": 2, "ends_at_step": 39})
+	var report := _text("ReportText")
+	_check("was knocked out as a storehouse blew up." in report, "what happened after a report is in the next one")
+	_check("1 loss" in _text("ReportTitle"), "and the shield is not in it again")
+
+
 ## The bar beside a long report must not take room from the words. In a run at 412 by 915 that
 ## wrapped them again and again within one frame, until the game ran out of memory and closed.
 func test_the_bar_leaves_the_words_their_width() -> void:

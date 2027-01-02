@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use slagfall_planet::REGION_SIZE;
 
 use super::Spot;
+use super::splits::Split;
 use crate::paths::{TILES, centre_of as centre};
 use crate::point::Point;
 use crate::production::BeltId;
@@ -18,17 +19,27 @@ pub(super) struct Belt {
     pub(super) flow: BeltId,
     pub(super) ready_on_step: u32,
     pub(super) line: Line,
+    /// `None` if it starts at a building of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) split: Option<Split>,
+    /// Whether the player has been told that its goods go another way.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub(super) is_passed: bool,
+}
+
+fn is_false(flag: &bool) -> bool {
+    !flag
 }
 
 /// Each tile shares a side with the next. The first and the last lie under what the belt joins,
-/// and are never cut.
+/// and are never cut. The first tile of a belt that leaves another one is a tile of that one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Line {
     /// Numbers in the lists of the land.
-    tiles: Vec<usize>,
+    pub(super) tiles: Vec<usize>,
     /// Places in `tiles`, in order.
-    cuts: Vec<usize>,
+    pub(super) cuts: Vec<usize>,
 }
 
 impl Line {
@@ -78,6 +89,31 @@ impl Line {
 
     pub(super) fn is_cut(&self) -> bool {
         !self.cuts.is_empty()
+    }
+
+    /// Whether it is cut on this place in `tiles` or before it.
+    pub(super) fn is_cut_up_to(&self, place: usize) -> bool {
+        self.cuts.first().is_some_and(|&cut| cut <= place)
+    }
+
+    pub(super) fn is_cut_after(&self, place: usize) -> bool {
+        self.cuts.last().is_some_and(|&cut| cut > place)
+    }
+
+    pub(super) fn first(&self) -> usize {
+        self.tiles[0]
+    }
+
+    /// The tile at this place, unless it lies under what the line joins.
+    pub(super) fn place_between(&self, place: usize) -> Option<usize> {
+        let is_between = (1..self.tiles.len() - 1).contains(&place);
+        is_between.then(|| self.tiles[place])
+    }
+
+    /// The tile nearest to this point and its place, leaving out both ends.
+    pub(super) fn nearest_to(&self, at: Point) -> Option<(usize, usize)> {
+        let tiles = (1..).zip(self.between().iter().copied());
+        tiles.min_by_key(|&(_, tile)| square_distance(at, centre(tile)))
     }
 
     pub(super) fn cuts(&self) -> impl ExactSizeIterator<Item = Point> {

@@ -1,0 +1,267 @@
+{
+  "seed": 79,
+  "steps": 1400,
+  "checksum": "552f060501f96b93",
+  "rules": {
+    "phases": {
+      "calm_seconds": [10],
+      "calm_percent": {
+        "flat": 100,
+        "glass_desert": 85,
+        "slag_sea": 90,
+        "fungus_forest": 100,
+        "polar_ice": 110,
+        "canyon": 110,
+        "megastructure": 100
+      },
+      "hard_fall_seconds": 0,
+      "shortest_calm_seconds": 1,
+      "warning_seconds": 20,
+      "fall_seconds": 30,
+      "salvage_seconds": 10
+    },
+    "falls": {
+      "count": 2,
+      "first_zones": 4,
+      "extra_zones": 1,
+      "first_slag": 8,
+      "extra_slag": 2,
+      "largest_size": 3,
+      "zone_radius": 768,
+      "near_pad_percent": 60,
+      "near_pad_distance": 1792,
+      "surprise_percent": 50,
+      "blast_radius_per_size": 512
+    },
+    "pad": {
+      "health": 1000,
+      "radius": 640,
+      "damage_per_size": 15
+    },
+    "shields": {
+      "health": 90,
+      "radius": 1024,
+      "damage_per_size": 30,
+      "setup_seconds": 15,
+      "metal_cost": 20,
+      "metal_cost_rise": 15,
+      "rare_metal_cost": 10,
+      "rare_metal_cost_rise": 5,
+      "start": []
+    },
+    "crews": {
+      "health": 100,
+      "speed_per_second": 384,
+      "damage_per_size": 5,
+      "heal_per_second": 2,
+      "treatment_cost": 5,
+      "gather_per_second": 20,
+      "repair_per_second": 6,
+      "repair_metal_per_second": 1,
+      "start": [
+        {
+          "name": "Flint",
+          "x": -768,
+          "y": 0
+        },
+        {
+          "name": "Ember",
+          "x": 0,
+          "y": -768
+        },
+        {
+          "name": "Rook",
+          "x": 768,
+          "y": 0
+        }
+      ]
+    },
+    "salvage": {
+      "old_piles": 10,
+      "old_pile_metal": 40,
+      "metal_per_size": 10,
+      "rare_metal_per_size": [
+        9,
+        6,
+        3
+      ],
+      "cooling_step_seconds": 20
+    },
+    "buildings": {
+      "refund_percent": 50,
+      "steepest": 192,
+      "kinds": [
+        {
+          "name": "shed",
+          "width": 1,
+          "depth": 1,
+          "price": {
+            "metal": 10,
+            "rare_metal": 0
+          },
+          "build_seconds": 5,
+          "health": 60,
+          "damage_per_size": 20
+        },
+        {
+          "name": "long_hall",
+          "width": 3,
+          "depth": 2,
+          "price": {
+            "metal": 20,
+            "rare_metal": 5
+          },
+          "build_seconds": 10,
+          "health": 100,
+          "damage_per_size": 30
+        }
+      ]
+    },
+    "chains": {
+      "goods": [
+        "sulphur",
+        "powder"
+      ],
+      "deposits": [
+        {
+          "goods": "sulphur",
+          "holds": 12,
+          "x": 2048,
+          "y": -512
+        },
+        {
+          "goods": "sulphur",
+          "holds": 300,
+          "x": -4096,
+          "y": 2560
+        }
+      ],
+      "pad": {
+        "goods": [
+          "powder"
+        ],
+        "holds": 20
+      },
+      "belts": {
+        "tiles_per_metal": 2,
+        "tiles_laid_per_second": 4,
+        "goods_a_minute": 60,
+        "mend_metal": 2,
+        "mend_seconds": 3,
+        "cut_radius_per_size": 600
+      },
+      "kinds": [
+        {
+          "building": {
+            "name": "sulphur_drill",
+            "width": 2,
+            "depth": 2,
+            "price": {
+              "metal": 4,
+              "rare_metal": 0
+            },
+            "build_seconds": 5,
+            "health": 60,
+            "damage_per_size": 5
+          },
+          "work": {
+            "takes": [],
+            "makes": {
+              "goods": "sulphur",
+              "count": 1
+            },
+            "batch_seconds": 5,
+            "holds": 10
+          }
+        },
+        {
+          "building": {
+            "name": "powder_workshop",
+            "width": 2,
+            "depth": 2,
+            "price": {
+              "metal": 4,
+              "rare_metal": 0
+            },
+            "build_seconds": 5,
+            "health": 60,
+            "damage_per_size": 5
+          },
+          "work": {
+            "takes": [
+              {
+                "goods": "sulphur",
+                "count": 2
+              }
+            ],
+            "makes": {
+              "goods": "powder",
+              "count": 1
+            },
+            "batch_seconds": 5,
+            "holds": 10
+          }
+        }
+      ]
+    },
+    "splits": {
+      "metal": 1
+    }
+  },
+  "commands": [
+    {
+      "step": 0,
+      "type": "gather",
+      "crew": 3,
+      "pile": 8
+    },
+    {
+      "step": 130,
+      "type": "place_building",
+      "kind": "sulphur_drill",
+      "x": 10500,
+      "y": 8000
+    },
+    {
+      "step": 130,
+      "type": "place_building",
+      "kind": "powder_workshop",
+      "x": 9472,
+      "y": 7936
+    },
+    {
+      "step": 130,
+      "type": "lay_belt",
+      "from": 1,
+      "to": 2,
+      "bend_x": 10000,
+      "bend_y": 9900
+    },
+    {
+      "step": 180,
+      "type": "place_building",
+      "kind": "powder_workshop",
+      "x": 9472,
+      "y": 9216
+    },
+    {
+      "step": 180,
+      "type": "split_belt",
+      "belt": 1,
+      "x": 10100,
+      "y": 9700,
+      "to": 3
+    },
+    {
+      "step": 300,
+      "type": "set_belt_first",
+      "belt": 2,
+      "on": true
+    },
+    {
+      "step": 400,
+      "type": "remove_belt",
+      "belt": 1
+    }
+  ]
+}

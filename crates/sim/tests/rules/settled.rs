@@ -16,7 +16,7 @@ const FAR_SHOP: (i32, i32) = (37 * 256, 45 * 256);
 
 /// A drill, a workshop and two belts, on a map whose first fall is also its last. All falls are
 /// the same size, and slag wrecks nothing but belts.
-fn settling_rules() -> Rules {
+pub(super) fn settling_rules() -> Rules {
     let mut rules = chain_rules();
     let text = content("settled").replace("\"on\": false,", "");
     rules.settled = Some(serde_json::from_str(&text).unwrap());

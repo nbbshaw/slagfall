@@ -20,6 +20,7 @@ const SILENT: Array[String] = [
 	"blast_trapped",  # The slag lands in the same moment, and is heard.
 	"shelter_alone_set",  # The switch in the settings shows it.
 	"gun_powder_set",  # The switch on the gun's panel shows it.
+	"belt_first_set",  # The same for a belt.
 	"person_hurt",  # It comes with "crew_hurt", which is heard, or with "fog_hurt_crew".
 	"fog_hurt_crew",  # Comes every second. The fog is a loop in place_sound.gd.
 	"site_worked",  # Comes every second. The crew's work is a loop in place_sound.gd.
@@ -265,10 +266,26 @@ static func sound_for(event: Dictionary) -> String:
 			return "crew_ordered"  # It answers as if it had been sent.
 		"site_broken":
 			return "building_broken" if event.crew == null else "building_removed"
+		"belt_passed_by":
+			# A cut is heard itself. Otherwise part of a line has run dry.
+			return "" if event.why == "cut" else "deposit_empty"
 		"gun_fired":
 			return "gun_fired_loaded" if event.get("loaded", false) else "gun_fired"
+		"mortar_fired":
+			return "gun_fired_loaded"
+		"shell_landed":
+			return "charge_used"  # Powder that goes off on the ground.
+		"mortar_empty":
+			return "gun_not_loaded"
 		"hive_hurt_crew":
 			return "" if event.health > 0 else "crew_down"
+		# Mines have no sounds of their own yet.
+		"mine_laid":
+			return "building_set_up"
+		"mine_dug_up":
+			return "building_packed"
+		"mine_set_off":
+			return "charge_used"
 		"person_joined", "level_bought":
 			return "crew_hired"
 		"hive_grows_nothing":
@@ -277,6 +294,9 @@ static func sound_for(event: Dictionary) -> String:
 			return "slag_cooled"
 		"enemy_hit_crew":
 			return "enemy_hit_crew" if event.health > 0 else "crew_down"
+		# Climbers have no sound of their own yet.
+		"enemy_climbs":
+			return "building_packed"
 		"wall_struck":
 			return "wall_struck" if event.health > 0 else "wall_fell"
 		"enemy_hit_building":

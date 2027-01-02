@@ -1,10 +1,16 @@
 keys,?plural,en,_notes
-waves.coming.next_calm,,Calm before fall {fall}: {count} machines come,"A wave of enemies, a whole fall ahead. {count} is at least 1, and {fall} the number of the fall."
-waves.coming.this_fall,,This fall: {count} machines come,The wave walks to the outpost while slag comes down.
-waves.coming.next_fall,,Fall {fall}: {count} machines come,The same for the fall after this one.
-waves.last_stand.next_calm,,"Last stand, calm before fall {fall}: {count} machines come",The last stand is the last fall of a run and its large wave.
-waves.last_stand.this_fall,,"Last stand, this fall: {count} machines come",The same while the last fall is the next to come down.
-waves.last_stand.next_fall,,"Last stand, fall {fall}: {count} machines come",The same for the fall after this one.
+waves.coming.next_calm,waves.coming.next_calm.many,{count} machine comes in the calm before fall {fall},"A wave of enemies, a whole fall ahead. {fall} is the number of the fall."
+,,{count} machines come in the calm before fall {fall},
+waves.coming.this_fall,waves.coming.this_fall.many,This fall: {count} machine comes,The wave walks to the outpost while slag comes down.
+,,This fall: {count} machines come,
+waves.coming.next_fall,waves.coming.next_fall.many,{count} machine comes in fall {fall},The same for the fall after this one.
+,,{count} machines come in fall {fall},
+waves.last_stand.next_calm,waves.last_stand.next_calm.many,Last stand: {count} machine comes in the calm before fall {fall},The last stand is the last fall of a run and its large wave.
+,,Last stand: {count} machines come in the calm before fall {fall},
+waves.last_stand.this_fall,waves.last_stand.this_fall.many,"Last stand, this fall: {count} machine comes",The same while the last fall is the next to come down.
+,,"Last stand, this fall: {count} machines come",
+waves.last_stand.next_fall,waves.last_stand.next_fall.many,Last stand: {count} machine comes in fall {fall},The same for the fall after this one.
+,,Last stand: {count} machines come in fall {fall},
 waves.here,,Wave: {left} of {count} machines left,While a wave is here. Those still to come count as well.
 waves.here.last_stand,,Last stand: {left} of {count} machines left,The same for the large wave of the last fall.
 waves.wait.fall,,Waiting for the wave: {time},"In place of the clock, while the calm goes on until the wave is beaten, but no longer than {time}, which is minutes and seconds, such as 0:45. Keep it short, for small phones."

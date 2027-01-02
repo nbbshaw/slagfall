@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use fall_loop::{content, fall_loop_rules};
 use shipped::shipped_rules;
 use slagfall_sim::{
-    BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
+    BeaconEvent, BeaconOrder, BeaconRules, BeltView, BuildingEvent, BuildingKind, BuildingOrder,
     BuildingRules, Carried, CarryEvent, CarryRules, ChainEvent, ChainOrder, ChainRules,
     ChargeEvent, ChargeOrder, ChargeRules, ColdRules, Command, CrewSight, CrewView, DustRules,
     EnemyKind, EnemyKindsRules, EnemyRules, Event, EventKind, FallKind, FetchingEvent,
@@ -19,15 +19,16 @@ use slagfall_sim::{
     Land, LastingEvent, LastingUpgrade, LearningRules, LengthRules, LevelEvent, LevelOrder,
     LevelPrice, LevelRules, LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder,
     MachineRules, MapRules, MastRules, MenderEvent, MenderHomeReason, MenderJob, MenderOrder,
-    MenderRules, MenderView, Mends, NestRules, Order, Outcome, PeopleRules, Phase, PileView,
-    PowderRules, PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent,
-    QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules,
-    RoughEvent, RoughRules, Rules, ScoutingEvent, ScoutingRules, ScrapEvent, ShapeEvent,
-    ShapeRules, Sim, SiteRules, SiteView, Snapshot, Specialist, SpecialistRules, StageEvent,
-    StageOrder, StageRules, StoreEvent, StoreRules, StoreView, TaskKind, TruckEvent, TruckOrder,
-    TruckRules, UncoveredEvent, UncoveredRules, UpgradeEvent, UpgradeOrder, UpgradeRules,
-    UpgradeTarget, WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules,
-    WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView,
+    MenderRules, MenderView, Mends, MineEvent, MineOrder, MineRules, MortarEvent, MortarRules,
+    NestRules, Order, Outcome, PeopleRules, Phase, PileView, PowderRules, PowerEvent, PowerRules,
+    Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason,
+    RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent, RoughRules, Rules, ScoutingEvent,
+    ScoutingRules, ScrapEvent, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot,
+    Specialist, SpecialistRules, SplitRules, StageEvent, StageOrder, StageRules, StoreEvent,
+    StoreRules, StoreView, TaskKind, TruckEvent, TruckOrder, TruckRules, UncoveredEvent,
+    UncoveredRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent, WallOrder,
+    WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind,
+    WeatherRules, WorkView, ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -47,6 +48,9 @@ const RUNS_WITH_FIGHTERS: u64 = 8;
 const RUNS_WITH_LASTING: u64 = 8;
 /// The same for menders, with belts, guns and walls for them.
 const RUNS_WITH_MENDERS: u64 = 8;
+/// The same for mines that cost metal, which is seldom short as goods are. Half of them also have
+/// fighters.
+const RUNS_WITH_MINES: u64 = 8;
 const HIVE_RUNS: u64 = 12;
 
 /// SplitMix64. The simulation keeps its own to itself.
@@ -99,7 +103,10 @@ impl Random {
         let is_drill = works().any(|work| work.building == from && work.makes == "sulphur");
         let any = self.one_in(4);
         let shops = works().filter(|work| any || work.makes == "powder");
-        let to = self.id(shops.map(|work| work.building));
+        let placed = now.buildings.iter().flat_map(|all| &all.placed);
+        let mortars = placed.filter(|building| building.mortar.is_some());
+        let ends = shops.map(|work| work.building);
+        let to = self.id(ends.chain(mortars.map(|mortar| mortar.id)));
         let to_pad = self.one_in(if is_drill && now.menders.is_none() {
             8
         } else {
@@ -154,6 +161,7 @@ impl Random {
             let mut kinds = now.buildings.iter().flat_map(|all| &all.kinds);
             kinds.any(|one| one.kind == "ground_gun")
         };
+        let has_mortars = now.mortars.is_some();
         let has_masts = {
             let mut kinds = now.buildings.iter().flat_map(|all| &all.kinds);
             kinds.any(|one| one.mast.is_some())
@@ -177,6 +185,7 @@ impl Random {
             Some(_) if !has("sulphur") && self.one_in(2) => "sulphur_drill",
             Some(_) if !has("powder") && self.one_in(2) => "powder_workshop",
             _ if now.menders.is_some() && !has("sulphur") && self.one_in(2) => "sulphur_drill",
+            _ if has_mortars && self.one_in(3) => "mortar",
             _ if stores(now).is_some() && self.one_in(3) => "storehouse",
             _ if has_guns && self.one_in(2) => "ground_gun",
             _ if has_masts && self.one_in(3) => "watch_mast",
@@ -396,6 +405,29 @@ impl Random {
                     belt: cut_belt.unwrap(),
                 })
             }
+            _ if now.chains.iter().any(|all| all.split_metal.is_some()) && self.one_in(8) => {
+                let on = || now.chains.iter().flat_map(|all| &all.belts);
+                // One that goods move on, or hardly any split would ever share them.
+                let any = on().all(|belt| belt.goods_an_hour == 0);
+                let on = on().filter(|belt| any || belt.goods_an_hour > 0);
+                let belt = self.id(on.map(|belt| belt.id));
+                let ChainOrder::LayBelt { to, .. } = self.belt(now, (x, y)) else {
+                    unreachable!("it lays a belt");
+                };
+                Order::Chains(if self.one_in(4) {
+                    let on = !self.one_in(4);
+                    ChainOrder::SetBeltFirst { belt, on }
+                } else {
+                    ChainOrder::SplitBelt {
+                        belt,
+                        x,
+                        y,
+                        to,
+                        bend_x: None,
+                        bend_y: None,
+                    }
+                })
+            }
             _ if now.chains.is_some() && self.one_in(4) => {
                 Order::Chains(match self.between(0, 9) {
                     0..=4 => self.belt(now, (x, y)),
@@ -428,6 +460,26 @@ impl Random {
                 Order::Charges(ChargeOrder::FetchCharge {
                     crew,
                     building: (!self.one_in(3)).then_some(building),
+                })
+            }
+            _ if now.mines.is_some() && self.one_in(5) => {
+                let laid = now.mines.iter().flat_map(|all| &all.laid);
+                let mine = self.id(laid.map(|mine| mine.id));
+                // Anywhere else, hardly any place would be on the way of a wave.
+                let waves = now.waves.iter().flat_map(|all| [&all.here, &all.coming]);
+                let route = waves.flatten().next().map_or(&[][..], |wave| &wave.route);
+                let (x, y) = match route {
+                    [.., from, to] if !self.one_in(8) => {
+                        let part = self.between(50, 99);
+                        let along = |from: i32, to: i32| from + (to - from) * part / 100;
+                        (along(from.x, to.x), along(from.y, to.y))
+                    }
+                    _ => (x, y),
+                };
+                Order::Mines(if self.one_in(6) {
+                    MineOrder::DigUpMine { crew, mine }
+                } else {
+                    MineOrder::LayMine { crew, x, y }
                 })
             }
             _ if now.walls.is_some() && self.one_in(6) => {
@@ -486,7 +538,9 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
                 | RoadEvent::RoadRepaired { metal: paid, .. },
             )
             | EventKind::Trucks(TruckEvent::TruckBuilt { metal: paid, .. })
-            | EventKind::Fighters(FighterEvent::FighterBought { metal: paid, .. }) => metal -= paid,
+            | EventKind::Fighters(FighterEvent::FighterBought { metal: paid, .. })
+            | EventKind::Mines(MineEvent::MineLaid { metal: paid, .. }) => metal -= paid,
+            EventKind::Mines(MineEvent::MineDugUp { metal: back, .. }) => metal += back,
             EventKind::Menders(MenderEvent::MenderBought { metal: paid, .. }) => metal -= paid,
             EventKind::Menders(MenderEvent::MenderMended {
                 metal: used,
@@ -645,6 +699,10 @@ struct Reached {
     belts_laid: u32,
     belts_cut: u32,
     belts_mended: u32,
+    belts_split: u32,
+    splits_to_stores: u32,
+    belts_first: u32,
+    belts_passed: u32,
     powder_at_pad: u32,
     audits_taken: u32,
     audits_failed: u32,
@@ -672,6 +730,9 @@ struct Reached {
     guns_moved: u32,
     guns_loaded: u32,
     guns_not_loaded: u32,
+    shells: u32,
+    shells_landed: u32,
+    mortars_empty: u32,
     charges_from_stores: u32,
     stores_lost: u32,
     belts_cut_by_explosions: u32,
@@ -681,6 +742,11 @@ struct Reached {
     charges_from_pad: u32,
     charges_fetched: u32,
     charges_used: u32,
+    mines_laid: u32,
+    mines_dug_up: u32,
+    mines_set_off_by_enemies: u32,
+    mines_set_off_by_slag: u32,
+    wrecked_by_mines: u32,
     deaths: u32,
     joined: u32,
     grieved: u32,
@@ -702,6 +768,7 @@ struct Reached {
     rested: u32,
     wrecked_by_fighters: u32,
     other_kinds_wrecked: u32,
+    walls_climbed: u32,
     fighters_bought: u32,
     fighters_lost: u32,
     fighters_lost_to_slag: u32,
@@ -975,6 +1042,11 @@ fn with_kinds(mut rules: Rules) -> Rules {
     for kind in [&mut kinds.climber, &mut kinds.roofback, &mut kinds.lobber] {
         kind.as_mut().unwrap().numbers = marcher.clone();
     }
+    // So that other kinds than marchers often come to a wall.
+    kinds.points_percent = 100;
+    if let Some(walls) = &mut rules.walls {
+        (walls.health, walls.health_per_metal, walls.crumbles) = (200, 60, 0);
+    }
     rules.enemies = Some(kinds);
     rules
 }
@@ -1070,6 +1142,9 @@ fn with_stores(mut rules: Rules) -> Rules {
     for gun in rules.guns.iter_mut().flat_map(|all| &mut all.guns) {
         gun.building.health = 400;
     }
+    if let Some(mortar) = &mut rules.mortars {
+        mortar.building.health = 400;
+    }
     // Long belts are cheap and everything is quick, so that there is something in those that break.
     let chains = rules.chains.as_mut().unwrap();
     (
@@ -1086,6 +1161,16 @@ fn with_stores(mut rules: Rules) -> Rules {
 /// `None` while storehouses are off.
 fn stores(now: &Snapshot) -> Option<&[StoreView]> {
     now.chains.as_ref()?.stores.as_deref()
+}
+
+/// The shipped ones, for sulphur straight from a drill, and easier for slag to hit.
+fn with_mines(mut rules: Rules) -> Rules {
+    let shipped = fall_loop::content("mines").replace("\"on\": false,", "");
+    let mut mines: MineRules = serde_json::from_str(&shipped).unwrap();
+    mines.goods = "sulphur".into();
+    (mines.goods_each, mines.slag_reach) = (1, 1024);
+    rules.mines = Some(mines);
+    rules
 }
 
 /// The eight sides, or none while walls are off.
@@ -1221,6 +1306,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
         "seed {seed}, step {step}: the pad lost health without an event"
     );
     check_menders(before, after, events, seed);
+    check_mines(before, after, events, seed);
     let all_down = after.crews.iter().all(|crew| crew.health == 0);
     assert!(
         after.phase != Phase::Calm || !all_down || after.rare_metal >= cheapest,
@@ -1767,6 +1853,33 @@ fn check_power(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64)
     );
 }
 
+/// Mines come and go only with an event, and there are never too many.
+fn check_mines(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
+    let laid = |now: &Snapshot| -> Option<Vec<u32>> {
+        let mines = now.mines.as_ref()?;
+        assert!(mines.laid.len() <= mines.most as usize, "seed {seed}");
+        Some(mines.laid.iter().map(|mine| mine.id).collect())
+    };
+    let mut expected = laid(before);
+    for event in events {
+        let EventKind::Mines(event) = &event.kind else {
+            continue;
+        };
+        let expected = expected.as_mut().unwrap();
+        match *event {
+            MineEvent::MineLaid { mine, ready, .. } => {
+                expected.push(mine);
+                assert_eq!(ready as usize, expected.len(), "seed {seed}");
+            }
+            MineEvent::MineDugUp { mine, .. } | MineEvent::MineSetOff { mine, .. } => {
+                assert!(expected.contains(&mine), "seed {seed}: no such mine");
+                expected.retain(|other| *other != mine);
+            }
+        }
+    }
+    assert_eq!(expected, laid(after), "seed {seed}: other mines");
+}
+
 /// A crew has a charge from when it takes one until it uses it.
 fn check_charges(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
     let carried = |now: &Snapshot| now.charges.as_ref().map(|all| all.crews.clone());
@@ -1811,21 +1924,53 @@ fn check_chains(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64
         })
     };
     let works = |id: u32| is.works.iter().any(|work| work.building == id);
+    let is_mortar = |id: u32| {
+        let mut placed = after.buildings.iter().flat_map(|all| &all.placed);
+        placed.any(|one| one.id == id && one.mortar.is_some())
+    };
     let keeps = |id: u32| stores(after).is_some_and(|all| all.iter().any(|one| one.building == id));
     for belt in &is.belts {
         let same = was.belts.iter().find(|other| other.id == belt.id);
         assert!(
-            told(belt.id) || same.is_some_and(|same| same.cuts == belt.cuts),
+            told(belt.id)
+                || same.is_some_and(|same| same.cuts == belt.cuts || same.split != belt.split),
             "seed {seed}: {belt:?}"
         );
         assert!(
-            works(belt.from) && belt.to.is_none_or(|id| works(id) || keeps(id)),
+            works(belt.from)
+                && belt
+                    .to
+                    .is_none_or(|id| works(id) || keeps(id) || is_mortar(id)),
             "{belt:?}"
         );
-        let stands_still = !belt.cuts.is_empty() || belt.ready_at_step > after.step;
+        // Another belt may share the way up to a split, and be cut there or not finished.
+        let mut shared = Vec::new();
+        let mut split = belt.split;
+        while let Some(at) = split {
+            let before = is.belts.iter().find(|other| other.id == at.belt).unwrap();
+            shared.push((before, at));
+            split = before.split;
+        }
+        let stands_still = !belt.cuts.is_empty()
+            || belt.ready_at_step > after.step
+            || shared.iter().any(|&(before, at)| {
+                before.ready_at_step > after.step
+                    || before.cuts.iter().any(|cut| (cut.x, cut.y) == (at.x, at.y))
+            });
         assert!(!stands_still || belt.goods_an_hour == 0, "{belt:?}");
     }
-    for event in events {
+    let removed = |event: &&Event| {
+        matches!(
+            event.kind,
+            EventKind::Chains(ChainEvent::BeltRemoved { .. })
+        )
+    };
+    // Where belts split, the first that goes leaves more to the next.
+    let only_one = events.iter().filter(removed).count() == 1;
+    for event in events
+        .iter()
+        .filter(|_| only_one || is.split_metal.is_none())
+    {
         if let EventKind::Chains(ChainEvent::BeltRemoved { belt, metal, .. }) = event.kind {
             let was = was.belts.iter().find(|was| was.id == belt);
             assert_eq!(was.unwrap().refund, metal, "seed {seed}: another refund");
@@ -2133,6 +2278,11 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 BeaconEvent::BeaconUnanswered { .. } => reached.beacons_unanswered += 1,
                 BeaconEvent::BeaconDestroyed { .. } => reached.beacons_destroyed += 1,
             },
+            EventKind::Mortars(ref event) => match event {
+                MortarEvent::MortarFired { .. } => reached.shells += 1,
+                MortarEvent::ShellLanded { .. } => reached.shells_landed += 1,
+                MortarEvent::MortarEmpty { .. } => reached.mortars_empty += 1,
+            },
             EventKind::Guns(ref event) => match event {
                 GunEvent::BuildingSetUp { .. } => reached.guns_set_up += 1,
                 GunEvent::BuildingPacked { .. } => reached.guns_moved += 1,
@@ -2187,6 +2337,8 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 ChainEvent::BeltLaid { .. } => reached.belts_laid += 1,
                 ChainEvent::BeltCut { .. } => reached.belts_cut += 1,
                 ChainEvent::BeltMended { .. } => reached.belts_mended += 1,
+                ChainEvent::BeltFirstSet { on, .. } => reached.belts_first += u32::from(*on),
+                ChainEvent::BeltPassedBy { .. } => reached.belts_passed += 1,
                 _ => {}
             },
             EventKind::Hive(ref event) => match event {
@@ -2216,6 +2368,14 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 }
                 ChargeEvent::ChargeUsed { .. } => reached.charges_used += 1,
             },
+            EventKind::Mines(ref event) => match event {
+                MineEvent::MineLaid { .. } => reached.mines_laid += 1,
+                MineEvent::MineDugUp { .. } => reached.mines_dug_up += 1,
+                MineEvent::MineSetOff { enemy: Some(_), .. } => {
+                    reached.mines_set_off_by_enemies += 1;
+                }
+                MineEvent::MineSetOff { .. } => reached.mines_set_off_by_slag += 1,
+            },
             EventKind::Waves(WaveEvent::EnemyWrecked { kind, .. })
                 if kind != EnemyKind::Marcher =>
             {
@@ -2225,8 +2385,10 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 WaveEvent::EnemyHitBuilding { .. } => reached.buildings_hit += 1,
                 WaveEvent::WaveBeaten { .. } => reached.waves_beaten += 1,
                 WaveEvent::WaveLeft { .. } => reached.waves_left += 1,
+                WaveEvent::EnemyClimbs { .. } => reached.walls_climbed += 1,
                 WaveEvent::EnemyHitCrew { health: 0, .. } => reached.downed_by_enemies += 1,
                 WaveEvent::EnemyWrecked { crew: Some(_), .. } => reached.wrecked_by_crews += 1,
+                WaveEvent::EnemyWrecked { mine: Some(_), .. } => reached.wrecked_by_mines += 1,
                 WaveEvent::EnemyWrecked {
                     fighter: Some(_), ..
                 } => reached.wrecked_by_fighters += 1,
@@ -2285,7 +2447,16 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     let stores_end = fighters_end + RUNS_WITH_STORES;
     let has_stores = (fighters_end..stores_end).contains(&seed);
     let lasting_end = stores_end + RUNS_WITH_LASTING;
-    let mut rules = if seed >= lasting_end && !against_hive {
+    let menders_end = lasting_end + RUNS_WITH_MENDERS;
+    let mut rules = if seed >= menders_end && !against_hive {
+        let mut rules = with_mines(with_waves(easier(fall_loop)));
+        let mines = rules.mines.as_mut().unwrap();
+        (mines.metal, mines.goods_each) = (1, 0);
+        if seed.is_multiple_of(2) {
+            rules = with_kinds(with_fighters(rules));
+        }
+        rules
+    } else if seed >= lasting_end && !against_hive {
         let mut rules = with_waves(with_chains(easier(fall_loop)));
         rules.guns.as_mut().unwrap().powder = None;
         // Straight from a drill, as with the loads below.
@@ -2303,11 +2474,21 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         // Straight from a drill, because a workshop and two belts are seldom ready in time.
         let pad = &mut rules.chains.as_mut().unwrap().pad;
         pad.goods.push("sulphur".into());
+        // A line that is that short is also the one most likely to split while goods move on it.
+        rules.splits = Some(SplitRules { metal: 1 });
         rules.guns.as_mut().unwrap().powder = Some(PowderRules {
             goods: "sulphur".into(),
             goods_each: 1,
             damage_percent: 200,
         });
+        // The shipped one, but easy to pay, and it shoots more often.
+        let text = content("mortars").replacen("\"on\": false,", "", 1);
+        let mut mortars: MortarRules = serde_json::from_str(&text).unwrap();
+        (mortars.building.price.metal, mortars.setup_seconds) = (5, 3);
+        (mortars.nearest, mortars.reach) = (500, MAP_SIZE);
+        (mortars.shot_every_seconds, mortars.goods_each) = (2, 1);
+        mortars.goods = "sulphur".into();
+        rules.mortars = Some(mortars);
         if has_stores {
             rules = with_stores(rules);
             if seed % 4 == 1 {
@@ -2321,10 +2502,14 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
             let charges = rules.charges.as_mut().unwrap();
             charges.goods = "sulphur".into();
             charges.goods_each = 1;
+        } else {
+            rules = with_mines(rules);
         }
         rules
     } else if seed >= RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES && !against_hive {
-        with_charges(with_power(with_chains(easier(fall_loop))))
+        let mut rules = with_charges(with_power(with_chains(easier(fall_loop))));
+        rules.splits = Some(SplitRules { metal: 1 });
+        rules
     } else if seed >= RUNS + RUNS_WITH_SITES && !against_hive {
         let rules = with_waves(easier(fall_loop));
         if (seed / 2).is_multiple_of(2) {
@@ -2507,6 +2692,12 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         let power = after.power.as_ref();
         reached.short_in_a_flare +=
             u32::from(power.is_some_and(|power| power.is_short && power.weakened_by_flare));
+        let belts = after.chains.iter().flat_map(|all| &all.belts);
+        let split: Vec<_> = belts.filter(|belt| belt.split.is_some()).collect();
+        reached.belts_split += split.len() as u32;
+        let kept = stores(&after).unwrap_or_default();
+        let to_store = |belt: &&&BeltView| kept.iter().any(|one| Some(one.building) == belt.to);
+        reached.splits_to_stores += split.iter().filter(to_store).count() as u32;
         let waves = after.waves.as_ref();
         reached.went_to_defend += events
             .iter()
@@ -2545,7 +2736,7 @@ fn random_orders_never_break_a_run() {
     let mut reached = Reached::default();
     let others = RUNS_WITH_SITES + RUNS_WITH_WAVES + RUNS_WITH_CHARGES + RUNS_WITH_LOADS;
     let others = others + RUNS_WITH_FIGHTERS + RUNS_WITH_STORES + RUNS_WITH_LASTING;
-    for seed in 0..RUNS + others + RUNS_WITH_MENDERS {
+    for seed in 0..RUNS + others + RUNS_WITH_MENDERS + RUNS_WITH_MINES {
         play(seed, false, &mut reached);
     }
     println!("{reached:?}");
@@ -2605,6 +2796,10 @@ fn random_orders_never_break_a_run() {
             && reached.belts_laid > 0
             && reached.belts_cut > 0
             && reached.belts_mended > 0
+            && reached.belts_split > 0
+            && reached.splits_to_stores > 0
+            && reached.belts_first > 0
+            && reached.belts_passed > 0
             && reached.powder_at_pad > 0
             && reached.audits_taken > 0
             && reached.audits_failed > 0
@@ -2623,6 +2818,9 @@ fn random_orders_never_break_a_run() {
             && reached.guns_moved > 0
             && reached.guns_loaded > 0
             && reached.guns_not_loaded > 0
+            && reached.shells > 0
+            && reached.shells_landed > 0
+            && reached.mortars_empty > 0
             && reached.charges_from_stores > 0
             && reached.stores_lost > 0
             && reached.belts_cut_by_explosions > 0
@@ -2632,6 +2830,11 @@ fn random_orders_never_break_a_run() {
             && reached.charges_from_pad > 0
             && reached.charges_fetched > 0
             && reached.charges_used > 0
+            && reached.mines_laid > 0
+            && reached.mines_dug_up > 0
+            && reached.mines_set_off_by_enemies > 0
+            && reached.mines_set_off_by_slag > 0
+            && reached.wrecked_by_mines > 0
             && reached.deaths > 0
             && reached.joined > 0
             && reached.grieved > 0
@@ -2653,6 +2856,7 @@ fn random_orders_never_break_a_run() {
             && reached.rested > 0
             && reached.wrecked_by_fighters > 0
             && reached.other_kinds_wrecked > 0
+            && reached.walls_climbed > 0
             && reached.fighters_bought > 0
             && reached.fighters_lost > 0
             && reached.fighters_lost_to_slag > 0

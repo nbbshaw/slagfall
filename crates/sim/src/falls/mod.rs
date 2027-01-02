@@ -246,8 +246,8 @@ impl Sim {
             size: hits_as_size,
             ..zone.clone()
         };
-        // An enemy that is hit shows the player where the slag came down.
-        let shown = self.is_shown(zone) || self.hits_an_enemy(blast);
+        // An enemy or a mine that is hit shows the player where the slag came down.
+        let shown = self.is_shown(zone) || self.hits_an_enemy(blast) || self.hits_a_mine(zone);
         if shown {
             self.watch_landing(zone.lands_at);
         }
@@ -278,6 +278,7 @@ impl Sim {
         self.hurt_fighters(blast, &mut toll);
         self.hurt_menders(blast, &mut toll);
         self.hurt_enemies(blast);
+        self.slag_sets_off_mines(zone);
         self.destroy_lost_property(blast, &mut toll);
         // Before the pad, because losing it ends the run.
         self.damage_sites(zone);
