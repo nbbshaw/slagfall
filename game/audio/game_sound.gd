@@ -38,6 +38,7 @@ const SILENT: Array[String] = [
 	"rations_eaten", "crew_food_changed",  # "food_runs_out" warned of hunger a calm before.
 	"road_cut",  # The slag that made the cut is heard landing.
 	"crews_rested",  # Crews walk again, which shows. "rally_over" was heard three seconds before.
+	"scrap_left",  # The shield that stopped the slag is heard.
 	"wreck_left",  # Comes with "enemy_wrecked" or "fighter_lost", which are heard.
 	"zone_exact",  # Up to fifteen in a fall. "crew_in_zone" is heard when one matters to a crew.
 	"fighter_in_zone",  # A mark on the rig shows it. The bell is for crews.

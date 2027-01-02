@@ -113,6 +113,13 @@ impl WaveRules {
         Some((timing, self.count(number)))
     }
 
+    /// Whether a wave marches through this fall, if the last stand comes with the last fall. Says
+    /// nothing of a last stand that the player calls earlier.
+    pub(crate) fn march_through(&self, fall: u32, last_fall: u32) -> bool {
+        let through = |(timing, _)| timing == WaveTiming::ThroughTheFall;
+        fall == last_fall || self.wave(fall).is_some_and(through)
+    }
+
     fn count(&self, number: u32) -> u32 {
         (self.first_count + self.extra_count * number).min(self.most_enemies)
     }

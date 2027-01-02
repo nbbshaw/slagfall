@@ -1,7 +1,7 @@
 use super::*;
 use crate::fall_loop::content;
 use slagfall_sim::{
-    BeaconEvent, BeaconOrder, BeaconRules, FallKind, FallNews, FallRules, ShapeEvent,
+    BeaconEvent, BeaconOrder, BeaconRules, FallKind, FallNews, FallRules, ShapeEvent, WaveTiming,
 };
 
 const CALM: u32 = WARNING_AT;
@@ -21,9 +21,13 @@ fn switched_on(name: &str, feature: &str) -> String {
     }
 }
 
+/// With a huge piece, which no other fall has. The numbers are its own, so that tuning the game never
+/// changes what tests expect.
 fn rules_with_shapes() -> Rules {
+    let mut shapes = shipped_with("shapes").shapes.unwrap();
+    (shapes.shower_large_size, shapes.hammer_size) = (4, 4);
     Rules {
-        shapes: shipped_with("shapes").shapes,
+        shapes: Some(shapes),
         ..rules()
     }
 }
@@ -32,10 +36,13 @@ fn rules_with_shapes() -> Rules {
 fn falls(seed: u64, mut rules: Rules) -> Vec<(FallNews, Vec<u32>, Vec<u32>)> {
     rules.pad.damage_per_size = 0;
     let mut sim = sim_with(seed, rules);
-    let mut all = Vec::new();
+    let mut all: Vec<(FallNews, _, _)> = Vec::new();
     for fall in 1..=6 {
         let news = sim.snapshot().next_fall.unwrap();
         assert_eq!(news.fall, fall);
+        if let Some((before, ..)) = all.last() {
+            assert_eq!(before.then, Some(news.kind), "told a fall ahead");
+        }
         run(&mut sim, CALM - 1);
         assert_eq!(sim.snapshot().next_fall, Some(news));
         assert!(sim.snapshot().zones.is_empty(), "calm shows no zones");
@@ -56,6 +63,7 @@ fn falls(seed: u64, mut rules: Rules) -> Vec<(FallNews, Vec<u32>, Vec<u32>)> {
         landed.sort_unstable();
         all.push((news, likely, landed));
     }
+    assert_eq!(all[5].0.then, None, "nothing comes after the last fall");
     all
 }
 
@@ -143,6 +151,33 @@ fn a_fall_with_weather_is_ordinary_and_the_others_still_have_a_shower_and_a_hamm
     assert!(with_weather[1] > 0 && with_weather[2] > 0);
 }
 
+/// With the shipped waves, one marches through falls 5 and 9 and one comes with the last stand.
+#[test]
+fn a_fall_that_a_wave_marches_through_is_ordinary() {
+    let mut rules = rules_with_shapes();
+    rules.waves = shipped_with("waves").waves;
+    let mut special = 0;
+    for seed in 0..30 {
+        let mut sim = sim_with(seed, rules.clone());
+        for fall in 1..=rules.falls.count {
+            let (news, mut marches) = (sim.snapshot().next_fall.unwrap(), false);
+            while sim.outcome().is_none() && sim.snapshot().fall == fall {
+                let now = sim.snapshot().waves.unwrap();
+                marches |= now.here.or(now.coming).is_some_and(|wave| {
+                    wave.fall == fall && wave.timing == WaveTiming::ThroughTheFall
+                });
+                run(&mut sim, 50);
+            }
+            assert!(!marches || news.kind == FallKind::Ordinary, "{seed} {fall}");
+            special += u32::from(news.kind != FallKind::Ordinary);
+            if sim.outcome().is_some() {
+                break;
+            }
+        }
+    }
+    assert!(special > 30, "{special}");
+}
+
 /// Any zone of a shower may bring the huge piece, so whether one is hidden must not depend on
 /// which it is. It would give the piece away.
 #[test]
@@ -219,7 +254,7 @@ fn ordinary_falls_are_the_same_as_without_kinds() {
 #[test]
 fn numbers_that_cannot_make_a_fall_are_refused() {
     for (from, to, named) in [
-        ("\"hammer_size\": 4", "\"hammer_size\": 1", "hammer_size"),
+        ("\"hammer_size\": 3", "\"hammer_size\": 1", "hammer_size"),
         ("_large_size\": 4", "_large_size\": 9", "slag in fall 1"),
         (
             "[\"ordinary\", \"shower\", \"shower\", \"hammer\", \"hammer\"]",
