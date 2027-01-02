@@ -1,0 +1,95 @@
+{
+  "file": "fighter_arrived_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.034,
+  "layers": [
+    {
+      "take": "rig_stop_s21_3",
+      "seconds": [
+        0.05,
+        0.5
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": -2,
+      "speed": 0.7,
+      "filters": "highpass=f=70,lowpass=f=3000",
+      "description": "TrackType: SFX, A heavy armoured vehicle rocks to a stop, suspension thumps twice, one solid steel clunk, realistic movie sound effect, clean, high quality",
+      "seed": 53103,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 3
+      }
+    },
+    {
+      "take": "rig_stop_s21_3",
+      "seconds": [
+        0.53,
+        0.88
+      ],
+      "starts_at": 0.5,
+      "gain_db_from_equal_peaks": -4,
+      "speed": 0.7,
+      "filters": "highpass=f=70,lowpass=f=3000",
+      "description": "TrackType: SFX, A heavy armoured vehicle rocks to a stop, suspension thumps twice, one solid steel clunk, realistic movie sound effect, clean, high quality",
+      "seed": 53103,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 3
+      }
+    },
+    {
+      "take": "ready_c_s18_7",
+      "seconds": [
+        1.66,
+        2.6
+      ],
+      "starts_at": 0.88,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 0.75,
+      "filters": "highpass=f=70,lowpass=f=5000",
+      "description": "TrackType: SFX, A heavy steel vault door swings shut and latches, deep and solid, realistic movie sound effect, clean, high quality",
+      "seed": 51487,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 3
+      }
+    },
+    {
+      "take": "turret_s20_2",
+      "seconds": [
+        0.1,
+        0.7
+      ],
+      "starts_at": 0.89,
+      "gain_db_from_equal_peaks": -4,
+      "speed": 0.75,
+      "filters": "highpass=f=80",
+      "description": "TrackType: SFX, A heavy steel turret locks into place, one deep clack, realistic movie sound effect, clean, high quality",
+      "seed": 52102,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 2
+      }
+    }
+  ]
+}

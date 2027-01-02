@@ -1,0 +1,53 @@
+{
+  "file": "fighter_fired_2.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.015,
+  "layers": [
+    {
+      "take": "autocannon_s20_4",
+      "seconds": [
+        0.005,
+        0.3
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": -1,
+      "speed": 0.9,
+      "filters": "highpass=f=130,lowpass=f=7000,afade=t=out:st=0.08:d=0.1",
+      "description": "TrackType: SFX, An autocannon fires one short dry burst of two shots, punchy, close, realistic movie sound effect, clean, high quality",
+      "seed": 52184,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 2
+      }
+    },
+    {
+      "take": "autocannon_s20_4",
+      "seconds": [
+        0.005,
+        0.45
+      ],
+      "starts_at": 0.12,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 0.9,
+      "filters": "highpass=f=130,lowpass=f=7000",
+      "description": "TrackType: SFX, An autocannon fires one short dry burst of two shots, punchy, close, realistic movie sound effect, clean, high quality",
+      "seed": 52184,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 2
+      }
+    }
+  ]
+}

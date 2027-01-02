@@ -31,7 +31,8 @@ const SILENT: Array[String] = [
 	"enemy_appeared",  # The sound for the wave plays once for all enemies, and their march is a loop.
 	"enemy_hurt",  # Comes every second. The enemy strikes back as often, and that is heard.
 	"wave_left",  # The next wave starts or the run ends, or the last lobber has just gone far away.
-	"lobber_left",  # Far away, at the edge of the map. "lobber_turned" was heard.
+	"lobber_turned", "lobber_left",  # It no longer threatens anything, and is seen walking away.
+	"relief_left",  # "relief_goes_home" was heard.
 	"question_lapsed",  # The same horn sounds at that moment.
 	"crew_grieves",  # Comes with "crew_ordered", or with the horn for the warning.
 	"memorial_placed",  # The player just placed it. It is heard once it stands.
@@ -45,15 +46,12 @@ const SILENT: Array[String] = [
 	"metal_uncovered",  # It comes as salvage begins, which is heard.
 	"vents_stir", "vent_opened", "vent_closed",  # They come with the start of calm or salvage, which is heard.
 	"wreck_left",  # Comes with "enemy_wrecked" or "fighter_lost", which are heard.
-	"enemy_shoved",  # Needs a sound of its own before rams are switched on.
 	"shoved_enemy_wrecked",  # Comes with "enemy_wrecked", which is heard.
 	"store_lost",  # The building that breaks and the powder that blows up are heard.
 	"zone_exact",  # Up to fifteen in a fall. "crew_in_zone" is heard when one matters to a crew.
 	"fighter_in_zone",  # A mark on the rig shows it. The bell is for crews.
-	# No sounds of their own yet. All are off for now. The first and third come with slag or a hit that
-	# is heard, and the last with the start of calm. Nothing is heard with the second while crews
-	# carry metal home, so it needs a sound before the switch.
-	"outpost_spared", "lost_property_found", "lost_property_destroyed", "lost_property_expired",
+	"outpost_spared", "lost_property_destroyed",  # They come with slag or a hit that is heard.
+	"lost_property_expired",  # Comes with the start of calm, which is heard.
 	"largest_zone_checked",  # Comes with the forecast, and the horn for the warning is heard.
 	"fall_announced",  # Comes with the start of calm, which has its own sound.
 ]
@@ -63,7 +61,8 @@ const IMPORTANT: Array[String] = [
 	"shield_held_small", "shield_held_medium", "shield_held_large", "shield_failed", "shield_saved",
 	"pad_damaged", "crew_hurt", "crew_down", "crew_saved_shelter", "crew_awaits_treatment",
 	"beacon_answered", "wall_held", "wall_fell", "building_damaged", "building_broken", "belt_cut", "fog_endangers_crew",
-	"truck_damaged", "truck_broken", "load_dropped",
+	"truck_damaged", "truck_broken", "load_dropped", "fighter_lost",
+	"lobber_threw", "mine_set_off_enemy", "mine_set_off_slag", "store_exploded",
 	"wave_forecast", "wave_started", "waves_weakened", "enemy_reached_pad", "charge_used",
 	"nest_hit_by_slag", "nest_broken", "person_died", "food_runs_out",
 ]
@@ -78,7 +77,7 @@ const PHASES: Array[String] = ["calm", "warning", "fall", "salvage"]
 const SHORTEST_GAP := 50
 ## Longer gaps for what each enemy of a wave does by itself, because forty of them would rattle, and
 ## for what a crew finds as it walks over new ground.
-const LONGER_GAPS: Dictionary[String, int] = {"enemy_hit_pad": 250, "enemy_hit_crew": 250, "wall_struck": 250, "gun_fired": 150, "gun_fired_loaded": 150, "nest_shot": 150, "enemy_reached_pad": 2000, "pile_found": 1500, "fog_endangers_crew": 500}
+const LONGER_GAPS: Dictionary[String, int] = {"enemy_hit_pad": 250, "enemy_hit_crew": 250, "wall_struck": 250, "gun_fired": 150, "gun_fired_loaded": 150, "nest_shot": 150, "enemy_reached_pad": 2000, "pile_found": 1500, "fog_endangers_crew": 500, "fighter_fired": 150, "enemy_hit_fighter": 250, "shot_bounced": 250}
 const VOICES := 20
 ## Players for sounds with no place on the map.
 const FLAT_VOICES := 4
@@ -244,44 +243,22 @@ static func sound_for(event: Dictionary) -> String:
 			return "building_placed"
 		"fighter_ready", "ram_ready":
 			return "truck_built"
-		"fighter_ordered", "fighter_goes_home", "fighter_returns":
-			return "truck_taken"
-		"fighter_arrived":
-			return "truck_left"
-		"fighter_fired":
-			return "gun_fired"
-		"enemy_hit_fighter":
-			return "enemy_hit_pad"
-		"lobber_stopped":
-			return "building_set_up"  # Stand-ins for now, until lobbers have sounds of their own.
-		"lobber_threw":
-			return "gun_fired"
-		"lobber_shell_landed":
-			return "building_packed"  # Also on a miss.
-		"lobber_turned":
-			return "truck_left"
+		"fighter_goes_home", "fighter_returns":
+			return "fighter_ordered"  # It answers as if it had been sent.
 		"fighter_hurt":
 			return "truck_damaged"
-		"fighter_lost":
-			return "truck_broken"
 		"fighter_mended":
 			return "shield_repaired"
 		"training_offered":
 			return "question_asked"
 		"trained":
 			return "upgrade_fitted"
-		"rallied":
-			return "power_back"
-		"rally_over":
-			return "power_short"
 		"crew_got_up":
 			return "crew_recovered"
 		"crew_schooled":
 			return "upgrade_fitted"
 		"crew_evacuated":
 			return "crew_ordered"  # The crew answers as if it had been sent.
-		"store_exploded":
-			return "charge_used"  # The same powder, until it has a bang of its own.
 		"explosion_hurt_crew":
 			return "crew_hurt" if event.health > 0 else "crew_down"
 		"explosion_hurt_building":
@@ -301,29 +278,17 @@ static func sound_for(event: Dictionary) -> String:
 			return "" if event.why == "cut" else "deposit_empty"
 		"gun_fired":
 			return "gun_fired_loaded" if event.get("loaded", false) else "gun_fired"
-		"mortar_fired":
-			return "gun_fired_loaded"
-		"shell_landed":
-			return "charge_used"  # Powder that goes off on the ground.
 		"mortar_empty":
 			return "gun_not_loaded"
 		"hive_hurt_crew":
 			return "" if event.health > 0 else "crew_down"
-		# Mines have no sounds of their own yet.
-		"mine_laid":
-			return "building_set_up"
 		"mine_dug_up":
 			return "building_packed"
 		"mine_set_off":
-			return "charge_used"
-		"supply_order_filled":
-			return "building_removed"  # Something leaves the outpost, and something comes back for it.
-		"relief_leaves_soon":
-			return "food_runs_out"  # Both warn of what the next calm takes away.
+			# With slag there is no click of the trigger, and the blast comes just after the slag.
+			return "mine_set_off_slag" if event.enemy == null else "mine_set_off_enemy"
 		"relief_goes_home":
 			return "crew_ordered"  # It answers as if it had been sent.
-		"relief_left":
-			return "truck_left"  # Stand-ins for now, until relief crews have sounds of their own.
 		"person_joined", "level_bought", "relief_arrived":
 			return "crew_hired"
 		"hive_grows_nothing":
@@ -332,14 +297,6 @@ static func sound_for(event: Dictionary) -> String:
 			return "slag_cooled"
 		"enemy_hit_crew":
 			return "enemy_hit_crew" if event.health > 0 else "crew_down"
-		# Climbers have no sound of their own yet.
-		"enemy_climbs":
-			return "building_packed"
-		# Nor have the roofs of roofbacks.
-		"shot_bounced":
-			return "wall_struck"
-		"roof_dropped":
-			return "wall_crumbled"
 		"wall_struck":
 			return "wall_struck" if event.health > 0 else "wall_fell"
 		"enemy_hit_building":
@@ -376,7 +333,11 @@ static func sound_for(event: Dictionary) -> String:
 		"crew_hired", "rations_delivered", "food_runs_out", "person_died", "memorial_built", \
 		"wall_raised", "wall_held", "wall_fell", "wall_crumbled", \
 		"wave_forecast", "wave_started", "wave_beaten", "waves_weakened", "enemy_reached_pad", "enemy_hit_pad", "enemy_wrecked", \
-		"building_set_up", "building_packed", "gun_loaded", "gun_not_loaded":
+		"building_set_up", "building_packed", "gun_loaded", "gun_not_loaded", \
+		"fighter_ordered", "fighter_arrived", "fighter_fired", "enemy_hit_fighter", "fighter_lost", \
+		"rallied", "rally_over", "lost_property_found", "supply_order_filled", "relief_leaves_soon", \
+		"mortar_fired", "shell_landed", "lobber_stopped", "lobber_threw", "lobber_shell_landed", "mine_laid", \
+		"enemy_climbs", "shot_bounced", "roof_dropped", "enemy_shoved", "store_exploded":
 			return event.type
 	return ""
 

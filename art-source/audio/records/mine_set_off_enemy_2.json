@@ -1,0 +1,95 @@
+{
+  "file": "mine_set_off_enemy_2.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.014,
+  "layers": [
+    {
+      "take": "trigger_s20_5",
+      "seconds": [
+        0.2,
+        0.45
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": -3,
+      "speed": 0.8,
+      "filters": "highpass=f=150,lowpass=f=7000",
+      "description": "TrackType: SFX, A metal trigger plate snaps once, sharp steel click, realistic movie sound effect, clean, high quality",
+      "seed": 52745,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 2
+      }
+    },
+    {
+      "take": "mine_s20_1",
+      "seconds": [
+        0.12,
+        1.7
+      ],
+      "starts_at": 0.13,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 1,
+      "filters": "highpass=f=90",
+      "description": "TrackType: SFX, A buried charge blows up, muffled deep thump, earth and stones rain down, realistic movie sound effect, clean, high quality",
+      "seed": 52701,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "shell_dirt_s20_3",
+      "seconds": [
+        0.3,
+        1.5
+      ],
+      "starts_at": 0.45,
+      "gain_db_from_equal_peaks": -7,
+      "speed": 0.9,
+      "filters": "highpass=f=150,lowpass=f=6000",
+      "description": "TrackType: SFX, A mortar shell hits dry ground, dull heavy explosion, dirt falls, realistic movie sound effect, clean, high quality",
+      "seed": 52463,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 3
+      }
+    },
+    {
+      "take": "crew_hired_s16_1",
+      "seconds": [
+        1.08,
+        1.6
+      ],
+      "starts_at": 0.5,
+      "gain_db_from_equal_peaks": -12,
+      "speed": 0.8,
+      "filters": "highpass=f=120,lowpass=f=5000",
+      "description": "TrackType: SFX, Heavy work boots step off a metal ramp onto gravel, slow footsteps, realistic movie sound effect, clean, high quality",
+      "seed": 51001,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    }
+  ]
+}

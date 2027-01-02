@@ -1,0 +1,116 @@
+{
+  "file": "relief_leaves_soon_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.042,
+  "layers": [
+    {
+      "take": "clock_part_s22_5",
+      "seconds": [
+        0.98,
+        1.2
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 1,
+      "filters": "highpass=f=80",
+      "description": "TrackType: SFX, A big old wall clock ticks slowly, loud single ticks, realistic movie sound effect, clean, high quality",
+      "seed": 53365,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "clock_part_s22_5",
+      "seconds": [
+        0.98,
+        1.2
+      ],
+      "starts_at": 0.24,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 1,
+      "filters": "highpass=f=80",
+      "description": "TrackType: SFX, A big old wall clock ticks slowly, loud single ticks, realistic movie sound effect, clean, high quality",
+      "seed": 53365,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "clock_part_s22_5",
+      "seconds": [
+        0.98,
+        1.2
+      ],
+      "starts_at": 0.48,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 1,
+      "filters": "highpass=f=80",
+      "description": "TrackType: SFX, A big old wall clock ticks slowly, loud single ticks, realistic movie sound effect, clean, high quality",
+      "seed": 53365,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "clock_part_s22_5",
+      "seconds": [
+        0.98,
+        1.2
+      ],
+      "starts_at": 0.72,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 1,
+      "filters": "highpass=f=80",
+      "description": "TrackType: SFX, A big old wall clock ticks slowly, loud single ticks, realistic movie sound effect, clean, high quality",
+      "seed": 53365,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "trigger_s20_2",
+      "seconds": [
+        0.235,
+        0.485
+      ],
+      "starts_at": 0.96,
+      "gain_db_from_equal_peaks": 2,
+      "speed": 0.55,
+      "filters": "highpass=f=150,lowpass=f=7000",
+      "description": "TrackType: SFX, A metal trigger plate snaps once, sharp steel click, realistic movie sound effect, clean, high quality",
+      "seed": 52742,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 2
+      }
+    }
+  ]
+}
