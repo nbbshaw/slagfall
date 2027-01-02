@@ -49,6 +49,7 @@ func _ready() -> void:
 	_button.toggle_mode = true
 	_button.theme_type_variation = &"ChoiceButton"
 	_button.pressed.connect(_press_belt)
+	orders.belt_layer = self
 	KeyBindings.add_hint(_button, &"belt")
 	_panel.lay_pressed.connect(_confirm)
 	_panel.mend_pressed.connect(_ask_for_crew)
@@ -188,6 +189,9 @@ func show_event(event: Dictionary) -> void:
 		"belt_cut":
 			_cut[event.belt] = true
 		"belt_laid":
+			if is_placing() and not spot.is_empty() and event.from == _from and event.to == spot.to:
+				# Later, because the snapshot does not have it yet.
+				_go_on_from.call_deferred(event.to)
 			notice_wanted.emit(tr("chains.laid").format({"metal": event.metal}))
 		"belt_removed":
 			if event.belt == _taken_up:
@@ -389,8 +393,40 @@ func _confirm() -> void:
 	if spot.bend != null:
 		order["bend_x"] = spot.bend.x
 		order["bend_y"] = spot.bend.y
-	orders.clear()
+	# `show_event` goes on from there. If the simulation refuses, the plan stays.
 	order_given.emit(order)
+
+
+## Lays the next stretch of the chain at once: from the workshop that the last one went to, if
+## nothing takes its goods away yet. Otherwise the chain is whole, and this ends.
+func _go_on_from(building: Variant) -> void:
+	if not is_placing():
+		return
+	var is_next: bool = building != null and _may_lay() and has_goods(building) \
+			and not _snapshot.chains.belts.any(func(belt: Dictionary) -> bool: return belt.from == building)
+	if is_next:
+		_start_at(building)
+		_show_panel()
+	else:
+		orders.clear()
+
+
+## Whether a building makes something that another place takes.
+func has_goods(building: int) -> bool:
+	return not _work(building).is_empty() and not _ends(building).is_empty()
+
+
+## Whether a new belt is possible now, wherever it goes.
+func may_start() -> bool:
+	return not _button.disabled
+
+
+## Plans a belt from a building, as if the player had chosen it after the Belt button.
+func start_from(building: int) -> void:
+	start_placing()
+	_start_at(building)
+	_show_panel()
+	_say_if_covered(_how_to_go_on())
 
 
 func _ask_for_crew() -> void:

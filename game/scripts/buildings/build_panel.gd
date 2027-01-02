@@ -9,17 +9,20 @@ signal remove_pressed
 signal set_up_pressed
 signal move_pressed
 signal powder_toggled(on: bool)
+signal belt_pressed
 
 ## The width of the words beside two buttons, so that all three share a line on a phone.
 const NARROW := 112.0
 ## The same on a phone held sideways, which has more width than height to spare.
 const WIDE := 300.0
-## The same for a gun, by how many parts share the line, with the words.
-const GUN_WIDES: Dictionary[int, float] = {3: WIDE, 4: 280.0, 5: 200.0}
+## The same for a gun or what makes goods, by how many parts share the line, with the words.
+const WIDES: Dictionary[int, float] = {3: WIDE, 4: 280.0, 5: 200.0}
 
 @onready var _build: Button = %BuildHere
 @onready var _repair: Button = %RepairBuilding
 @onready var _remove: Button = %RemoveBuilding
+## Only for what makes goods.
+@onready var _belt: Button = %BeltFromHere
 ## These three are for guns only.
 @onready var _set_up: Button = %SetUpGun
 @onready var _move: Button = %MoveGun
@@ -34,6 +37,7 @@ func _ready() -> void:
 	_set_up.pressed.connect(set_up_pressed.emit)
 	_move.pressed.connect(move_pressed.emit)
 	_powder.toggled.connect(powder_toggled.emit)
+	_belt.pressed.connect(belt_pressed.emit)
 	KeyBindings.add_hint(_powder, &"load_gun")
 
 
@@ -48,8 +52,9 @@ func show_place(words: String, allowed: bool, moves := false) -> void:
 
 ## Shows what can be done with a building. `asks` changes Remove into its question, and
 ## `belts` is the metal that comes back for the belts that go with it. `loads` is the name of what
-## a gun can load with, or nothing.
-func show_building(building: Dictionary, words: String, asks: bool, belts := 0, loads := "") -> void:
+## a gun can load with, or nothing. `has_goods` offers a belt from there, greyed out unless `may_lay`.
+func show_building(building: Dictionary, words: String, asks: bool, belts := 0, loads := "",
+		has_goods := false, may_lay := false) -> void:
 	var parts: Array[Control] = [_words_panel, _repair, _remove]
 	if GunWords.is_gun(building):
 		# Only what comes next, to keep them in one line.
@@ -63,12 +68,15 @@ func show_building(building: Dictionary, words: String, asks: bool, belts := 0, 
 			parts.append(_powder)
 			_powder.set_pressed_no_signal(building.powder.on)
 			_powder.text = GunWords.switch(loads, building.powder.on)
+	if has_goods:
+		parts.append(_belt)
+		_belt.disabled = not may_lay
 	_show_only(parts)
 	_wants_map = false
 	var is_low := get_viewport_rect().size.y < StatusPanel.LOW_SCREEN
-	if GunWords.is_gun(building):
+	if parts.size() > 3 or GunWords.is_gun(building):
 		# Three buttons take a line of their own on a phone.
-		_say(words, GUN_WIDES[parts.size()] if is_low else WIDE)
+		_say(words, WIDES[parts.size()] if is_low else WIDE)
 	else:
 		_say(words, WIDE if is_low else NARROW)
 	_repair.disabled = building.health >= building.max_health
@@ -86,5 +94,5 @@ func shows_switch() -> bool:
 
 
 func _show_only(parts: Array[Control]) -> void:
-	for part: Control in [_words_panel, _build, _set_up, _repair, _move, _powder, _remove]:
+	for part: Control in [_words_panel, _build, _set_up, _repair, _move, _powder, _belt, _remove]:
 		part.visible = part in parts
