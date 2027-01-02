@@ -5,8 +5,6 @@ class_name SlagShapes
 ## Light and shade are painted in, because Godot draws a lit material without the sun
 ## for its first few frames, which made new shapes start dark.
 
-## Towards the sun in the main scene.
-const SUN := Vector3(0.35, 0.78, 0.51)
 const CRATER_SIDES := 14
 const CRATER_FLATNESS := 0.06
 const STREAK_LENGTH := 70.0
@@ -160,7 +158,7 @@ static func _quad(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vect
 
 static func _shaded_face(tool: SurfaceTool, corners: Array[Vector3], colour: Color) -> void:
 	var out := (corners[1] - corners[0]).cross(corners[2] - corners[0]).normalized()
-	var light := 0.65 + 0.4 * maxf(out.dot(SUN), 0.0)
+	var light := 0.65 + 0.4 * maxf(out.dot(GroundLight.SUN), 0.0)
 	_face(tool, corners, Color(colour.r * light, colour.g * light, colour.b * light).clamp())
 
 

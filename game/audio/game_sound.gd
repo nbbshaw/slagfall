@@ -37,6 +37,7 @@ const SILENT: Array[String] = [
 	"rations_bought", "crews_kept_fed",  # The player's own choice, and the panel shows it.
 	"rations_eaten", "crew_food_changed",  # "food_runs_out" warned of hunger a calm before.
 	"road_cut",  # The slag that made the cut is heard landing.
+	"scrap_left",  # The shield that stopped the slag is heard.
 	"wreck_left",  # Comes with "enemy_wrecked" or "fighter_lost", which are heard.
 	"store_lost",  # The building that breaks and the powder that blows up are heard.
 	"zone_exact",  # Up to fifteen in a fall. "crew_in_zone" is heard when one matters to a crew.

@@ -23,6 +23,7 @@ use crate::people::{PeopleEvent, PersonView};
 use crate::power::{PowerEvent, PowerView};
 use crate::questions::{QuestionEvent, QuestionOrder, QuestionsView};
 use crate::roads::{RoadEvent, RoadOrder, RoadsView};
+use crate::salvage::ScrapEvent;
 use crate::scouting::{ScoutingEvent, ScoutingView};
 use crate::stages::{StageEvent, StageOrder, StagesView};
 use crate::stores::StoreEvent;
@@ -79,6 +80,8 @@ pub enum Order {
     SetShelterAlone {
         on: bool,
     },
+    /// Ends the run early, once nothing more can happen to the pad.
+    FinishRun,
     #[serde(untagged)]
     Stages(StageOrder),
     #[serde(untagged)]
@@ -353,6 +356,8 @@ pub enum EventKind {
     Rough(RoughEvent),
     #[serde(untagged)]
     Stores(StoreEvent),
+    #[serde(untagged)]
+    Scrap(ScrapEvent),
 }
 
 /// Why a shield did not save something.
@@ -582,6 +587,9 @@ pub struct Snapshot {
     /// Only during calm.
     pub calm: Option<CalmView>,
     pub outcome: Option<Outcome>,
+    /// Whether `finish_run` is allowed. Left out while it is not.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub can_finish: bool,
     pub metal: u32,
     pub rare_metal: u32,
     /// Since the start, spent or not.
@@ -790,4 +798,7 @@ pub struct PileView {
     /// piles.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub dusted: bool,
+    /// Whether it is what a shield left of slag. Left out for all other piles.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub scrap: bool,
 }

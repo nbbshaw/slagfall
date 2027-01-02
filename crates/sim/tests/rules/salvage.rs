@@ -156,3 +156,49 @@ fn fresh_slag_is_at_full_heat() {
     assert_eq!((pile.heat, pile.heat_percent), (3, 100));
     assert_eq!(pile.rare_metal, pile.size * 9);
 }
+
+/// What one crew gathers from hot slag each second, until the pile is empty.
+fn seconds_at_slag(percent: u32) -> Vec<(u32, u32)> {
+    let mut rules = rules();
+    rules.shields.start.clear();
+    rules.pad.health = 10_000;
+    rules.crews.damage_per_size = 0;
+    rules.salvage.cooling_step_seconds = 3600;
+    rules.salvage.metal_beside_rare_percent = percent;
+    let mut sim = sim_with(1, rules);
+    run(&mut sim, SALVAGE_AT);
+    let pile = sim.snapshot().piles.into_iter().find(|pile| pile.size == 1);
+    let pile = pile.unwrap();
+    assert_eq!((pile.metal, pile.rare_metal), (10, 9));
+    let order = Order::Gather {
+        crew: 1,
+        pile: pile.id,
+    };
+    give(&mut sim, order);
+    let events = run(&mut sim, CYCLE);
+    let gathered = events.iter().filter_map(|event| match event.kind {
+        EventKind::MetalGathered {
+            metal, rare_metal, ..
+        } => Some((metal, rare_metal)),
+        _ => None,
+    });
+    let gathered: Vec<_> = gathered.collect();
+    let sum = gathered
+        .iter()
+        .fold((0, 0), |sum, one| (sum.0 + one.0, sum.1 + one.1));
+    assert_eq!(sum, (10, 9), "the pile gives no more than it holds");
+    gathered
+}
+
+#[test]
+fn metal_beside_rare_metal_comes_on_top_and_rare_metal_as_fast_as_ever() {
+    let plain = seconds_at_slag(0);
+    let (half, full) = (seconds_at_slag(50), seconds_at_slag(100));
+    let rare = |seconds: &[(u32, u32)]| seconds.iter().take_while(|one| one.1 > 0).count();
+    assert_eq!((rare(&plain), rare(&half), rare(&full)), (9, 9, 9));
+    assert!(plain[..8].iter().all(|one| one.0 == 0));
+    assert!(full[..8].iter().all(|one| *one == (1, 1)));
+    let beside: u32 = half[..9].iter().map(|one| one.0).sum();
+    assert_eq!(beside, 4, "half of nine, rounded down");
+    assert_eq!((plain.len(), half.len(), full.len()), (19, 15, 10));
+}
