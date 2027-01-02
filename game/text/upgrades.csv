@@ -17,9 +17,8 @@ upgrades.part.magnet_beacon,,Magnet beacon,The name of an upgrade for every beac
 upgrades.part.heavy_barrel,,Heavy barrel,The name of an upgrade for a ground gun.
 upgrades.part.long_barrel,,Long barrel,The name of an upgrade for a ground gun.
 upgrades.part.armored_mount,,Armored mount,The name of an upgrade for a ground gun.
-upgrades.part.extra_plates,,Extra plates,The name of an upgrade for a guard rig.
-upgrades.part.double_armor,,Double armor,The name of an upgrade for a guard rig.
-upgrades.part.long_gun,,Long gun,The name of an upgrade for a guard rig.
+upgrades.part.extra_plates,,Extra plates,The name of an upgrade for all guard rigs.
+upgrades.part.long_gun,,Long gun,The name of an upgrade for all guard rigs.
 upgrades.fit,,"Fit it\n{metal} metal",Button. Pays for the upgrade.
 upgrades.fit_with_rare,,"Fit it\n{metal} + ◆{rare}",Button. Pays for the upgrade. The price is in metal and rare metal.
 upgrades.wider,,{percent}% wider.,What an upgrade changes about a shield. Keep it short.
@@ -57,14 +56,14 @@ upgrades.fitted.shield,,{part} is fitted. The shield is setting up again.,A mess
 upgrades.fitted.broken_shield,,{part} is fitted. The shield stays broken until a crew repairs it.,A message. {part} is the name of the upgrade.
 upgrades.fitted.building,,{part} is paid for. The building starts again when the work is done.,A message. {part} is the name of the upgrade.
 upgrades.fitted.gun,,{part} is fitted. A crew must set the gun up again.,A message. {part} is the name of the upgrade.
-upgrades.fitted.fighter,,{part} is fitted to the guard rig.,A message. {part} is the name of the upgrade.
+upgrades.fitted.fighter,,{part} is fitted to every guard rig.,A message. {part} is the name of the upgrade.
 upgrades.fitted.beacon,,{part} is fitted. Every beacon now calls slag from farther away.,A message. {part} is the name of the upgrade.
 upgrades.has,,Upgrade: {part}.,In the list of the map. Said of a crew, a shield or a building.
 screen.refused.no_such_upgrade,,There is no such upgrade.,Why an order was refused.
 screen.refused.already_fitted,,That is fitted already.,Why an order was refused.
 screen.refused.needs_first_step,,Another upgrade has to come first.,Why an order was refused.
 screen.refused.out_of_use,,The building is broken or not finished.,Why an upgrade cannot be fitted to a building.
-upgrades.rig_not_at_pad,,The guard rig must be at the outpost for this.,Shown before paying for an upgrade for a guard rig. Keep it short.
+upgrades.for_all_rigs,,"For every guard rig, new ones too. You can buy only one of these.",Shown before paying for an upgrade for the guard rigs. Only one of the upgrades for them can be bought in a run. Keep it short.
 screen.refused.not_at_pad,,The crew must be at the outpost for this.,"Why an upgrade cannot be fitted, also shown before paying."
 screen.refused.not_on_card,,That training is not on offer now.,Why an order was refused. A training is something the player's governor learns during a run.
 screen.refused.too_many_trainings,,You have all the trainings you can get in one run.,Why an order was refused.

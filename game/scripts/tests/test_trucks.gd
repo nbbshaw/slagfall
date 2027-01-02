@@ -432,6 +432,32 @@ func test_notes_fit_on_buttons() -> void:
 	TextSize.apply(tree, 1.0)
 
 
+## The seconds are what counts, so they are never cut off, and two crews never look the same.
+func test_seconds_to_leave_fit_on_buttons() -> void:
+	var sim := _truck_run()
+	for factor: float in [1.0, 1.5, 2.0]:
+		TextSize.apply(tree, factor)
+		for size in SIZES:
+			tree.root.size = size
+			for phase: String in ["calm", "warning"]:
+				sim.state.phase = phase
+				sim.load_up(1, 0, 0, sim.steps + 20 * 60 + 10)
+				sim.load_up(2, 0, 0, sim.steps + 20 * 15 + 10)
+				_show(sim)
+				for frame in 4:
+					await tree.process_frame
+				# The clock goes on meanwhile.
+				sim.load_up(1, 0, 0, sim.steps + 20 * 60 + 10)
+				sim.load_up(2, 0, 0, sim.steps + 20 * 15 + 10)
+				_show(sim)
+				for crew in 2:
+					var button := _control("Crew%d" % (crew + 1)) as CrewButton
+					var said := " at %s, %s, %s: %s" % [size, factor, phase, button.words.c_escape()]
+					_check("%d s" % [60, 15][crew] in button.words and button.words.begins_with(str(crew + 1)), "who and how long" + said)
+					_check(button.width_for(button.words) <= button.size.x + 1.0, "it has room" + said)
+	TextSize.apply(tree, 1.0)
+
+
 func test_fits_on_phones() -> void:
 	var sim := _truck_run()
 	sim.add(1, Vector2i(7000, 9500), 30, 1)

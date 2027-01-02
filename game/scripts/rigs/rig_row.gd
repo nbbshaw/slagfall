@@ -22,11 +22,12 @@ var is_used := false:
 var is_open := false
 var opener := RigButton.new(true)
 var all := Button.new()
-## Takes the place of `all` while one rig is chosen that something can be fitted to.
+## Takes the place of `all` once all rigs are chosen, while something can be fitted to them.
 var upgrade := Button.new()
 var close := Button.new()
 
 var _offers_upgrade := false
+var _all_chosen := false
 var _places: Array[RigButton] = []
 ## By place, the id of the rig that has it, or 0.
 var _ids: Array[int] = []
@@ -79,10 +80,10 @@ func opener_width() -> float:
 
 ## The button after the rigs.
 func last() -> Button:
-	return upgrade if _offers_upgrade else all
+	return upgrade if _offers_upgrade and _all_chosen else all
 
 
-## Whether there is an upgrade for the one chosen rig, and whether the player is looking at it.
+## Whether there is an upgrade for the chosen rigs, and whether the player is looking at it.
 func offer_upgrade(on: bool, is_seen: bool) -> void:
 	upgrade.set_pressed_no_signal(is_seen)
 	if _offers_upgrade != on:
@@ -93,13 +94,15 @@ func offer_upgrade(on: bool, is_seen: bool) -> void:
 func clear() -> void:
 	_ids.fill(0)
 	_offers_upgrade = false
+	_all_chosen = false
 	open(false)
 	is_used = false
 
 
 func show_rigs(rigs: Dictionary, chosen: Array[int]) -> void:
 	_make_places(maxi(rigs.most, rigs.all.size()))
-	_offers_upgrade = _offers_upgrade and chosen.size() == 1
+	_all_chosen = not chosen.is_empty() and chosen.size() == rigs.all.size()
+	_offers_upgrade = _offers_upgrade and not chosen.is_empty()
 	_all = rigs
 	_rigs.clear()
 	for rig: Dictionary in rigs.all:
