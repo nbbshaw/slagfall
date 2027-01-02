@@ -140,12 +140,12 @@ impl Sim {
             }
             let view = self.zone_view(zone);
             self.say(EventKind::Rough(RoughEvent::ZoneExact(view)));
-            self.warn_crews_in_zone(index);
+            self.warn_those_in_zone(index);
         }
     }
 
     /// A zone has just shown exactly where it is. Does nothing in a fall without rough areas.
-    pub(crate) fn warn_crews_in_zone(&mut self, index: usize) {
+    pub(crate) fn warn_those_in_zone(&mut self, index: usize) {
         let zone = &self.zones[index];
         let Some(lands_at_step) = self.known_landing(zone) else {
             return;
@@ -173,5 +173,6 @@ impl Sim {
         for warning in warnings {
             self.say(EventKind::Rough(warning));
         }
+        self.warn_fighters_in_zone(id, &middles, reach, lands_at_step);
     }
 }

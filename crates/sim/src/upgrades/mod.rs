@@ -59,7 +59,7 @@ impl Changes {
         match self {
             Self::Crew { .. } | Self::Shield { .. } => None,
             Self::Building { kind, .. } => Some(kind),
-            Self::Beacon { bought_at, .. } => Some(bought_at),
+            Self::Beacon { bought_at, .. } => bought_at.as_ref(),
         }
     }
 
@@ -137,6 +137,12 @@ impl Sim {
                 let index = self.shields.iter().position(|shield| shield.id == id);
                 index.ok_or(RefusedReason::NoSuchShield)?
             }
+            UpgradeTarget::Beacon if changes.kind().is_none() => {
+                if id != 0 {
+                    return Err(RefusedReason::NoSuchBuilding);
+                }
+                0
+            }
             UpgradeTarget::Building | UpgradeTarget::Beacon => {
                 if changes.kind() != Some(&self.kind_of_building(id)?.name) {
                     return Err(RefusedReason::NoSuchUpgrade);
@@ -209,6 +215,7 @@ impl Sim {
                 let at = self.building_middle(id)?;
                 (at, self.rebuild(id))
             }
+            UpgradeTarget::Beacon if id == 0 => (self.pad.at, self.clock.step),
             UpgradeTarget::Beacon => (self.building_middle(id)?, self.clock.step),
         };
         self.say(EventKind::Upgrades(UpgradeEvent::UpgradeFitted {
@@ -310,12 +317,14 @@ impl Sim {
     }
 
     /// What a crew gathers in this second of its work. A share such as one and a half is spread
-    /// over the seconds, because metal is counted whole.
+    /// over the seconds, because metal is counted whole. What a specialist gathers more or less
+    /// multiplies the rest.
     pub(crate) fn crew_gathers(&self, id: u32, hot: bool, second: u32) -> u32 {
         let changes = self.changes_on(UpgradeTarget::Crew, id).filter(|_| hot);
         let percent = changes.map_or(100, Changes::hot_gather_percent);
         let rate = u64::from(self.rules.crews.gather_per_second * percent);
-        let by = |second: u32| u64::from(second) * rate / 100;
+        let rate = rate * u64::from(self.gather_percent(id));
+        let by = |second: u32| u64::from(second) * rate / 10_000;
         (by(second) - by(second - 1)) as u32
     }
 

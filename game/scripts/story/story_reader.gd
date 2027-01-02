@@ -82,7 +82,7 @@ func _notification(what: int) -> void:
 		_remove_reply()
 
 
-## Tells of a tap that ordered nothing, at a place in the simulation's units. Returns what Tally
+## Tells of a tap that gave no order, at a place in the simulation's units. Returns what Tally
 ## says to a player who keeps tapping the outpost in a calm, or nothing.
 func answer_tap(at: Vector2i, now := Time.get_ticks_msec()) -> String:
 	if _lines == null or _lines.joke_percent.call() == 0:
