@@ -5,8 +5,8 @@ use super::waves::{rules_with_waves, until, waves};
 use super::ways::{BEHIND_CLIFF, LEDGE, SEED};
 use super::*;
 use slagfall_sim::{
-    EnemyView, FighterEvent, FighterOrder, FighterView, FightersView, HomeReason, Land, WaveEvent,
-    WaveView,
+    EnemyView, FighterEvent, FighterOrder, FighterView, FightersView, HomeReason, Land, LevelOrder,
+    LevelRules, RoughEvent, RoughRules, Specialist, WaveEvent, WaveView,
 };
 
 /// Numbers of their own, so that tuning the game never changes what tests expect.
@@ -140,6 +140,7 @@ fn numbers_out_of_range_are_refused() {
         ("\"at_start\": 1", "\"at_start\": 7", "at_start is 7"),
         ("[2, 4, 6]", "[]", "length of most_by_level"),
         ("[2, 4, 6]", "[2, 0, 6]", "most_by_level is 0"),
+        ("[2, 4, 6]", "[2, 4, 3]", "most_by_level gets smaller"),
         ("\"metal_cost\": 90", "\"metal_cost\": 0", "metal_cost is 0"),
         ("_under\": 30", "_under\": 151", "goes_home_under is 151"),
         ("_second\": 2,", "_second\": 0,", "mends_per_second is 0"),
@@ -204,6 +205,40 @@ fn there_is_a_most_and_a_price() {
     let mut sim = with_metal(rules);
     assert_eq!(buy(&mut sim), refused(RefusedReason::NotEnoughMetal));
     assert_eq!(sim.snapshot().metal, 100);
+}
+
+/// The levels add one to what the start allows, then nothing, as the list ends.
+#[test]
+fn each_level_of_the_command_center_allows_more() {
+    let mut rules = rules_with_fighters();
+    let on = content("levels").replace("\"on\": false,", "");
+    let mut levels: LevelRules = serde_json::from_str(&on).unwrap();
+    for price in &mut levels.prices {
+        (price.metal, price.rare_metal) = (1, 0);
+    }
+    rules.levels = Some(levels);
+    let fighter_rules = rules.fighters.as_mut().unwrap();
+    fighter_rules.metal_cost = 1;
+    fighter_rules.most_by_level = vec![1, 2];
+    let mut sim = with_metal(rules.clone());
+    for most in [1, 2, 2] {
+        assert_eq!(fighters(&sim).most, most);
+        for _ in 1..most {
+            buy(&mut sim);
+        }
+        assert_eq!(buy(&mut sim), refused(RefusedReason::TooManyFighters));
+        let count = fighters(&sim).all.len() + fighters(&sim).ready_at_steps.len();
+        assert_eq!(count, most as usize);
+        let save = sim.save("test", Land::Flat);
+        assert_eq!(Sim::load(&save).unwrap().0, sim);
+        let specialist = Specialist::Builder;
+        give(&mut sim, Order::Levels(LevelOrder::BuyLevel { specialist }));
+    }
+
+    // The free ones must fit the first level.
+    rules.fighters.as_mut().unwrap().at_start = 2;
+    let error = Sim::new(1, rules, Region::flat()).unwrap_err();
+    assert!(format!("{error:?}").contains("at_start is 2"), "{error:?}");
 }
 
 #[test]
@@ -690,6 +725,63 @@ fn slag_that_hurts_one_was_always_forecast() {
         }
     }
     assert!(told > 0);
+}
+
+/// One waits beside a shield and one under it.
+#[test]
+fn one_out_in_the_open_is_told_when_it_stands_in_an_exact_zone() {
+    let (mut told, mut spared) = (0, 0);
+    for seed in 0..40 {
+        let mut rules = rules_with_fighters();
+        rules.falls = super::rules().falls;
+        rules.falls.rough = Some(RoughRules {
+            first_fall: 1,
+            radius: 1_536,
+            exact_seconds: 10,
+        });
+        let fighters = rules.fighters.as_mut().unwrap();
+        (fighters.at_start, fighters.health) = (2, 10_000);
+        rules.shields.health = 10_000;
+        let mut sim = sim_with(seed, rules);
+        run(&mut sim, WARNING_AT);
+        let pad = sim.snapshot().pad;
+        send(&mut sim, &[1], pad.x + 1_500, pad.y);
+        send(&mut sim, &[2], pad.x + 800, pad.y);
+        while sim.snapshot().phase != Phase::Salvage {
+            let events = sim.advance();
+            let all = fighters_out(&sim);
+            for event in &events {
+                let EventKind::Rough(RoughEvent::ZoneExact(zone)) = &event.kind else {
+                    continue;
+                };
+                for one in &all {
+                    let was_told = events.iter().any(|event| {
+                        matches!(event.kind, EventKind::Fighters(FighterEvent::FighterInZone {
+                            fighter, zone: id, x, y, lands_at_step,
+                        }) if (fighter, id, x, y) == (one.id, zone.zone, one.x, one.y)
+                            && lands_at_step == event.step + 100)
+                    });
+                    let reach = zone.radius + zone.blast_radius;
+                    let in_it = (one.x - zone.x).pow(2) + (one.y - zone.y).pow(2) <= reach.pow(2);
+                    let shields = sim.snapshot().shields;
+                    let covered = shields.iter().any(|shield| {
+                        let (dx, dy) = (one.x - shield.x, one.y - shield.y);
+                        dx.pow(2) + dy.pow(2) <= shield.radius.pow(2)
+                    });
+                    assert_eq!(was_told, in_it && !covered, "seed {seed}: {one:?}");
+                    told += u32::from(was_told);
+                    spared += u32::from(in_it && covered);
+                }
+            }
+        }
+    }
+    assert!(told > 10 && spared > 10, "{told} {spared}");
+}
+
+fn fighters_out(sim: &Sim) -> Vec<FighterView> {
+    let mut all = fighters(sim).all;
+    all.retain(|one| !one.sheltered);
+    all
 }
 
 fn forecast(events: &[EventKind], id: u32) -> bool {

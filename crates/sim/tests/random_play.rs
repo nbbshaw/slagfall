@@ -15,15 +15,16 @@ use slagfall_sim::{
     Event, EventKind, FallKind, FetchingEvent, FetchingOrder, FetchingRules, FighterEvent,
     FighterOrder, FighterRules, FighterView, FinishedReason, FlareRules, FogRules, Food, GaleRules,
     GunEvent, GunKind, GunOrder, GunRules, HiringEvent, HiringOrder, HiringRules, HiveEvent,
-    HiveOrder, HiveRules, HiveView, HomeReason, Land, LearningRules, LengthRules, LossEvent,
-    LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, MapRules, NestRules,
-    Order, Outcome, PeopleRules, Phase, PowderRules, PowerEvent, PowerRules, Price, ProvingReason,
-    Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent,
-    RoadOrder, RoadRules, RoughEvent, RoughRules, Rules, ScoutingEvent, ScoutingRules, ShapeEvent,
-    ShapeRules, Sim, SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules, TaskKind,
-    TruckEvent, TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget,
-    WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent,
-    WeatherKind, WeatherRules, WorkView, ZoneView,
+    HiveOrder, HiveRules, HiveView, HomeReason, Land, LearningRules, LengthRules, LevelEvent,
+    LevelOrder, LevelPrice, LevelRules, LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent,
+    MachineOrder, MachineRules, MapRules, NestRules, Order, Outcome, PeopleRules, Phase,
+    PowderRules, PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent,
+    QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules,
+    RoughEvent, RoughRules, Rules, ScoutingEvent, ScoutingRules, ShapeEvent, ShapeRules, Sim,
+    SiteRules, SiteView, Snapshot, Specialist, SpecialistRules, StageEvent, StageOrder, StageRules,
+    TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules,
+    UpgradeTarget, WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules,
+    WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -181,6 +182,14 @@ impl Random {
                     _ => HiringOrder::HireCrew,
                 })
             }
+            _ if now.levels.is_some() && self.one_in(32) => {
+                let specialist = if self.one_in(2) {
+                    Specialist::Gatherer
+                } else {
+                    Specialist::Builder
+                };
+                Order::Levels(LevelOrder::BuyLevel { specialist })
+            }
             _ if now.questions.is_some() && self.one_in(if asked { 2 } else { 16 }) => {
                 let question = Question::Audit;
                 let answers = ["stake", "neither", "maybe"];
@@ -301,6 +310,10 @@ impl Random {
                 let placed = now.buildings.iter().flat_map(|all| &all.placed);
                 let mut placed = placed.filter(|building| Some(&building.kind) == kind);
                 let building_to_fit = placed.next_back().map(|building| building.id);
+                // The outpost itself sells what is for the beacon.
+                let at_outpost = part
+                    .is_some_and(|part| part.on == UpgradeTarget::Beacon && part.kind.is_none());
+                let building_to_fit = if at_outpost { Some(0) } else { building_to_fit };
                 Order::Upgrades(UpgradeOrder::FitUpgrade {
                     upgrade: upgrade.to_owned(),
                     id: match self.between(0, 4) {
@@ -456,6 +469,11 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
                 metal: paid,
                 rare_metal,
                 ..
+            })
+            | EventKind::Levels(LevelEvent::LevelBought {
+                metal: paid,
+                rare_metal,
+                ..
             }) => {
                 metal -= paid;
                 rare -= rare_metal;
@@ -588,6 +606,7 @@ struct Reached {
     loads_dropped: u32,
     loads_too_late: u32,
     hired: u32,
+    levels: u32,
     fed: u32,
     hungry: u32,
     rested: u32,
@@ -596,6 +615,7 @@ struct Reached {
     fighters_lost: u32,
     fighters_lost_to_slag: u32,
     fighters_saved: u32,
+    fighters_in_zones: u32,
     fighters_mended: u32,
     fighters_sent_home: u32,
 }
@@ -696,6 +716,25 @@ fn easier(mut rules: Rules) -> Rules {
         hungry_work_percent: 50,
         hungry_calms: 1,
         names: vec!["Slate".into()],
+    });
+    let specialist = |gather_percent, build_percent| SpecialistRules {
+        gather_percent,
+        build_percent,
+    };
+    rules.levels = Some(LevelRules {
+        prices: vec![
+            LevelPrice {
+                metal: 10,
+                rare_metal: 0,
+            },
+            LevelPrice {
+                metal: 10,
+                rare_metal: 2,
+            },
+        ],
+        gatherer: specialist(200, 50),
+        builder: specialist(50, 200),
+        names: vec!["Comet".into()],
     });
     rules.loss = Some(LossRules {
         memorial_metal: 40,
@@ -1803,6 +1842,7 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 _ => {}
             },
             EventKind::Hiring(HiringEvent::CrewHired { .. }) => reached.hired += 1,
+            EventKind::Levels(_) => reached.levels += 1,
             EventKind::Hiring(HiringEvent::CrewFoodChanged { food, .. }) => match food {
                 Food::Fed => reached.fed += 1,
                 Food::Resting => reached.rested += 1,
@@ -1854,6 +1894,7 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 FighterEvent::FighterLost { .. } => reached.fighters_lost += 1,
                 FighterEvent::FighterHurt { health: 0, .. } => reached.fighters_lost_to_slag += 1,
                 FighterEvent::FighterSaved { .. } => reached.fighters_saved += 1,
+                FighterEvent::FighterInZone { .. } => reached.fighters_in_zones += 1,
                 FighterEvent::FighterMended { .. } => reached.fighters_mended += 1,
                 FighterEvent::FighterGoesHome {
                     reason: HomeReason::Damage,
@@ -2181,6 +2222,7 @@ fn random_orders_never_break_a_run() {
             && reached.loads_dropped > 0
             && reached.loads_too_late > 0
             && reached.hired > 0
+            && reached.levels > 0
             && reached.fed > 0
             && reached.hungry > 0
             && reached.rested > 0
@@ -2189,6 +2231,7 @@ fn random_orders_never_break_a_run() {
             && reached.fighters_lost > 0
             && reached.fighters_lost_to_slag > 0
             && reached.fighters_saved > 0
+            && reached.fighters_in_zones > 0
             && reached.fighters_mended > 0
             && reached.fighters_sent_home > 0,
         "the runs no longer reach everything: {reached:?}"

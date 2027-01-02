@@ -174,6 +174,9 @@ func show_event(event: Dictionary) -> void:
 		"truck_built":
 			# The snapshot does not have it yet.
 			_offer_to_drive.call_deferred(event.truck)
+		"truck_taken":
+			# Whatever the crew did before is over, so it waits for an order.
+			notice_wanted.emit(tr("trucks.taken").format({"crew": _find_crew(event.crew).get("name", ""), "truck": TruckWords.title(event.truck)}))
 		"truck_damaged":
 			var called := TruckWords.title(event.truck)
 			(_broken if event.health == 0 else _damaged)[event.truck] = called
