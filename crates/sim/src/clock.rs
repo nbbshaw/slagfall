@@ -201,6 +201,7 @@ impl Sim {
                 self.watch_audit();
             }
             Phase::Salvage => {
+                self.uncover_metal();
                 self.forget_side();
                 self.forget_mast_sights();
                 self.ask_again_before_a_trap();

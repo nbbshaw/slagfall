@@ -2206,6 +2206,35 @@ fn impossible_lasting_upgrades_are_refused() {
     }));
 }
 
+#[test]
+fn a_save_with_impossible_uncovered_metal_is_refused() {
+    let is_there = |sim: &Sim| sim.salvage.piles.iter().any(|pile| pile.is_uncovered);
+    let good = save_when(is_there);
+    let piles = good["salvage"]["state"]["piles"].as_array().unwrap();
+    let uncovered = piles.iter().position(|pile| pile["is_uncovered"] == true);
+    let uncovered = uncovered.unwrap();
+    let edit = |name: &'static str, value: Value| {
+        move |save: &mut Value| {
+            save["salvage"]["state"]["piles"][uncovered][name] = value.clone();
+        }
+    };
+    assert!(is_refused(&good, edit("metal", 41.into())));
+    assert!(is_refused(&good, edit("rare_metal", 1.into())));
+    assert!(is_refused(&good, edit("size", 1.into())));
+    assert!(is_refused(&good, edit("is_scrap", true.into())));
+    // More piles than the falls so far can have left.
+    let most = |save: &Value| save["salvage"]["state"]["last_pile"].as_u64().unwrap();
+    assert!(is_refused(&good, |save| {
+        save["salvage"]["state"]["last_pile"] = (most(&good) + 100).into();
+    }));
+    // Without the rule there is none at all.
+    assert!(is_refused(&good, |save| {
+        let rules = save["salvage"]["rules"].as_object_mut().unwrap();
+        rules.remove("uncovered");
+        rules["old_piles"] = 1_000.into();
+    }));
+}
+
 /// Each change makes a good save say something about menders that no run can.
 #[test]
 fn a_save_with_impossible_menders_is_refused() {

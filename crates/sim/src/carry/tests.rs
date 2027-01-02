@@ -35,6 +35,7 @@ fn rules() -> Rules {
     });
     let mut rules = rules.unwrap();
     rules.salvage.old_piles = 0;
+    rules.salvage.uncovered = None;
     rules.salvage.old_pile_metal = 300;
     rules.phases.calm_seconds = vec![300];
     rules.phases.shortest_calm_seconds = 1;
@@ -71,6 +72,7 @@ fn with_piles(rules: Rules, piles: &[(i32, i32, u32, u32)]) -> Sim {
             rare_metal,
             landed_on_step: 0,
             is_scrap: false,
+            is_uncovered: false,
         });
     }
     sim

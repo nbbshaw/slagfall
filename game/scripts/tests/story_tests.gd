@@ -524,7 +524,7 @@ func _test_real_run() -> void:
 	sim.set_process(false)
 	_reader.watch(sim, StoryLines.new(_rules.merged({"enabled": true}, true)))
 	var said := {}
-	for run_seed in 5:
+	for run_seed in 10:
 		_check(sim.start(run_seed) == "", "the real simulation starts")
 		while sim.snapshot().outcome == null:
 			var now := sim.snapshot()

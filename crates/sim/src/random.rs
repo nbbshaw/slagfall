@@ -64,6 +64,11 @@ impl Random {
         Self::for_fall(seed ^ 0x6c6f_7374_2070_726f, 0)
     }
 
+    /// Where a fall uncovers old metal.
+    pub(crate) fn for_uncovered_metal(seed: u64, fall: u32) -> Self {
+        Self::for_fall(seed ^ 0x6f6c_645f_6d65_7461, fall)
+    }
+
     /// Which upgrades the player can pick from after the run on this seed. `picked` is how many
     /// they have already, so that the same seed can offer others the next time.
     pub(crate) fn for_pick(seed: u64, picked: u32) -> Self {
