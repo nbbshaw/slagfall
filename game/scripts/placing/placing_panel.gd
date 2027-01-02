@@ -40,7 +40,7 @@ func fit_text() -> void:
 	_words.max_lines_visible = 1 if is_cut else -1
 	_words.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS if is_cut else TextServer.OVERRUN_NO_TRIMMING
 	# The map behind other words is never what a tap on them means.
-	_words_panel.mouse_filter = MOUSE_FILTER_IGNORE if _wants_map and not is_short else MOUSE_FILTER_STOP
+	_words_panel.mouse_filter = MOUSE_FILTER_IGNORE if _wants_map and not is_short else MOUSE_FILTER_PASS
 	if is_short:
 		# One line beside the buttons, if it is long enough there to say anything.
 		for button: Node in get_children():
@@ -61,9 +61,19 @@ func _is_short() -> bool:
 
 
 func _on_words_touched(event: InputEvent) -> void:
+	if not _row_scrolls():
+		_words_panel.accept_event()
 	if _is_short() and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
 		_opened = not _opened
 		fit_text()
+
+
+## Whether the row around this has more than it shows. Then it needs the finger, and stops taps itself.
+func _row_scrolls() -> bool:
+	var parent := get_parent()
+	while parent != null and parent is not FitScroll:
+		parent = parent.get_parent()
+	return parent != null and (parent as FitScroll).get_v_scroll_bar().max_value > (parent as FitScroll).get_v_scroll_bar().page
 
 
 ## Says something about a place on the map.

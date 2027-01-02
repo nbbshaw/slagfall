@@ -304,3 +304,27 @@ func _pick_building(id: int) -> void:
 	for feature: RegionFeature in screen.get_node("Features").get_children():
 		if feature is BuildingsFeature:
 			orders.choose_thing(feature, id, "")
+
+
+func test_a_drag_on_the_words_scrolls_large_text() -> void:
+	tree.root.size = Vector2i(640, 360)
+	TextSize.apply(tree, 2.0)
+	var sim := _upgrade_run()
+	orders.pick(_shield(sim))
+	await _press_key(KEY_U)
+	await _frames()
+	hud.notice.hide()
+	await _frames()
+	var scroll := _control("OrderScroll") as FitScroll
+	var words := (_control("UpgradePanel").find_child("WordsPanel", true, false) as Control).get_global_rect().intersection(scroll.get_global_rect())
+	scroll.scroll_vertical = 0
+	await _frames()
+	_check(words.has_area() and scroll.get_v_scroll_bar().max_value > scroll.get_v_scroll_bar().page, "there is more to scroll to")
+	var at := words.get_center()
+	await _touch(0, at, true)
+	for step in 6:
+		await _slide(0, at + Vector2(0, -15 * (step + 1)), Vector2(0, -15))
+	await _touch(0, at + Vector2(0, -90), false)
+	_check(scroll.scroll_vertical > 0, "a finger on the words scrolls the row")
+	_check(sim.command.get("type") not in ["move_shield", "fit_upgrade"] and _shown("UpgradePanel"), "and orders nothing: %s" % sim.command)
+	TextSize.apply(tree, 1.0)
