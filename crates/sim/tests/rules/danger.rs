@@ -84,10 +84,10 @@ fn every_step_makes_waves_stronger() {
         started.collect::<Vec<_>>()
     };
     // To the nearest whole enemy. The last one is the last stand.
-    assert_eq!(waves(0), [3, 4, 6]);
-    assert_eq!(waves(1), [3, 4, 7]);
-    assert_eq!(waves(2), [4, 5, 7]);
-    assert_eq!(waves(3), [4, 5, 8]);
+    assert_eq!(waves(0), [3, 5, 7]);
+    assert_eq!(waves(1), [3, 6, 8]);
+    assert_eq!(waves(2), [4, 6, 8]);
+    assert_eq!(waves(3), [4, 7, 9]);
 }
 
 #[test]

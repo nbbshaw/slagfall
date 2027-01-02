@@ -1,5 +1,5 @@
 {
-  "on": false,
+  "on": true,
   "at_start": 1,
   "metal_cost": 90,
   "metal_cost_rise": 0,

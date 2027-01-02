@@ -899,7 +899,7 @@ fn easier(mut rules: Rules) -> Rules {
     rules.pad.health = 10_000;
     rules.crews.speed_per_second = 2_000;
     rules.crews.gather_per_second = 10;
-    rules.crews.treatment_cost = 60;
+    rules.crews.treatment_cost = 30;
     rules.crews.damage_per_size = 100;
     rules.falls.first_zones += 5;
     rules.falls.first_slag += 6;
