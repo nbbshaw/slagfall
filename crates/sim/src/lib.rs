@@ -51,6 +51,7 @@ mod shields;
 mod sim;
 mod stages;
 mod stores;
+mod trainings;
 mod trucks;
 mod upgrades;
 mod walls;
@@ -87,9 +88,9 @@ pub use guns::{
 };
 pub use hiring::{Food, HiringEvent, HiringOrder, HiringRules, HiringView};
 pub use lasting::{
-    Carried, Cause, CauseRules, Choice, GraceRules, LastingEvent, LastingRules, LastingUpgrade,
-    LastingView, LongerFormRules, Offer, PickRefused, PropertyRules, PropertyView, Record,
-    RecordView,
+    Carried, Cause, CauseRules, Choice, DangerRules, DangerView, GraceRules, LastingEvent,
+    LastingRules, LastingUpgrade, LastingView, LongerFormRules, Offer, PickRefused, PropertyRules,
+    PropertyView, Record, RecordView,
 };
 pub use lengths::{LengthKind, LengthRules, MapRules, RunLength};
 pub use levels::{
@@ -133,6 +134,10 @@ pub use sim::Sim;
 pub use stages::{ProvingReason, Stage, StageEvent, StageOrder, StageRules, StagesView};
 pub use stores::{
     ExplosionRules, LostGoods, StoreEvent, StoreKind, StoreKindView, StoreRules, StoreView,
+};
+pub use trainings::{
+    DrillRules, GoodsPrice, Pay, RallyRules, RallyView, Training, TrainingEvent, TrainingOrder,
+    TrainingRules, TrainingsView,
 };
 pub use trucks::{TruckEvent, TruckOrder, TruckRules, TruckView, TrucksView};
 pub use upgrades::{

@@ -21,6 +21,8 @@ var _belts: Dictionary[int, BeltShape] = {}
 var _deposits: Dictionary[int, DepositShape] = {}
 ## What is wrong at each drill or workshop, by the building's id.
 var _troubles: Dictionary[int, MapLabel] = {}
+## What lies at each drill or workshop, and whether a gun has powder, by the building's id.
+var _marks: Dictionary[int, MapLabel] = {}
 ## Rings on what can be chosen next, while a belt is planned.
 var _rings: Array[MeshInstance3D] = []
 var _ringed := []
@@ -52,7 +54,7 @@ func _ready() -> void:
 	orders.belt_layer = self
 	KeyBindings.add_hint(_button, &"belt")
 	_panel.lay_pressed.connect(_confirm)
-	_panel.mend_pressed.connect(_ask_for_crew)
+	_panel.mend_pressed.connect(_press_mend)
 	_panel.take_up_pressed.connect(_press_take_up)
 	camera.drag_moved.connect(_on_drag_moved)
 	camera.drag_ended.connect(_on_drag_ended)
@@ -79,11 +81,13 @@ func labels() -> Array[MapLabel]:
 	found.append_array(_troubles.values())
 	for shape in _deposits.values():
 		found.append(shape.label)
+	# Last, because all else says what to do.
+	found.append_array(_marks.values())
 	return found
 
 
 func clear() -> void:
-	for drawn: Dictionary in [_belts, _deposits, _troubles]:
+	for drawn: Dictionary in [_belts, _deposits, _troubles, _marks]:
 		for node: Node in drawn.values():
 			node.queue_free()
 		drawn.clear()
@@ -105,6 +109,7 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	_show_belts()
 	_show_deposits()
 	_show_troubles()
+	_show_marks()
 	if is_placing() and (not _may_lay() or _from != 0 and _work(_from).is_empty()):
 		orders.clear()
 	ask_again()
@@ -429,15 +434,70 @@ func start_from(building: int) -> void:
 	_say_if_covered(_how_to_go_on())
 
 
-func _ask_for_crew() -> void:
-	_to_mend = _chosen
-	# On a phone, this brings back the crews.
+## Sends the nearest crew that has nothing to do. If there is none, the player chooses one.
+func _press_mend() -> void:
+	var belt := _belt(_chosen)
+	if belt.is_empty():
+		var cut := _cut_belts()
+		if cut.is_empty():
+			return
+		belt = cut[0]
+	var mender := _mender(belt.id)
+	if not mender.is_empty():
+		notice_wanted.emit(tr("chains.on_its_way").format({"crew": mender.name}))
+		return
+	var crew := _nearest_free_crew(belt.cuts[0])
+	if crew != 0:
+		_send_to_mend(crew, belt.id)
+		return
+	_to_mend = belt.id
+	# Choosing the belt keeps the question until the player does something else. On a phone, the crews
+	# come back.
+	orders.choose_thing(self, belt.id, "")
 	_show_panel()
 	notice_wanted.emit(tr("chains.choose_crew"))
 
 
 func _send_to_mend(crew: int, belt: int) -> void:
 	order_given.emit({"type": "repair_belt", "crew": crew, "belt": belt})
+
+
+## Those with a cut that no crew is on its way to.
+func _cut_belts() -> Array:
+	return _snapshot.chains.belts.filter(func(belt: Dictionary) -> bool:
+		return not belt.cuts.is_empty() and _mender(belt.id).is_empty())
+
+
+## The crew that is on its way to mend a belt, or nothing. Each crew goes to one belt, the one with a
+## cut nearest to its target.
+func _mender(id: int) -> Dictionary:
+	for crew: Dictionary in _snapshot.crews:
+		if crew.task != "repair_belt":
+			continue
+		var nearest := 0
+		var least := 2.0 * Ground.UNITS_PER_TILE
+		for belt: Dictionary in _snapshot.chains.belts:
+			for cut: Dictionary in belt.cuts:
+				var distance := Vector2(crew.target_x - cut.x, crew.target_y - cut.y).length()
+				if distance < least:
+					least = distance
+					nearest = belt.id
+		if nearest == id:
+			return crew
+	return {}
+
+
+## Or 0. One in the shelter is free only when no slag comes down.
+func _nearest_free_crew(place: Dictionary) -> int:
+	var nearest := 0
+	var least := INF
+	for crew: Dictionary in _snapshot.crews:
+		var is_free: bool = crew.task == "idle" or crew.task == "shelter" and _snapshot.phase in ["calm", "salvage"]
+		var distance := Vector2(crew.x - place.x, crew.y - place.y).length()
+		if crew.health > 0 and crew.get("food", "") != "resting" and is_free and distance < least:
+			least = distance
+			nearest = crew.id
+	return nearest
 
 
 func _press_take_up() -> void:
@@ -467,7 +527,17 @@ func _show_panel() -> void:
 		_panel.show_belt(belt, tr("chains.belt.short").format({"goods": ChainWords.goods(belt.goods)}) + " "
 				+ ChainWords.belt_state(belt, _snapshot.step, _steps_per_second), _asks)
 	else:
+		_call_for_mending()
+
+
+## While nothing is chosen and no slag comes down, a cut line says so, with a button that sends a crew.
+func _call_for_mending() -> void:
+	var cut := _cut_belts()
+	if cut.is_empty() or orders.choice != Orders.Choice.NOTHING or _to_mend != 0 or _snapshot.phase not in ["calm", "salvage"]:
 		_panel.hide()
+	else:
+		_panel.show_cut(tr_n("chains.cut", "chains.cut.many", cut.size()).format(
+				{"count": cut.size(), "goods": ChainWords.goods(cut[0].goods)}))
 
 
 func _how_to_go_on() -> String:
@@ -493,7 +563,11 @@ func _show_belts() -> void:
 		shape.show_route(one.route)
 		shape.show_cuts(one.cuts)
 		var steps_left: int = one.ready_at_step - _snapshot.step
-		shape.label.text = ""
+		shape.label.text = ChainWords.brings(one)
+		if one.get("slowest", false):
+			shape.label.text += ("" if shape.label.text.is_empty() else "\n") + tr("chains.map.slowest")
+		# What only says how it gets on makes way for what is wrong.
+		shape.label.gives_way = one.cuts.is_empty() and steps_left <= 0
 		if not one.cuts.is_empty():
 			shape.label.text = tr("chains.map.cut")
 		elif steps_left > 0:
@@ -513,22 +587,43 @@ func _show_deposits() -> void:
 
 
 func _show_troubles() -> void:
-	var standing := {}
+	var words: Dictionary[int, String] = {}
 	for one: Dictionary in _snapshot.chains.works:
-		var building := _building(one.building)
+		words[one.building] = ChainWords.trouble(one)
+	_match_labels(_troubles, words)
+
+
+## They go out of sight where there is no room beside the building, because further off nobody could tell
+## whose they are.
+func _show_marks() -> void:
+	var words: Dictionary[int, String] = {}
+	if _snapshot.outcome == null:
+		for one: Dictionary in _snapshot.chains.works:
+			# The slowest one hands on all it makes, so what it holds says little. One line finds room more often than two.
+			words[one.building] = tr("chains.map.slowest") if one.get("slowest", false) else ChainWords.made(one)
+		for one: Dictionary in _snapshot.get("buildings", {}).get("placed", []):
+			if one.has("powder"):
+				words[one.id] = GunWords.load_mark(one, _snapshot)
+	_match_labels(_marks, words)
+	for label in _marks.values():
+		label.gives_way = true
+
+
+## Keeps one label over each building that has words, by its id.
+func _match_labels(labels: Dictionary[int, MapLabel], words: Dictionary[int, String]) -> void:
+	for id in words:
+		var building := _building(id)
 		if building.is_empty():
 			continue
-		standing[one.building] = true
-		if one.building not in _troubles:
-			_troubles[one.building] = MapLabel.new("", 0.0)
-			add_child(_troubles[one.building])
-		var label := _troubles[one.building]
-		label.position = Ground.to_world(building.x, building.y) + Vector3.UP * (BuildingShape.HEIGHT + 2.0)
-		label.text = ChainWords.trouble(one)
-	for id: int in _troubles.keys():
-		if id not in standing:
-			_troubles[id].queue_free()
-			_troubles.erase(id)
+		if id not in labels:
+			labels[id] = MapLabel.new("", 0.0)
+			add_child(labels[id])
+		labels[id].position = Ground.to_world(building.x, building.y) + Vector3.UP * (BuildingShape.HEIGHT + 2.0)
+		labels[id].text = words[id]
+	for id: int in labels.keys():
+		if id not in words or _building(id).is_empty():
+			labels[id].queue_free()
+			labels.erase(id)
 
 
 ## Rings show what can be chosen next: where a belt can start, or where it can go.

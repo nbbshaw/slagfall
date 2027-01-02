@@ -10,13 +10,15 @@ signal set_up_pressed
 signal move_pressed
 signal powder_toggled(on: bool)
 signal belt_pressed
+## Why a button that was pressed is greyed out.
+signal refused(why: String)
 
 ## The width of the words beside two buttons, so that all three share a line on a phone.
 const NARROW := 112.0
 ## The same on a phone held sideways, which has more width than height to spare.
 const WIDE := 300.0
 ## The same for a gun or what makes goods, by how many parts share the line, with the words.
-const WIDES: Dictionary[int, float] = {3: WIDE, 4: 280.0, 5: 200.0}
+const WIDES: Dictionary[int, float] = {3: WIDE, 4: 280.0, 5: 250.0}
 
 @onready var _build: Button = %BuildHere
 @onready var _repair: Button = %RepairBuilding
@@ -38,6 +40,8 @@ func _ready() -> void:
 	_move.pressed.connect(move_pressed.emit)
 	_powder.toggled.connect(powder_toggled.emit)
 	_belt.pressed.connect(belt_pressed.emit)
+	for button: Button in [_repair, _belt]:
+		OrderBar.explain(button, refused)
 	KeyBindings.add_hint(_powder, &"load_gun")
 
 
@@ -58,20 +62,19 @@ func show_building(building: Dictionary, words: String, asks: bool, belts := 0, 
 		has_goods := false, may_lay := false, why := "") -> void:
 	var parts: Array[Control] = [_words_panel, _repair, _remove]
 	if GunWords.is_gun(building):
-		# Only what comes next, to keep them in one line.
-		parts = [_words_panel, _move, _remove]
-		if GunWords.wants_set_up(building):
-			parts.append(_set_up)
-		elif building.health < building.max_health:
-			parts.append(_repair)
-		# One that is not set up loads nothing.
-		if not loads.is_empty() and building.setup_steps_left == 0:
+		# Setting up and repairing share the first place. No button goes away while the gun is chosen, or the
+		# others would move under the finger.
+		parts = [_words_panel, _move, _remove, _set_up if GunWords.wants_set_up(building) else _repair]
+		var first := maxf(TextSize.button_width(_set_up, _set_up.text), TextSize.button_width(_repair, _repair.text))
+		for button: Button in [_set_up, _repair]:
+			button.custom_minimum_size.x = ceilf(first)
+		if not loads.is_empty():
 			parts.append(_powder)
 			_powder.set_pressed_no_signal(building.powder.on)
 			_powder.text = GunWords.switch(loads, building.powder.on)
 	if has_goods:
 		parts.append(_belt)
-		_belt.disabled = not may_lay
+		RegionFeature.grey_out(_belt, "" if may_lay else tr("chains.not_now"))
 	_show_only(parts)
 	_wants_map = false
 	var is_low := get_viewport_rect().size.y < StatusPanel.LOW_SCREEN
@@ -80,7 +83,7 @@ func show_building(building: Dictionary, words: String, asks: bool, belts := 0, 
 		_say(words + why, WIDES[parts.size()] if is_low else WIDE)
 	else:
 		_say(words + why, WIDE if is_low or not why.is_empty() else NARROW)
-	_repair.disabled = building.health >= building.max_health
+	RegionFeature.grey_out(_repair, "" if building.health < building.max_health else tr("buildings.whole"))
 	var question := tr("buildings.remove_for").format({"metal": building.refund + belts}) if building.has("refund") \
 			else tr("buildings.remove_sure")
 	# With room for the question from the start, the second press is where the first was.

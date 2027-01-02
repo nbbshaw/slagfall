@@ -346,7 +346,9 @@ fn it_turns_back_if_calm_ends_early() {
             run(&mut sim, 1);
         }
         run(&mut sim, wait);
-        let home = sim.steps_to_walk(0, sim.crews[0].at, sim.pad.at).unwrap();
+        let home = sim
+            .steps_to_walk(0, sim.crews[0].at, sim.pad.at, sim.clock.step)
+            .unwrap();
         if home > 90 {
             // Nothing could bring it home in time from here.
             continue;

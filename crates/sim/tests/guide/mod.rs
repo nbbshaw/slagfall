@@ -54,6 +54,8 @@ pub struct Guide {
     pub mortar: String,
     /// The part of the snapshot about shells, while one is in the air.
     pub mortars: String,
+    /// The same for trainings, during a rally.
+    pub trainings: String,
     /// The same for the upgrades that last from run to run.
     pub lasting: String,
     /// The same for menders, once one has something to mend.
@@ -153,6 +155,12 @@ pub fn guide() -> Guide {
                     && guide.fighters.is_empty()
                 {
                     guide.fighters = to_text(&fighters);
+                }
+                if let Some(trainings) = sim.snapshot().trainings
+                    && (trainings.rally.as_ref()).is_some_and(|rally| rally.ends_at_step.is_some())
+                    && guide.trainings.is_empty()
+                {
+                    guide.trainings = to_text(&trainings);
                 }
                 if let Some(lasting) = sim.snapshot().lasting
                     && guide.lasting.is_empty()

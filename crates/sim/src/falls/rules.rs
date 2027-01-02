@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::RoughRules;
 use crate::MAP_SIZE;
-use crate::rules::{MOST, if_on, in_range};
+use crate::rules::{MOST, if_on, in_range, is_zero};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -16,6 +16,9 @@ pub struct FallRules {
     /// The sizes of all the slag in the first fall, added up.
     pub first_slag: u32,
     pub extra_slag: u32,
+    /// On top in every fall, from the danger that the player chose. A run sets it, never a file.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub danger_slag: u32,
     /// Slag comes in sizes from 1 to this.
     pub largest_size: u32,
     pub zone_radius: i32,
@@ -41,7 +44,12 @@ impl FallRules {
     }
 
     pub(crate) fn slag_in(&self, fall: u32) -> u32 {
-        self.first_slag + self.extra_slag * (fall - 1)
+        let slag = self.first_slag + self.extra_slag * (fall - 1);
+        if self.danger_slag == 0 {
+            return slag;
+        }
+        // Danger brings no new zones, so it stops where they can hold no more.
+        slag.max((slag + self.danger_slag).min(self.zones_in(fall) * self.largest_size))
     }
 }
 
@@ -52,6 +60,7 @@ impl FallRules {
         in_range("extra_zones", self.extra_zones, 0, 10)?;
         in_range("first_slag", self.first_slag, 1, MOST)?;
         in_range("extra_slag", self.extra_slag, 0, MOST)?;
+        in_range("danger_slag", self.danger_slag, 0, MOST)?;
         in_range("largest_size", self.largest_size, 1, 10)?;
         for fall in 1..=last_fall.min(100) {
             let zones = self.zones_in(fall);

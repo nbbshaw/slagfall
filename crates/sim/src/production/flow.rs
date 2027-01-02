@@ -1,6 +1,7 @@
 //! Working out the flows, and moving time on.
 
 use super::{Belt, Production, Refused, Site, SiteId, Stock, Work, Working};
+use crate::STEPS_PER_SECOND;
 
 /// How often to look for belts that could carry more.
 const MOST_TRIES: u32 = 4;
@@ -86,6 +87,37 @@ impl Production {
                 self.settle();
             }
         }
+    }
+
+    /// The same buildings and belts once every store in between has filled or run low, when goods
+    /// that only are kept have endless room and no deposit runs dry. What lies in them now makes no
+    /// difference, so its flows say what the lines are good for.
+    pub fn in_the_long_run(&self) -> Self {
+        /// Each store changes only a few times until then.
+        const MOST_CHANGES: u32 = 64;
+        /// What takes longer comes only from rounding.
+        const LONG: u32 = 100 * 3600 * STEPS_PER_SECOND;
+        let mut later = self.clone();
+        later.step = 0;
+        for site in later.sites.iter_mut().flatten() {
+            for stock in &mut site.stocks {
+                stock.grains = 0;
+                if site.work.is_none() {
+                    stock.room = u64::MAX / 2;
+                }
+            }
+            if let Some(work) = &mut site.work {
+                work.left = work.left.filter(|&left| left == 0);
+            }
+        }
+        later.settle();
+        for _ in 0..MOST_CHANGES {
+            match later.next_change {
+                Some(step) if step < LONG => later.advance_to(step),
+                _ => break,
+            }
+        }
+        later
     }
 
     /// Works out all flows again from what is in the stocks. It must be called whenever
