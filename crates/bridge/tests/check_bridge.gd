@@ -41,6 +41,7 @@ func _initialize() -> void:
 
 	_expect(sim.belt_route(1, null, null).refused, "no_such_building", "there is no route without buildings")
 	_expect(sim.belt_ends(1), [], "a belt goes nowhere without buildings")
+	_expect(sim.split_route(1, Vector2i(5, 6), null, null), {}, "no belt splits while that is off")
 	_expect(sim.road_plan(5, 6, 700, 800, null), {}, "there is no road to lay while roads are off")
 
 	# Only an order that was read whole gets as far as the switch.

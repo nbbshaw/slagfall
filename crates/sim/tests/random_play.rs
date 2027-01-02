@@ -20,10 +20,10 @@ use slagfall_sim::{
     Order, Outcome, PeopleRules, Phase, PowderRules, PowerEvent, PowerRules, Price, ProvingReason,
     Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent,
     RoadOrder, RoadRules, RoughEvent, RoughRules, Rules, ScoutingEvent, ScoutingRules, ShapeEvent,
-    ShapeRules, Sim, SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules, TaskKind,
-    TruckEvent, TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget,
-    WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent,
-    WeatherKind, WeatherRules, WorkView, ZoneView,
+    ShapeRules, Sim, SiteRules, SiteView, Snapshot, SplitRules, StageEvent, StageOrder, StageRules,
+    TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules,
+    UpgradeTarget, WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules,
+    WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -320,6 +320,21 @@ impl Random {
                     belt: cut_belt.unwrap(),
                 })
             }
+            _ if now.chains.iter().any(|all| all.split_metal.is_some()) && self.one_in(8) => {
+                let on = now.chains.iter().flat_map(|all| &all.belts);
+                let belt = self.id(on.map(|belt| belt.id));
+                let ChainOrder::LayBelt { to, .. } = self.belt(now, (x, y)) else {
+                    unreachable!("it lays a belt");
+                };
+                Order::Chains(ChainOrder::SplitBelt {
+                    belt,
+                    x,
+                    y,
+                    to,
+                    bend_x: None,
+                    bend_y: None,
+                })
+            }
             _ if now.chains.is_some() && self.one_in(4) => {
                 Order::Chains(match self.between(0, 9) {
                     0..=4 => self.belt(now, (x, y)),
@@ -542,6 +557,8 @@ struct Reached {
     belts_laid: u32,
     belts_cut: u32,
     belts_mended: u32,
+    belts_split: u32,
+    belts_passed: u32,
     powder_at_pad: u32,
     audits_taken: u32,
     audits_failed: u32,
@@ -1518,14 +1535,39 @@ fn check_chains(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64
     for belt in &is.belts {
         let same = was.belts.iter().find(|other| other.id == belt.id);
         assert!(
-            told(belt.id) || same.is_some_and(|same| same.cuts == belt.cuts),
+            told(belt.id)
+                || same.is_some_and(|same| same.cuts == belt.cuts || same.split != belt.split),
             "seed {seed}: {belt:?}"
         );
         assert!(works(belt.from) && belt.to.is_none_or(works), "{belt:?}");
-        let stands_still = !belt.cuts.is_empty() || belt.ready_at_step > after.step;
+        // Another belt may share the way up to a split, and be cut there or not finished.
+        let mut shared = Vec::new();
+        let mut split = belt.split;
+        while let Some(at) = split {
+            let before = is.belts.iter().find(|other| other.id == at.belt).unwrap();
+            shared.push((before, at));
+            split = before.split;
+        }
+        let stands_still = !belt.cuts.is_empty()
+            || belt.ready_at_step > after.step
+            || shared.iter().any(|&(before, at)| {
+                before.ready_at_step > after.step
+                    || before.cuts.iter().any(|cut| (cut.x, cut.y) == (at.x, at.y))
+            });
         assert!(!stands_still || belt.goods_an_hour == 0, "{belt:?}");
     }
-    for event in events {
+    let removed = |event: &&Event| {
+        matches!(
+            event.kind,
+            EventKind::Chains(ChainEvent::BeltRemoved { .. })
+        )
+    };
+    // Where belts split, the first that goes leaves more to the next.
+    let only_one = events.iter().filter(removed).count() == 1;
+    for event in events
+        .iter()
+        .filter(|_| only_one || is.split_metal.is_none())
+    {
         if let EventKind::Chains(ChainEvent::BeltRemoved { belt, metal, .. }) = event.kind {
             let was = was.belts.iter().find(|was| was.id == belt);
             assert_eq!(was.unwrap().refund, metal, "seed {seed}: another refund");
@@ -1816,6 +1858,7 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 ChainEvent::BeltLaid { .. } => reached.belts_laid += 1,
                 ChainEvent::BeltCut { .. } => reached.belts_cut += 1,
                 ChainEvent::BeltMended { .. } => reached.belts_mended += 1,
+                ChainEvent::BeltPassedBy { .. } => reached.belts_passed += 1,
                 _ => {}
             },
             EventKind::Hive(ref event) => match event {
@@ -1901,7 +1944,9 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         }
         rules
     } else if seed >= RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES && !against_hive {
-        with_charges(with_power(with_chains(easier(fall_loop))))
+        let mut rules = with_charges(with_power(with_chains(easier(fall_loop))));
+        rules.splits = Some(SplitRules { metal: 1 });
+        rules
     } else if seed >= RUNS + RUNS_WITH_SITES && !against_hive {
         let rules = with_waves(easier(fall_loop));
         if (seed / 2).is_multiple_of(2) {
@@ -2053,6 +2098,8 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         let power = after.power.as_ref();
         reached.short_in_a_flare +=
             u32::from(power.is_some_and(|power| power.is_short && power.weakened_by_flare));
+        let belts = after.chains.iter().flat_map(|all| &all.belts);
+        reached.belts_split += belts.filter(|belt| belt.split.is_some()).count() as u32;
         let waves = after.waves.as_ref();
         reached.went_to_defend += events
             .iter()
@@ -2144,6 +2191,8 @@ fn random_orders_never_break_a_run() {
             && reached.belts_laid > 0
             && reached.belts_cut > 0
             && reached.belts_mended > 0
+            && reached.belts_split > 0
+            && reached.belts_passed > 0
             && reached.powder_at_pad > 0
             && reached.audits_taken > 0
             && reached.audits_failed > 0

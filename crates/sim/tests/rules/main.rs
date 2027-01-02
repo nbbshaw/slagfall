@@ -35,6 +35,7 @@ mod scouting;
 mod settled;
 mod shapes;
 mod shields;
+mod splits;
 mod stages;
 mod trucks;
 mod upgrades;

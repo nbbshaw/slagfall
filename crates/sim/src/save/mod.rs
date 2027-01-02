@@ -301,6 +301,9 @@ impl Sim {
         if let Some(state) = charges {
             write(&mut out, "charges", charges::VERSION, &rules.charges, state);
         }
+        if let Some(rules) = &rules.splits {
+            write(&mut out, "splits", chains::VERSION, rules, &());
+        }
         if let Some(rules) = &rules.blueprints {
             write(&mut out, "blueprints", blueprints::VERSION, rules, &());
         }
@@ -381,6 +384,8 @@ impl Sim {
             .map(|(rules, ())| rules);
         let (wave_rules, waves) = read_if_there(&mut saved, "waves", waves::VERSION)?.unzip();
         let (gun_rules, guns) = read_if_there(&mut saved, "guns", guns::VERSION)?.unzip();
+        let (split_rules, _) =
+            read_if_there::<_, ()>(&mut saved, "splits", chains::VERSION)?.unzip();
         let (blueprint_rules, _) =
             read_if_there::<_, ()>(&mut saved, "blueprints", blueprints::VERSION)?.unzip();
         let (hiring_rules, hiring) = read_if_there(&mut saved, "hiring", hiring::VERSION)?.unzip();
@@ -426,6 +431,7 @@ impl Sim {
                 hiring: hiring_rules,
                 lengths,
                 fighters: fighter_rules,
+                splits: split_rules,
             },
             region,
             region_checksum: core.region_checksum,
@@ -621,6 +627,7 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "blueprints" => blueprints::VERSION,
         "lengths" => lengths::VERSION,
         "fighters" => fighters::VERSION,
+        "splits" => chains::VERSION,
         _ => panic!("{file} needs a version here"),
     }
 }

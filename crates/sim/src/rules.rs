@@ -13,7 +13,7 @@ use crate::beacon::BeaconRules;
 use crate::blueprints::BlueprintRules;
 use crate::buildings::BuildingRules;
 use crate::carry::CarryRules;
-use crate::chains::ChainRules;
+use crate::chains::{ChainRules, SplitRules};
 use crate::charges::ChargeRules;
 use crate::clock::PhaseRules;
 use crate::crews::CrewRules;
@@ -109,6 +109,8 @@ pub struct Rules {
     /// Needs waves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fighters: Option<FighterRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub splits: Option<SplitRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -117,7 +119,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 33] = [
+    pub const FILES: [&str; 34] = [
         "phases",
         "falls",
         "pad",
@@ -151,6 +153,7 @@ impl Rules {
         "hiring",
         "lengths",
         "fighters",
+        "splits",
     ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
@@ -191,6 +194,7 @@ impl Rules {
             hiring: from_file("hiring", &read)?,
             lengths: from_file("lengths", &read)?,
             fighters: from_file("fighters", &read)?,
+            splits: from_file("splits", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -284,6 +288,10 @@ impl Rules {
                 self.hiring.as_ref().map_or(Ok(()), HiringRules::check),
             ),
             ("fighters", self.check_fighters()),
+            (
+                "splits",
+                (self.splits.as_ref()).map_or(Ok(()), |all| all.check(self.chains.is_some())),
+            ),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;
         }

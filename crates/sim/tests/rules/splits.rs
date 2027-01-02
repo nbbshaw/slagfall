@@ -1,0 +1,435 @@
+use std::collections::BTreeSet;
+
+use slagfall_sim::{BeltView, Land, Settled, SettledEventKind, SplitRules, SplitStop, Spot};
+
+use super::chains::{
+    DRILL, SHOP, chain_events, chain_events_of, chain_rules, chains, lay, place, refused, remove,
+    repair, rich, rich_on, rules_that_cut, run_to,
+};
+use super::settled::settling_rules;
+use super::*;
+use crate::fall_loop::content;
+
+/// A second workshop, below the first.
+const SECOND: (i32, i32) = (37 * 256, 36 * 256);
+/// The place that the first belt goes through.
+const BEND: (i32, i32) = (39 * 256 + 128, 41 * 256 + 128);
+
+fn with_splits(mut rules: Rules) -> Rules {
+    let text = content("splits").replace("\"on\": false,", "");
+    rules.splits = Some(serde_json::from_str(&text).unwrap());
+    // Enough for a belt that goes a long way round.
+    rules.chains.as_mut().unwrap().belts.tiles_per_metal = 4;
+    rules
+}
+
+fn split(belt: u32, (x, y): (i32, i32), to: Option<u32>) -> Order {
+    Order::Chains(ChainOrder::SplitBelt {
+        belt,
+        x,
+        y,
+        to,
+        bend_x: None,
+        bend_y: None,
+    })
+}
+
+/// Drill 1 feeds workshop 2 by belt 1, which goes a long way round. Workshop 3 has no belt yet.
+fn before_the_split(mut sim: Sim) -> Sim {
+    for order in [
+        place("sulphur_drill", DRILL),
+        place("powder_workshop", SHOP),
+        place("powder_workshop", SECOND),
+        Order::Chains(ChainOrder::LayBelt {
+            from: 1,
+            to: Some(2),
+            bend_x: Some(BEND.0),
+            bend_y: Some(BEND.1),
+        }),
+    ] {
+        let events = give(&mut sim, order);
+        assert!(
+            !matches!(events[0], EventKind::OrderRefused { .. }),
+            "{events:?}"
+        );
+    }
+    sim
+}
+
+/// Belt 2 leaves belt 1 at the bend and feeds workshop 3.
+fn split_line(sim: Sim) -> Sim {
+    let mut sim = before_the_split(sim);
+    let laid = chain_events_of(give(&mut sim, split(1, BEND, Some(3))));
+    let is_laid = matches!(
+        laid[0],
+        ChainEvent::BeltLaid {
+            belt: 2,
+            from: 1,
+            to: Some(3),
+            ..
+        }
+    );
+    assert!(is_laid, "{laid:?}");
+    sim
+}
+
+fn belt(sim: &Sim, id: u32) -> BeltView {
+    let belts = chains(sim).belts;
+    belts.into_iter().find(|belt| belt.id == id).unwrap()
+}
+
+/// Every tile of a belt between its ends, in order.
+fn tiles(belt: &BeltView) -> Vec<(i32, i32)> {
+    let mut tiles = vec![(belt.route[0].x, belt.route[0].y)];
+    for corner in &belt.route[1..] {
+        while let (x, y) = *tiles.last().unwrap()
+            && (x, y) != (corner.x, corner.y)
+        {
+            let step = |from: i32, to: i32| from + (to - from).signum() * 256;
+            tiles.push((step(x, corner.x), step(y, corner.y)));
+        }
+    }
+    tiles[1..tiles.len() - 1].to_vec()
+}
+
+#[test]
+fn splits_ship_switched_off() {
+    assert!(content("splits").contains("\"on\": false"));
+    assert_eq!(shipped_rules().splits, None);
+    let mut sim = before_the_split(rich(chain_rules()));
+    let off = refused(RefusedReason::SwitchedOff);
+    assert_eq!(give(&mut sim, split(1, BEND, Some(3))), off);
+    assert_eq!(sim.split_route(1, BEND, Some(3), None), None);
+    let view = serde_json::to_string(&chains(&sim)).unwrap();
+    assert!(!view.contains("split"), "{view}");
+    assert!(!sim.save("test", Land::Flat).contains("split"));
+}
+
+#[test]
+fn a_split_needs_belts() {
+    let mut rules = with_splits(chain_rules());
+    rules.chains = None;
+    let error = Sim::new(1, rules, Region::flat()).unwrap_err();
+    assert_eq!(error, "splits.json: chains.json must be on too");
+}
+
+#[test]
+fn both_ways_of_a_split_get_the_same() {
+    let mut sim = split_line(rich(with_splits(chain_rules())));
+    let (first, second) = (belt(&sim, 1), belt(&sim, 2));
+    let at = second.split.unwrap();
+    assert_eq!((at.belt, at.x, at.y), (1, BEND.0, BEND.1));
+    assert_eq!(second.route[0], Spot { x: at.x, y: at.y });
+    assert!(tiles(&first).contains(&BEND));
+    assert_eq!(first.split, None);
+    run(&mut sim, 400);
+    // The drill digs 720 in an hour.
+    assert_eq!(belt(&sim, 1).goods_an_hour, 360);
+    assert_eq!(belt(&sim, 2).goods_an_hour, 360);
+}
+
+/// Belts that leave one after another make no difference: each end counts once.
+#[test]
+fn every_end_gets_the_same_however_the_belts_split() {
+    let mut rules = with_splits(chain_rules());
+    rules.chains.as_mut().unwrap().kinds[0].work.holds = 9;
+    let mut sim = split_line(rich(rules));
+    give(&mut sim, place("powder_workshop", (33 * 256, 42 * 256)));
+    let middle = belt(&sim, 2);
+    let on_second = tiles(&middle)[middle.tiles as usize / 2];
+    give(&mut sim, split(2, on_second, Some(4)));
+    assert_eq!(belt(&sim, 3).split.unwrap().belt, 2);
+    run(&mut sim, 400);
+    for id in 1..=3 {
+        assert_eq!(belt(&sim, id).goods_an_hour, 240, "{id}");
+    }
+}
+
+/// The preview must say the same as the order, and neither may change anything.
+#[test]
+fn a_bad_split_is_refused_with_the_reason() {
+    let mut rules = with_splits(chain_rules());
+    rules.splits = Some(SplitRules { metal: 1000 });
+    let mut sim = before_the_split(rich(rules));
+    for (id, at, to, reason) in [
+        (9, BEND, Some(3), RefusedReason::NoSuchBelt),
+        (1, BEND, Some(9), RefusedReason::NoSuchBuilding),
+        (1, BEND, None, RefusedReason::WrongGoods),
+        (1, BEND, Some(1), RefusedReason::WrongGoods),
+        (1, (-1, 0), Some(3), RefusedReason::OutsideMap),
+        (1, BEND, Some(3), RefusedReason::NotEnoughMetal),
+    ] {
+        let before = sim.checksum();
+        let route = sim.split_route(id, at, to, None).unwrap();
+        assert_eq!(route.refused, Some(reason));
+        assert_eq!(give(&mut sim, split(id, at, to)), refused(reason));
+        assert_eq!(before, sim.checksum());
+    }
+    let step = sim.step();
+    let fields = r#""belt":1,"x":9,"y":9"#;
+    for fields in [
+        fields.to_owned(),
+        format!(r#"{fields},"to":3,"bend_y":9"#),
+        r#""belt":1,"to":3"#.to_owned(),
+    ] {
+        let events = sim.command_json(&format!(
+            r#"{{"step":{step},"type":"split_belt",{fields}}}"#
+        ));
+        assert_eq!(kinds(events), refused(RefusedReason::NotUnderstood));
+    }
+    run_to(&mut sim, FALL_AT + 1);
+    let not_now = refused(RefusedReason::NotNow);
+    assert_eq!(give(&mut sim, split(1, BEND, Some(3))), not_now);
+}
+
+/// A belt between buildings that touch has no tile to leave from.
+#[test]
+fn a_belt_without_tiles_cannot_split() {
+    let mut sim = rich(with_splits(chain_rules()));
+    give(&mut sim, place("sulphur_drill", DRILL));
+    give(&mut sim, place("powder_workshop", (39 * 256, 31 * 256)));
+    give(&mut sim, place("powder_workshop", SECOND));
+    give(&mut sim, lay(1, Some(2)));
+    let no_route = refused(RefusedReason::NoRoute);
+    assert_eq!(give(&mut sim, split(1, DRILL, Some(3))), no_route);
+}
+
+#[test]
+fn a_split_costs_its_belt_and_what_the_rules_say() {
+    let mut rules = with_splits(chain_rules());
+    rules.splits = Some(SplitRules { metal: 3 });
+    let mut sim = before_the_split(rich(rules));
+    let before = sim.snapshot().metal;
+    let route = sim.split_route(1, BEND, Some(3), None).unwrap();
+    assert_eq!(route.refused, None);
+    assert_eq!(route.metal, route.tiles.div_ceil(4) + 3);
+    assert_eq!(chains(&sim).split_metal, Some(3));
+    give(&mut sim, split(1, BEND, Some(3)));
+    assert_eq!(sim.snapshot().metal, before - route.metal);
+    assert_eq!(belt(&sim, 2).tiles, route.tiles);
+    assert_eq!(belt(&sim, 2).route, route.route);
+}
+
+/// Nothing is lost when a way takes nothing, and the player hears of it once.
+#[test]
+fn a_full_way_leaves_its_goods_to_the_other() {
+    let mut rules = with_splits(chain_rules());
+    // The second workshop has no belt, so it fills up. The first brings powder to the pad.
+    for kind in &mut rules.chains.as_mut().unwrap().kinds {
+        kind.work.holds = 4;
+    }
+    let mut sim = split_line(rich(rules));
+    give(&mut sim, lay(2, None));
+    let events = chain_events(run(&mut sim, 1600));
+    let passed: Vec<_> = (events.iter())
+        .filter_map(|(_, event)| match *event {
+            ChainEvent::BeltPassedBy { belt, why, .. } => Some((belt, why)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(passed, [(2, SplitStop::Full)]);
+    assert_eq!(belt(&sim, 2).goods_an_hour, 0);
+    assert_eq!(belt(&sim, 1).goods_an_hour, 720, "all that the drill digs");
+}
+
+#[test]
+fn a_way_to_a_building_that_is_not_finished_waits() {
+    let mut rules = with_splits(chain_rules());
+    rules.chains.as_mut().unwrap().kinds[1]
+        .building
+        .build_seconds = 60;
+    let mut sim = rich(rules);
+    give(&mut sim, place("powder_workshop", SHOP));
+    run(&mut sim, 1100);
+    for order in [
+        place("sulphur_drill", DRILL),
+        place("powder_workshop", SECOND),
+        lay(2, Some(1)),
+        split(1, (39 * 256, 31 * 256), Some(3)),
+    ] {
+        let events = give(&mut sim, order);
+        assert!(
+            !matches!(events[0], EventKind::OrderRefused { .. }),
+            "{events:?}"
+        );
+    }
+    let events = chain_events(run(&mut sim, 200));
+    let why = SplitStop::OutOfUse;
+    let waits = |event: &(u32, ChainEvent)| matches!(event.1, ChainEvent::BeltPassedBy { belt: 2, why: other, .. } if other == why);
+    assert_eq!(events.iter().filter(|event| waits(event)).count(), 1);
+}
+
+/// What is cut before the split stops both, and what is cut behind it only one.
+#[test]
+fn a_cut_stops_what_lies_behind_it() {
+    let mut seen = BTreeSet::new();
+    for seed in 1..=150 {
+        let mut rules = with_splits(rules_that_cut());
+        // Not too wide, or every hit would cut both.
+        let reach = if seed % 4 < 2 { 300 } else { 600 };
+        rules.chains.as_mut().unwrap().belts.cut_radius_per_size = reach;
+        let mut sim = before_the_split(rich_on(seed, rules));
+        let line = tiles(&belt(&sim, 1));
+        // Slag lands near the pad, and so near the end of the line.
+        let at = if seed % 2 == 0 {
+            BEND
+        } else {
+            line[line.len() - 3]
+        };
+        give(&mut sim, split(1, at, Some(3)));
+        let events = chain_events(run_to(&mut sim, SALVAGE_AT + 1));
+        let (first, second) = (belt(&sim, 1), belt(&sim, 2));
+        let place = |at: (i32, i32)| line.iter().position(|&tile| tile == at).unwrap();
+        let before = first
+            .cuts
+            .iter()
+            .any(|cut| place((cut.x, cut.y)) <= place(at));
+        let stops = [!first.cuts.is_empty(), before || !second.cuts.is_empty()];
+        for (view, stops) in [&first, &second].into_iter().zip(stops) {
+            assert_eq!(view.goods_an_hour == 0, stops, "seed {seed}: {view:?}");
+        }
+        let passed = events.iter().filter_map(|(_, event)| match *event {
+            ChainEvent::BeltPassedBy { belt, why, .. } => Some((belt, why)),
+            _ => None,
+        });
+        let expected = match stops {
+            [true, false] => vec![(1, SplitStop::Cut)],
+            [false, true] => vec![(2, SplitStop::Cut)],
+            _ => Vec::new(),
+        };
+        assert_eq!(passed.collect::<Vec<_>>(), expected, "seed {seed}");
+        seen.insert((stops, before));
+        if before && second.cuts.is_empty() {
+            let nothing = refused(RefusedReason::NothingToRepair);
+            assert_eq!(give(&mut sim, repair(2, 2)), nothing);
+            give(&mut sim, repair(2, 1));
+            run(&mut sim, 200);
+            assert!(belt(&sim, 1).goods_an_hour > 0 && belt(&sim, 2).goods_an_hour > 0);
+        }
+    }
+    for (stops, before) in [
+        ([true, true], true),
+        ([true, false], false),
+        ([false, true], false),
+        ([false, false], false),
+    ] {
+        assert!(seen.contains(&(stops, before)), "{stops:?} in {seen:?}");
+    }
+}
+
+/// Whichever goes first, the other still has its whole way and the player never gains.
+#[test]
+fn taking_up_one_belt_leaves_the_other_its_way() {
+    for (first, second) in [(1, 2), (2, 1)] {
+        let mut rules = with_splits(chain_rules());
+        rules.splits = Some(SplitRules { metal: 1 });
+        let mut sim = split_line(rich(rules));
+        run(&mut sim, 400);
+        let (gone, stays) = (belt(&sim, first), belt(&sim, second));
+        let way = |sim: &Sim| {
+            let (trunk, branch) = (tiles(&belt(sim, 1)), tiles(&belt(sim, 2)));
+            let split = trunk.iter().position(|&tile| tile == BEND).unwrap();
+            [&trunk[..=split], &branch].concat()
+        };
+        let whole = if second == 2 {
+            way(&sim)
+        } else {
+            tiles(&stays)
+        };
+
+        let paid = (gone.tiles.div_ceil(4) + stays.tiles.div_ceil(4) + 1) as i64;
+        let metal = i64::from(sim.snapshot().metal);
+        let events = chain_events_of(give(&mut sim, remove(first)));
+        let [ChainEvent::BeltRemoved { metal: back, .. }] = events[..] else {
+            panic!("{events:?}");
+        };
+        assert_eq!(back, gone.refund);
+        let now = belt(&sim, second);
+        assert_eq!(now.split, None);
+        assert_eq!(tiles(&now), whole);
+        assert_eq!(now.goods_an_hour, 720, "it has the drill to itself");
+        let (loaded, _) = Sim::load(&sim.save("test", Land::Flat)).unwrap();
+        assert_eq!(loaded, sim);
+        give(&mut sim, remove(second));
+        assert!(i64::from(sim.snapshot().metal) - metal <= paid);
+        assert!(chains(&sim).belts.is_empty());
+    }
+}
+
+/// Three ways, of which the one in the middle goes: the others keep the same tiles.
+#[test]
+fn a_belt_that_goes_hands_its_other_splits_on() {
+    let mut sim = before_the_split(rich(with_splits(chain_rules())));
+    let line = tiles(&belt(&sim, 1));
+    let (early, late) = (line[line.len() / 4], line[line.len() / 2]);
+    give(&mut sim, split(1, early, Some(3)));
+    give(&mut sim, split(1, late, Some(3)));
+    let on_last = tiles(&belt(&sim, 3))[0];
+    give(&mut sim, split(3, on_last, Some(2)));
+    let ways = |sim: &Sim| [2, 3, 4].map(|id| belt(sim, id).split.map(|split| (split.x, split.y)));
+    assert_eq!(ways(&sim), [Some(early), Some(late), Some(on_last)]);
+    give(&mut sim, remove(1));
+    assert_eq!(ways(&sim), [Some(early), None, Some(on_last)]);
+    assert_eq!(belt(&sim, 2).split.unwrap().belt, 3);
+    let (loaded, _) = Sim::load(&sim.save("test", Land::Flat)).unwrap();
+    assert_eq!(loaded, sim);
+    run(&mut sim, 400);
+    for id in 2..=4 {
+        assert_eq!(belt(&sim, id).goods_an_hour, 240);
+    }
+    // All of them start at the drill.
+    give(
+        &mut sim,
+        Order::Buildings(BuildingOrder::RemoveBuilding { building: 1 }),
+    );
+    assert!(chains(&sim).belts.is_empty());
+}
+
+#[test]
+fn a_building_that_goes_leaves_the_other_way_open() {
+    let mut sim = split_line(rich(with_splits(chain_rules())));
+    give(
+        &mut sim,
+        Order::Buildings(BuildingOrder::RemoveBuilding { building: 2 }),
+    );
+    run(&mut sim, 400);
+    let left = chains(&sim).belts;
+    assert_eq!(left.len(), 1);
+    assert_eq!((left[0].id, left[0].goods_an_hour), (2, 720));
+}
+
+/// Looking at a settled region never changes what it earns, and its belts are cut and mended
+/// with their splits.
+#[test]
+fn a_settled_region_keeps_its_splits() {
+    let mut cuts = 0;
+    for seed in 1..=10 {
+        let mut rules = with_splits(settling_rules());
+        rules.chains.as_mut().unwrap().belts.cut_radius_per_size = 600;
+        let mut sim = split_line(rich_on(seed, rules));
+        give(&mut sim, lay(2, None));
+        give(&mut sim, lay(3, None));
+        while sim.outcome().is_none() {
+            sim.advance();
+        }
+        let mut at_once = sim.settle().unwrap();
+        let mut step_by_step = at_once.clone();
+        for fall in 2..8 {
+            let begins = at_once.step() + 1000;
+            at_once.expect_fall(fall, begins).unwrap();
+            step_by_step.expect_fall(fall, begins).unwrap();
+            let events = at_once.advance_to(begins + 500);
+            let mut others = Vec::new();
+            while step_by_step.step() < begins + 500 {
+                others.extend(step_by_step.advance_to(step_by_step.step() + 1));
+            }
+            assert_eq!(events, others);
+            assert_eq!(at_once, step_by_step, "seed {seed}");
+            let is_cut = |kind: &SettledEventKind| matches!(kind, SettledEventKind::BeltCut { .. });
+            cuts += events.iter().filter(|event| is_cut(&event.kind)).count();
+            let saved = at_once.save("test", Land::Flat);
+            assert_eq!(Settled::load(&saved).unwrap().0, at_once);
+        }
+    }
+    assert!(cuts > 10, "{cuts}");
+}

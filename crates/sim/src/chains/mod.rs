@@ -7,12 +7,15 @@ mod belt;
 mod messages;
 mod rules;
 mod settled;
+mod splits;
 
 use serde::{Deserialize, Serialize};
 
 use belt::{Belt, Line, spot};
 pub use messages::*;
 pub use rules::*;
+use splits::Split;
+pub use splits::SplitRules;
 
 use crate::buildings::{BuildingKind, Tiles};
 use crate::crews::Task;
@@ -96,9 +99,13 @@ impl ChainRules {
 }
 
 impl BeltRules {
-    /// Even a belt between neighbours costs something.
     fn price(&self, line: &Line) -> u32 {
-        line.length().div_ceil(self.tiles_per_metal).max(1)
+        self.price_of(line.length())
+    }
+
+    /// Even a belt between neighbours costs something.
+    fn price_of(&self, tiles: u32) -> u32 {
+        tiles.div_ceil(self.tiles_per_metal).max(1)
     }
 
     fn steps_to_lay(&self, line: &Line) -> u32 {
@@ -150,6 +157,14 @@ impl Chains {
     }
 }
 
+fn both_or_neither(x: Option<i32>, y: Option<i32>) -> Result<Option<(i32, i32)>, RefusedReason> {
+    match (x, y) {
+        (Some(x), Some(y)) => Ok(Some((x, y))),
+        (None, None) => Ok(None),
+        _ => Err(RefusedReason::NotUnderstood),
+    }
+}
+
 /// Orders and previews.
 impl Sim {
     pub(crate) fn order_chain(&mut self, order: &ChainOrder) -> Result<(), RefusedReason> {
@@ -159,13 +174,17 @@ impl Sim {
                 to,
                 bend_x,
                 bend_y,
+            } => self.lay_belt(from, to, both_or_neither(bend_x, bend_y)?),
+            ChainOrder::SplitBelt {
+                belt,
+                x,
+                y,
+                to,
+                bend_x,
+                bend_y,
             } => {
-                let bend = match (bend_x, bend_y) {
-                    (Some(x), Some(y)) => Some((x, y)),
-                    (None, None) => None,
-                    _ => return Err(RefusedReason::NotUnderstood),
-                };
-                self.lay_belt(from, to, bend)
+                let bend = both_or_neither(bend_x, bend_y)?;
+                self.split_belt(belt, (x, y), to, bend)
             }
             ChainOrder::RemoveBelt { belt } => {
                 self.find_belt(belt)?;
@@ -194,14 +213,17 @@ impl Sim {
         bend: Option<(i32, i32)>,
     ) -> Option<BeltRoute> {
         self.chains.as_ref()?;
-        let plans = self.plan_belt(from, to, bend);
+        Some(self.show_plans(self.plan_belt(from, to, bend, None)))
+    }
+
+    fn show_plans(&self, plans: Result<Plans, RefusedReason>) -> BeltRoute {
         let refused = match &plans {
             _ if self.clock.outcome.is_some() => Some(RefusedReason::RunOver),
             Ok(plans) => self.may_lay(plans).err(),
             Err(why) => Some(*why),
         };
         let route = plans.map_or_else(BeltRoute::nowhere, |plans| plans.route());
-        Some(BeltRoute { refused, ..route })
+        BeltRoute { refused, ..route }
     }
 
     /// Everything that could use what this building makes. `None` stands for the landing pad.
@@ -243,19 +265,25 @@ impl Sim {
     }
 
     /// Reasons that depend on the place come first, so that a player with too little metal
-    /// still sees the route.
+    /// still sees the route. `leaves_at` is the middle of a tile where it leaves another belt from
+    /// the same building.
     fn plan_belt(
         &self,
         from: u32,
         to: Option<u32>,
         bend: Option<(i32, i32)>,
+        leaves_at: Option<Point>,
     ) -> Result<Plans, RefusedReason> {
         let good = self.goods_between(from, to)?;
         let bend = bend.map(|(x, y)| on_map(x, y)).transpose()?;
         if bend.is_some_and(|bend| !self.is_seen(bend)) {
             return Err(RefusedReason::NotSeen);
         }
-        let line = self.find_line(from, to, bend);
+        let start = match leaves_at {
+            Some(at) => Some(Tiles::one(at)),
+            None => self.tiles_of(from),
+        };
+        let line = start.and_then(|start| self.find_line(start, to, bend));
         let line = line.ok_or(RefusedReason::NoRoute)?;
         let rules = self.rules.chains.as_ref().expect("there are goods");
         let metal = rules.belts.price(&line);
@@ -276,8 +304,7 @@ impl Sim {
     /// A short way over ground that has been seen, round everything that stands on it. Belts may
     /// cross. It is the shortest between the middles of the ends, so another could leave from a
     /// better side and save a tile or two.
-    fn find_line(&self, from: u32, to: Option<u32>, bend: Option<Point>) -> Option<Line> {
-        let start = self.tiles_of(from)?;
+    fn find_line(&self, start: Tiles, to: Option<u32>, bend: Option<Point>) -> Option<Line> {
         let end = match to {
             Some(to) => Some(self.tiles_of(to)?),
             None => None,
@@ -325,28 +352,28 @@ impl Sim {
         to: Option<u32>,
         bend: Option<(i32, i32)>,
     ) -> Result<(), RefusedReason> {
-        let plans = self.plan_belt(from, to, bend)?;
+        let plans = self.plan_belt(from, to, bend, None)?;
         self.may_lay(&plans)?;
-        self.put_belt(from, to, plans);
+        self.put_belt(from, to, plans, None);
         Ok(())
     }
 
     /// Lays a belt if it can, and says where it goes or would have gone. Finding a way is slow,
     /// so this looks for it only once.
     pub(crate) fn try_belt(&mut self, from: u32, to: Option<u32>) -> BeltRoute {
-        let plans = match self.plan_belt(from, to, None) {
+        let plans = match self.plan_belt(from, to, None, None) {
             Ok(plans) => plans,
             Err(why) => return BeltRoute::nowhere(why),
         };
         let route = plans.route();
         let refused = self.may_lay(&plans).err();
         if refused.is_none() {
-            self.put_belt(from, to, plans);
+            self.put_belt(from, to, plans, None);
         }
         BeltRoute { refused, ..route }
     }
 
-    fn put_belt(&mut self, from: u32, to: Option<u32>, plans: Plans) {
+    fn put_belt(&mut self, from: u32, to: Option<u32>, plans: Plans, split: Option<Split>) {
         let Plans { line, good, metal } = plans;
         let rules = self.rules.chains.as_ref().expect(KNOWN);
         let goods = rules.name(good);
@@ -367,6 +394,8 @@ impl Sim {
             flow: flow.expect(KNOWN),
             ready_on_step,
             line,
+            split,
+            is_passed: false,
         });
         self.salvage.metal -= metal;
         self.tell_chain(ChainEvent::BeltLaid {
@@ -401,22 +430,27 @@ impl Sim {
     }
 
     /// The metal that taking it up would give back now.
-    fn belt_refund(&self, line: &Line) -> u32 {
-        let rules = self.rules.chains.as_ref().expect(KNOWN);
-        if line.is_cut() {
-            0
-        } else {
-            rules.belts.price(line) * self.refund_percent() / 100
-        }
+    fn belt_refund(&self, belt: &Belt) -> u32 {
+        let rules = &self.rules.chains.as_ref().expect(KNOWN).belts;
+        let chains = self.chains.as_ref().expect(KNOWN);
+        chains.refund(
+            belt,
+            rules,
+            self.rules.splits.as_ref(),
+            self.refund_percent(),
+        )
     }
 
-    /// The belt must exist.
+    /// The belt must exist. A belt that leaves it keeps the way up to there.
     fn remove_belt(&mut self, id: u32) {
         let index = self.find_belt(id).expect(KNOWN);
+        let metal = self.belt_refund(&self.belts()[index]);
+        let step = self.clock.step;
+        let rules = &self.rules.chains.as_ref().expect(KNOWN).belts;
         let chains = self.chains.as_mut().expect(KNOWN);
         let belt = chains.belts.remove(index);
         chains.flows.remove_belt(belt.flow).expect(KNOWN);
-        let metal = self.belt_refund(&belt.line);
+        chains.hand_over(&belt, rules, step);
         self.salvage.metal += metal;
         let Point { x, y } = belt.line.middle();
         self.tell_chain(ChainEvent::BeltRemoved {
@@ -588,11 +622,8 @@ impl Sim {
     /// Call this whenever a belt may have been cut, been mended or become ready.
     fn belt_changed(&mut self, id: u32) {
         let step = self.clock.step;
-        let index = self.find_belt(id).expect(KNOWN);
         let chains = self.chains.as_mut().expect(KNOWN);
-        let belt = &chains.belts[index];
-        let carries = !belt.line.is_cut() && belt.ready_on_step <= step;
-        chains.flows.set_cut(belt.flow, !carries).expect(KNOWN);
+        chains.belt_changed(id, step);
     }
 }
 
@@ -631,6 +662,7 @@ impl Sim {
         for building in self.buildings_ready_now() {
             self.work_changed(building);
         }
+        self.watch_splits();
     }
 
     /// Only a direct hit cuts a belt, and only in one place. A shield over that place
@@ -818,7 +850,8 @@ impl Sim {
             goods_an_hour: chains.flows.goods_an_hour(belt.flow).unwrap_or(0),
             cuts: belt.line.cuts().map(spot).collect(),
             ready_at_step: belt.ready_on_step,
-            refund: self.belt_refund(&belt.line),
+            refund: self.belt_refund(belt),
+            split: self.split_view(belt),
         });
         let pad = rules.pad.goods.iter();
         Some(ChainsView {
@@ -828,6 +861,7 @@ impl Sim {
                 .map(|name| stock(chains.pad, name, rules.pad.holds))
                 .collect(),
             belts: belts.collect(),
+            split_metal: self.rules.splits.as_ref().map(|splits| splits.metal),
         })
     }
 
@@ -902,6 +936,11 @@ impl Sim {
         }
 
         ensure(chains.last_belt <= MOST_IDS, "the number of belts")?;
+        let split = |belt: &Belt| belt.split.is_some() || belt.is_passed;
+        ensure(
+            self.rules.splits.is_some() || !chains.belts.iter().any(split),
+            "belts that split",
+        )?;
         let mut last = 0;
         for (index, belt) in chains.belts.iter().enumerate() {
             let ends = [chains.flow_of(Some(belt.from)), chains.flow_of(belt.to)];
@@ -916,13 +955,17 @@ impl Sim {
                     && belt.line.is_sound()
                     && belt.ready_on_step <= step + rules.belts.steps_to_lay(&belt.line)
                     && !others.any(|other| other.flow == belt.flow)
-                    && good.is_ok_and(|good| flows.joins(belt.flow) == Ok((giver, taker, good)))
-                    && flows.is_cut(belt.flow)
-                        == Ok(belt.line.is_cut() || belt.ready_on_step > step),
+                    && good.is_ok_and(|good| flows.joins(belt.flow) == Ok((giver, taker, good))),
                 "a belt",
             )?;
             last = belt.id;
         }
+        chains.check_splits()?;
+        ensure(
+            (chains.belts.iter())
+                .all(|belt| flows.is_cut(belt.flow) == Ok(!chains.is_open(belt, step))),
+            "which belts are open",
+        )?;
         // Each one above is in the flows, and no two are the same. One more there could close a
         // loop with a belt laid later.
         ensure(

@@ -182,7 +182,7 @@ fn chains_that_make_no_sense_are_refused() {
             chains["belts"][0]["ready_on_step"] = json!(u32::MAX);
         }),
         // Its flow says otherwise.
-        ("a belt", |chains| {
+        ("which belts are open", |chains| {
             chains["belts"][0]["line"]["cuts"] = json!([1]);
         }),
         ("a belt", |chains| {

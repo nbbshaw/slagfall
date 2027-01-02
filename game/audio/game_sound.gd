@@ -228,6 +228,9 @@ static func sound_for(event: Dictionary) -> String:
 			return "crew_ordered"  # It answers as if it had been sent.
 		"site_broken":
 			return "building_broken" if event.crew == null else "building_removed"
+		"belt_passed_by":
+			# A cut is heard itself. Otherwise part of a line has run dry.
+			return "" if event.why == "cut" else "deposit_empty"
 		"gun_fired":
 			return "gun_fired_loaded" if event.get("loaded", false) else "gun_fired"
 		"hive_hurt_crew":

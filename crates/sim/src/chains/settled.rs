@@ -18,8 +18,9 @@ impl Chains {
         }
         for belt in &mut self.belts {
             belt.ready_on_step = belt.ready_on_step.min(step);
-            let cut = belt.line.is_cut();
-            self.flows.set_cut(belt.flow, cut).expect(KNOWN);
+        }
+        for index in 0..self.belts.len() {
+            self.belt_changed(self.belts[index].id, step);
         }
     }
 
@@ -73,12 +74,15 @@ impl Chains {
     ) -> Vec<(u32, Point)> {
         let reach = zone.size as i32 * rules.cut_radius_per_size;
         let mut cuts = Vec::new();
-        for belt in &mut self.belts {
+        let step = self.flows.step();
+        for index in 0..self.belts.len() {
+            let belt = &mut self.belts[index];
             let hit = belt.line.hit_by(zone.lands_at, reach);
             if let Some(hit) = hit.filter(|hit| !covered(hit.at)) {
                 belt.line.cut(&hit);
-                self.flows.set_cut(belt.flow, true).expect(KNOWN);
-                cuts.push((belt.id, hit.at));
+                let id = belt.id;
+                self.belt_changed(id, step);
+                cuts.push((id, hit.at));
             }
         }
         cuts
@@ -108,9 +112,9 @@ impl Chains {
         if mended == 0 {
             return None;
         }
-        let left = belt.line.cuts().len() as u32;
-        self.flows.set_cut(belt.flow, left > 0).expect(KNOWN);
-        Some((belt.id, mended, left))
+        let (id, left) = (belt.id, belt.line.cuts().len() as u32);
+        self.belt_changed(id, self.flows.step());
+        Some((id, mended, left))
     }
 
     /// Refuses saved chains that the rest of this file could not go on from.
@@ -163,12 +167,17 @@ impl Chains {
                     && !others.any(|other| other.flow == belt.flow)
                     && flows
                         .joins(belt.flow)
-                        .is_ok_and(|(giver, taker, _)| ends == [Some(giver), Some(taker)])
-                    && flows.is_cut(belt.flow) == Ok(belt.line.is_cut()),
+                        .is_ok_and(|(giver, taker, _)| ends == [Some(giver), Some(taker)]),
                 "a belt",
             )?;
             last = belt.id;
         }
+        self.check_splits()?;
+        ensure(
+            (self.belts.iter())
+                .all(|belt| flows.is_cut(belt.flow) == Ok(!self.is_open(belt, step))),
+            "which belts are open",
+        )?;
         ensure(
             flows.counts() == (1 + self.works.len(), self.belts.len()),
             "what the flows join",
