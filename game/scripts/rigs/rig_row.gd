@@ -29,7 +29,8 @@ var _places: Array[RigButton] = []
 var _ids: Array[int] = []
 ## Every rig by its id, and the health of a whole one.
 var _rigs: Dictionary[int, Dictionary] = {}
-var _max_health := 1
+## As the snapshot has them.
+var _all := {}
 
 
 func _init() -> void:
@@ -76,7 +77,7 @@ func clear() -> void:
 
 func show_rigs(rigs: Dictionary, chosen: Array[int]) -> void:
 	_make_places(maxi(rigs.most, rigs.all.size()))
-	_max_health = rigs.max_health
+	_all = rigs
 	_rigs.clear()
 	for rig: Dictionary in rigs.all:
 		_rigs[rig.id] = rig
@@ -106,8 +107,9 @@ func fit_words(width: float) -> void:
 	for index in _ids.size():
 		if _ids[index] != 0:
 			var rig := _rigs[_ids[index]]
-			var task := tr("rigs.short." + RigWords.state(rig, _max_health)) if with_tasks else ""
-			_places[index].show_rig(rig.id, task, RigWords.about(rig, _max_health), rig.health, _max_health)
+			var full := RigWords.full_health(rig, _all)
+			var task := tr("rigs.short." + RigWords.state(rig, full)) if with_tasks else ""
+			_places[index].show_rig(rig.id, task, RigWords.about(rig, full), rig.health, full)
 
 
 func _make_places(count: int) -> void:

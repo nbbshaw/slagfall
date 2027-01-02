@@ -1,13 +1,17 @@
 //! Carrying: metal counts only once a crew has brought it to the landing pad.
 
+mod fill_up;
 mod messages;
 mod rules;
+#[cfg(test)]
+mod tests;
 
 use serde::{Deserialize, Serialize};
 
 pub use messages::{CarryEvent, LoadView};
 pub use rules::CarryRules;
 
+use self::fill_up::SentTo;
 use crate::crews::Task;
 use crate::point::Point;
 use crate::salvage::Pile;
@@ -24,6 +28,9 @@ pub(crate) const VERSION: u32 = 1;
 pub(crate) struct Load {
     metal: u32,
     rare_metal: u32,
+    /// Only kept while trucks fill up by themselves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sent_to: Option<SentTo>,
 }
 
 impl Load {
@@ -73,8 +80,12 @@ impl Sim {
     }
 
     fn take_load(&mut self, index: usize) -> Load {
-        let loads = self.loads.as_mut();
-        loads.map_or(Load::default(), |loads| std::mem::take(&mut loads[index]))
+        let load = self.load_of(index);
+        if let Some(loads) = &mut self.loads {
+            loads[index].metal = 0;
+            loads[index].rare_metal = 0;
+        }
+        load
     }
 
     /// The most this crew can carry, with the truck it drives.
@@ -135,7 +146,7 @@ impl Sim {
     }
 
     /// After gathering, or once the pile is gone: a crew with a full load or nothing left to
-    /// gather takes home what it has.
+    /// gather takes home what it has, or fills up its truck first.
     pub(crate) fn stop_or_carry_home(&mut self, index: usize, pile: Option<u32>) {
         let load = self.load_of(index);
         if load.total() == 0 || (pile.is_some() && self.room(index) > 0) {
@@ -144,6 +155,17 @@ impl Sim {
             }
             return;
         }
+        if pile.is_none() && self.fill_up(index) {
+            return;
+        }
+        // It does not come back to a pile that it was not sent to.
+        let pile = pile.filter(|_| self.fills_up_at(index).is_none());
+        self.carry_home(index, pile);
+    }
+
+    /// Sends a crew home with its load, and then back to this pile.
+    fn carry_home(&mut self, index: usize, pile: Option<u32>) {
+        let load = self.load_of(index);
         if !self.send_crew(index, Task::Deliver { then: pile }, self.pad.at) {
             self.finish(index, FinishedReason::NoWayThere);
             return;
@@ -183,6 +205,30 @@ impl Sim {
         let left = self.clock.phase_ends - self.clock.step;
         let there = self.steps_to_walk(index, self.pad.at, pile);
         there.is_some_and(|there| 2 * (there + STEPS_PER_SECOND) <= left)
+    }
+
+    /// The same for a crew that is somewhere else. In calm it has all the time it wants, because
+    /// the player sees when it must leave.
+    fn can_work_and_be_back(&self, index: usize, pile: Point) -> bool {
+        if self.clock.phase == Phase::Fall {
+            return false;
+        }
+        let left = self.clock.phase_ends - self.clock.step;
+        !self.must_be_home() || self.trip(index, pile).is_some_and(|trip| trip <= left)
+    }
+
+    /// How many steps a crew needs to go to a pile, work there for a second and go home.
+    fn trip(&self, index: usize, pile: Point) -> Option<u32> {
+        let there = self.steps_to_walk(index, self.crews[index].at, pile)?;
+        let home = self.steps_to_walk(index, pile, self.pad.at)?;
+        Some(there.saturating_add(STEPS_PER_SECOND).saturating_add(home))
+    }
+
+    /// The pile a crew goes back to after an errand, if it is still there and there is time.
+    pub(crate) fn pile_to_return_to(&self, index: usize, pile: u32) -> Option<(u32, Point)> {
+        let mut piles = self.salvage.piles.iter();
+        let at = piles.find(|other| other.id == pile)?.at;
+        self.can_work_and_be_back(index, at).then_some((pile, at))
     }
 
     /// Whether something is lost by not being on the pad when this phase ends: a crew in a
@@ -248,13 +294,11 @@ impl Sim {
             return;
         };
         let load = &mut loads[index];
-        let rare_metal = load.rare_metal.min(most);
-        let metal = load.metal.min(most - rare_metal);
-        let rest = Load {
-            metal: load.metal - metal,
-            rare_metal: load.rare_metal - rare_metal,
-        };
-        *load = Load { metal, rare_metal };
+        let mut rest = *load;
+        load.rare_metal = load.rare_metal.min(most);
+        load.metal = load.metal.min(most - load.rare_metal);
+        rest.rare_metal -= load.rare_metal;
+        rest.metal -= load.metal;
         self.leave_on_ground(index, rest);
     }
 
@@ -313,6 +357,7 @@ impl Sim {
             rare_metal: load.rare_metal,
             most: self.most_load(index),
             leave_by_step: self.leave_by(index),
+            fills_up_at: self.fills_up_at(index),
         })
     }
 
@@ -334,7 +379,7 @@ impl Sim {
 
     /// Whether this crew has something to bring home.
     pub(crate) fn can_be_delivering(&self, index: usize) -> bool {
-        self.load_of(index) != Load::default()
+        self.load_of(index).total() > 0
     }
 
     /// The most that can lie in a pile that a crew dropped.
@@ -359,7 +404,13 @@ impl Sim {
             // Before metal has to be carried, `most` has no limit, and the sum may not fit.
             let may_hold = self.carry_rules().is_some() && self.crews[index].health > 0;
             let fits = || load.metal <= most && load.rare_metal <= most && load.total() <= most;
-            ensure(*load == Load::default() || (may_hold && fits()), "a load")?;
+            let is_empty = load.metal == 0 && load.rare_metal == 0;
+            ensure(is_empty || (may_hold && fits()), "a load")?;
+            let may_be_sent = |to: SentTo| self.fills_up() && self.had_pile(to.pile);
+            ensure(
+                load.sent_to.is_none_or(may_be_sent),
+                "where a truck was sent",
+            )?;
         }
         Ok(())
     }

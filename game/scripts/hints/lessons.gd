@@ -10,6 +10,7 @@ const MOVE_SHIELD := "move_shield"
 const BEACON := "beacon"
 const BUILD_GUN := "build_gun"
 const MEET_MACHINES := "meet_machines"
+const SEND_RIGS := "send_rigs"
 const MARCH := "march"
 const DRILL := "drill"
 const BELTS := "belts"
@@ -19,7 +20,7 @@ const NEW_SHIELD := "new_shield"
 const TREAT := "treat"
 const SPEED := "speed"
 const ALL: Array[String] = [GATHER, SHELTER, HOT_SLAG, REPAIR, MOVE_SHIELD, BEACON,
-		BUILD_GUN, MEET_MACHINES, MARCH, DRILL, BELTS, POWDER, CHARGE, NEW_SHIELD, TREAT, SPEED]
+		BUILD_GUN, MEET_MACHINES, SEND_RIGS, MARCH, DRILL, BELTS, POWDER, CHARGE, NEW_SHIELD, TREAT, SPEED]
 
 ## Warnings rather than lessons in how to do something. To have read one is enough.
 const TO_READ: Array[String] = [BUILD_GUN, MEET_MACHINES, MARCH, DRILL, POWDER]

@@ -33,11 +33,13 @@ pub enum TruckEvent {
         y: i32,
         metal: u32,
     },
+    /// With `back_to_pile`, the crew goes back to work there at once.
     TruckTaken {
         truck: u32,
         crew: u32,
         x: i32,
         y: i32,
+        back_to_pile: Option<u32>,
     },
     /// The crew got out, or is down, or the truck is broken.
     TruckLeft {
@@ -82,6 +84,9 @@ pub struct TrucksView {
     pub road_speed_percent: u32,
     pub open_speed_percent: u32,
     pub damage_per_size: u32,
+    /// Whether one that is not full goes on to other piles by itself. Left out if not.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub fill_up: bool,
     pub placed: Vec<TruckView>,
 }
 
