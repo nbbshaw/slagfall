@@ -93,8 +93,8 @@ func buttons() -> Array[Button]:
 	return []
 
 
-## Buttons that start to put something on the map, each with its price. The row of orders shows
-## them behind one Build button, or as they are while there is only one. Asked after every snapshot.
+## Buttons that start to put something on the map, each with its price. They stand
+## behind one Build button, each in its group in `BuildMenu.GROUPS`. Asked after every snapshot.
 func offers() -> Array[Button]:
 	return []
 

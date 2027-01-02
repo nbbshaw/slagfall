@@ -212,12 +212,10 @@ func _light_buttons() -> void:
 	_light(Lessons.SPEED, _hud.pace.get_node("%Speed4") if _speed_would_help() else null)
 
 
-## The button for something to put on the map, or the Build button while it is behind that one.
+## The button for something to put on the map, or the one to press first while that is out of sight.
 func _offer(button_name: String) -> Button:
 	var button: Button = _hud.orders.menu.find_child(button_name, true, false)
-	if button != null and button.get_parent() == _hud.orders.menu and not _hud.orders.menu.visible:
-		return _hud.orders.menu.opener
-	return button
+	return _hud.orders.menu.way_to(button) if button != null else null
 
 
 ## Glows once, in a calm with nothing left to do. An open hint, or something to pay for,

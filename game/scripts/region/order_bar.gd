@@ -62,6 +62,8 @@ var charged: Array = []
 var menu := BuildMenu.new()
 ## Holds the orders for a crew while the bar has no room for them.
 var crew_menu := WrapRow.new()
+## Holds the buttons for the groups of things to build, in a row above all others.
+var _tabs := Control.new()
 var build_shield := _new_button("BuildShield", "")
 
 ## For crews without a price of their own.
@@ -103,7 +105,13 @@ var _beam_from := 0
 
 
 func _ready() -> void:
-	for group: Control in [pace, _actions, _crew_orders, crews]:
+	_tabs.name = "BuildGroups"
+	_tabs.mouse_filter = MOUSE_FILTER_IGNORE
+	_tabs.hide()
+	add_child(_tabs)
+	for tab: Button in menu.tabs.values():
+		_tabs.add_child(tab)
+	for group: Control in [pace, _actions, _crew_orders, crews, _tabs]:
 		group.child_entered_tree.connect(_watch)
 		for button in group.get_children():
 			_watch(button)
@@ -133,6 +141,7 @@ func _ready() -> void:
 	menu.opened.connect(_on_menu_opened)
 	menu.refused.connect(refused.emit)
 	menu.visibility_changed.connect(_on_menu_changed)
+	menu.group_changed.connect(_on_menu_changed)
 	add_to_group(TextSize.GROUP)
 	get_viewport().size_changed.connect(refit)
 	refit()
@@ -327,6 +336,7 @@ func refit() -> void:
 	_set_off(unfold, "" if _has_crew() else tr("screen.crew.choose"))
 	var width := SafeArea.room(self).x
 	_rows = _narrow_rows(width) if width < WIDE else _wide_rows(width)
+	_add_tabs(width)
 	var showing := {}
 	for row in _rows:
 		for spec: Array in row:
@@ -338,6 +348,7 @@ func refit() -> void:
 	unfold.text = "screen.order.back" if unfold.button_pressed and not _folded else _last_words()
 	crews.visible = crews.get_children().any(func(button: Button) -> bool: return button in showing)
 	_actions.visible = menu.opener in showing or _cancel in showing
+	_tabs.visible = menu.has_tabs()
 	_crew_orders.visible = not _folded and _orders_for_crew().any(func(button: Button) -> bool: return button in showing)
 	pace.show_words(_with_words)
 	_show_crews()
@@ -347,6 +358,21 @@ func refit() -> void:
 			return maxf(most, ceilf(_height(spec[0]))), FINGER))
 	update_minimum_size()
 	queue_sort()
+
+
+## The groups of things to build, right below what is in the chosen one. Cancel joins them where it
+## has a row of its own, if there is room.
+func _add_tabs(width: float) -> void:
+	if not menu.has_tabs():
+		return
+	var specs := _shown(_tabs)
+	if _beam_from > 0 and _rows[0].size() == 1 and _rows[0][0][0] == _cancel and _needed(specs + _rows[0]) <= width:
+		specs += _rows.pop_front()
+		_beam_from -= 1
+	var per_row := specs.size() if _needed(specs) <= width else ceili(specs.size() / 2.0)
+	for from in range(0, specs.size(), per_row):
+		_rows.insert(from / per_row, specs.slice(from, from + per_row))
+		_beam_from += 1
 
 
 ## The speeds and the crews, above pause, More and the orders. What is only for the chosen crew
@@ -589,7 +615,7 @@ func _notification(what: int) -> void:
 
 
 func _place() -> void:
-	for group: Control in [pace, crews, _actions, _crew_orders]:
+	for group: Control in [pace, crews, _actions, _crew_orders, _tabs]:
 		fit_child_in_rect(group, Rect2(Vector2.ZERO, size))
 	var y := 0.0
 	for index in _rows.size():
