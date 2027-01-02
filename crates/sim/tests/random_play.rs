@@ -2048,10 +2048,9 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     let mut carried = Carried::default();
     if seed >= charges_end + RUNS_WITH_LOADS + RUNS_WITH_FIGHTERS && !against_hive {
         let text = content("lasting").replacen("\"on\": false,", "", 1);
-        let mut lasting: LastingRules = serde_json::from_str(&text).unwrap();
-        // Close to the pad, where most slag comes down, or hardly any is ever destroyed.
-        lasting.lost_property[0].least_tiles_away = 2;
-        rules.lasting = Some(lasting);
+        rules.lasting = Some(serde_json::from_str(&text).unwrap());
+        // Lost property can lie anywhere, and ordinary blasts hardly ever reach it.
+        rules.falls.blast_radius_per_size = 1536;
         rules.pad.health = 150;
         carried.upgrades = LastingUpgrade::ALL.map(|upgrade| (upgrade, 1)).into();
         carried.danger = 3;
