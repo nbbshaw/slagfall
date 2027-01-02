@@ -6,6 +6,7 @@ const SIZES: Array[Vector2i] = [Vector2i(360, 640), Vector2i(640, 360), Vector2i
 const DRILL := Vector2i(10240, 6912)
 const SHOP := Vector2i(10240, 9984)
 const PAD := Vector2i(8192, 8192)
+const OTHER_SHOP := Vector2i(12800, 8448)
 const GROUND := Vector2i(11776, 8448)
 
 
@@ -37,7 +38,9 @@ class ChainSim:
 		change({"belts": state.chains.belts + [second]})
 
 	func belt_ends(from: int) -> Array:
-		return [2] if from == 1 else [null]
+		if from != 1:
+			return [null]
+		return [2, 3] if state.buildings.placed.size() > 2 else [2]
 
 	func belt_route(from: int, to: Variant, bend: Variant) -> Dictionary:
 		var route := _line(from, to, bend)
@@ -53,6 +56,18 @@ class ChainSim:
 				metal -= 6
 				refused = "same_belt" if bend == null else "not_now" if state.phase == "salvage" and not belt.waits else null
 		return {"route": route, "tiles": 12, "metal": metal, "refund": 0, "moves": moves, "refused": refused}
+
+	func split_route(_belt: int, at: Vector2i, to: Variant, bend: Variant) -> Dictionary:
+		var route := [_corner(at), _corner(PAD if to == null else OTHER_SHOP)]
+		if bend != null:
+			route.insert(1, _corner(bend))
+		return {"route": route, "tiles": 5, "metal": 4, "refund": 0, "moves": null, "refused": null}
+
+	## A second workshop, which takes sulphur too.
+	func add_other_shop() -> void:
+		state.buildings.placed.append(_building(3, "powder_workshop", OTHER_SHOP))
+		state.chains.works.append({"building": 3, "makes": "powder", "state": "stopped", "lacks": "sulphur", "stocks": []})
+		change({"split_metal": 1})
 
 	## Answers as the simulation does, unless it refuses.
 	func send(sent: Dictionary) -> Array:
@@ -414,6 +429,98 @@ func test_a_short_belt_can_be_taken_hold_of() -> void:
 	await _frames()
 	_check(_feature()._from == 1 and _feature()._dragging == ChainsFeature.Drag.NOTHING and _feature().spot.get("moves") == null,
 			"on the building, a new one starts: %s" % _feature().spot)
+
+
+func test_a_belt_splits_by_a_drag_to_another_end() -> void:
+	for moves: bool in [false, true]:
+		var sim := _new_chain_run()
+		sim.add_other_shop()
+		sim.change({"wait_and_move": moves})
+		sim.lay()
+		_show(sim)
+		await _tap_in_build("Belt")
+		_check("or belt" in _said(), "it says that a belt will do: " + _said())
+		var looking := _camera.looking_at()
+		var middle := _camera.unproject_position(_feature()._belts[1].middle)
+		await _drag([middle, _at(GROUND)])
+		await _frames()
+		_check(_camera.looking_at() == looking, "the map stays")
+		if moves:
+			_check(_feature().spot.get("moves") == 1 and _text("LayBelt").begins_with("Move belt"), "over the ground it moves")
+		else:
+			_check(_feature().spot.is_empty() and "where else" in _said() and _disabled("LayBelt"), "the ground is no end: " + _said())
+		await _press_key(KEY_ESCAPE)
+		await _tap_in_build("Belt")
+		await _drag([middle, _at(GROUND), _at(OTHER_SHOP)])
+		await _frames()
+		_check(_feature().spot.get("to") == 3 and _feature().spot.get("leaves") == 1, "over another end it splits: %s" % _feature().spot)
+		_check(_text("LayBelt").begins_with("Split belt") and "4 metal" in _text("LayBelt"), "the button says so: " + _text("LayBelt"))
+		_check("from here, with some of the sulphur" in _said(), "and the words: " + _said())
+		await _tap(_centre("LayBelt"))
+		await _frames()
+		var sent := sim.command
+		_check(sent.get("type") == "split_belt" and sent.belt == 1 and sent.to == 3 and not sent.has("bend_x") and not sent.has("from"),
+				"and orders it: %s" % sent)
+		_check(Vector2(sent.get("x", 0), sent.get("y", 0)).distance_to(Ground.to_units(_feature()._belts[1].middle)) < 300, "at the finger")
+
+
+func test_a_belt_splits_by_taps_and_bends() -> void:
+	var sim := _new_chain_run()
+	sim.add_other_shop()
+	sim.lay()
+	_show(sim)
+	await _tap_in_build("Belt")
+	await _tap(_camera.unproject_position(_feature()._belts[1].middle))
+	await _frames()
+	_check(_feature()._split == 1 and "where else" in _said(), "a tap on the belt starts: " + _said())
+	await _tap(_at(SHOP))
+	await _frames()
+	_check(_feature().spot.is_empty(), "not to where it goes already")
+	await _press_key(KEY_ESCAPE)
+	await _tap_in_build("Belt")
+	await _tap(_camera.unproject_position(_feature()._belts[1].middle))
+	await _tap(_at(OTHER_SHOP))
+	await _frames()
+	_check(_feature().spot.get("leaves") == 1, "a tap on the end plans it: %s" % _feature().spot)
+	await _drag([_camera.unproject_position(_feature()._plan.middle), _at(GROUND)])
+	await _frames()
+	_check(_feature().spot.get("bend") != null and _feature().spot.leaves == 1, "the new one bends")
+	await _tap(_centre("LayBelt"))
+	await _frames()
+	_check(sim.command.get("type") == "split_belt" and sim.command.has("bend_x"), "and is laid so: %s" % sim.command)
+	_feature().start_placing()
+	sim.change({"belts": []})
+	await _tap(_at(DRILL))
+	_show(sim)
+	_check(_feature()._split == 0, "a building starts a whole belt")
+
+
+func test_no_split_while_that_is_off_or_in_the_salvage() -> void:
+	var sim := _new_chain_run()
+	sim.add_other_shop()
+	sim.lay()
+	sim.change({"wait_and_move": true})
+	sim.state.phase = "salvage"
+	_show(sim)
+	await _tap_in_build("Belt")
+	_check("or belt" not in _said(), "no word of it: " + _said())
+	await _drag([_camera.unproject_position(_feature()._belts[1].middle), _at(OTHER_SHOP)])
+	await _frames()
+	_check(_feature()._split == 0 and _feature().spot.get("to") == 2, "a drag only moves: %s" % _feature().spot)
+	_feature().clear()
+	_check(_feature()._plan == null and _feature()._old_way == 0, "leaving the run in the middle of it is fine")
+
+
+func test_a_move_that_changes_nothing_says_so() -> void:
+	var sim := _new_chain_run()
+	sim.lay()
+	sim.change({"wait_and_move": true})
+	_show(sim)
+	_feature()._from = 1
+	var route := {"refused": "same_belt", "moves": 1, "bend": Vector2i(1, 1)}
+	_check(_feature()._why_not(route) == tr("chains.same_way"), "it doesn't ask for the drag that it got")
+	route.bend = null
+	_check("Drag its middle" in _feature()._why_not(route), "but it does before")
 
 
 func test_the_old_way_looks_unlike_the_plan() -> void:
