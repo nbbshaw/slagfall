@@ -148,6 +148,7 @@ func add_feature(feature: RegionFeature) -> void:
 	feature.camera = _camera
 	feature.order_given.connect(_on_command_given)
 	feature.notice_wanted.connect(_say)
+	feature.news_wanted.connect(func(words: String) -> void: _add_news.call_deferred(words))
 	_features.add_child(feature)
 	for button in feature.buttons():
 		if feature is StagesFeature or feature is FinishFeature:
@@ -362,6 +363,7 @@ func _show_snapshot() -> void:
 	_hud.orders.crew_notes = notes
 	_hud.orders.crews_to_move = _features.crews_to_move()
 	_orders.crews_to_move = _hud.orders.crews_to_move
+	_hud.orders.short_notes = _features.short_notes()
 	_hud.show_snapshot(snapshot, _sim.steps_per_second())
 	_on_choice_changed()
 
@@ -613,6 +615,12 @@ func _say(words: String) -> void:
 	if words == tr("screen.refused.not_enough_metal") and _sim.is_running():
 		words = " ".join([words, IdleCrews.advice(_sim.snapshot())]).strip_edges()
 	_hud.notice.show_notice(words)
+
+
+## At the end of a run, its report says all that still matters.
+func _add_news(words: String) -> void:
+	if not _run_over:
+		_hud.notice.add_news(words)
 
 
 ## Shows everything that is stored, or without goods only what the rare metal is for.

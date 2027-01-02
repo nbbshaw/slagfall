@@ -2,7 +2,7 @@
   "seed": 5,
   "land": "generated",
   "steps": 2200,
-  "checksum": "ab4a315e40bc2a7e",
+  "checksum": "1bdf7d3656ec591f",
   "rules": {
     "phases": {
       "calm_seconds": [
@@ -128,6 +128,7 @@
       "lobber": {
         "points": 2,
         "gap_seconds": 2,
+        "comes_through_a_fall": true,
         "ignores": [],
         "numbers": {
           "health": 50,

@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 pub use messages::{TruckEvent, TruckOrder, TruckView, TrucksView};
 pub use rules::TruckRules;
 
-use crate::crews::Task;
+use crate::crews::{Job, Task};
 use crate::falls::Zone;
 use crate::point::Point;
 use crate::save::{ensure, is_on_map};
@@ -67,7 +67,14 @@ impl Sim {
                 if found.health == 0 {
                     return Err(RefusedReason::TruckBroken);
                 }
-                self.order_crew(crew, Task::TakeTruck { truck }, found.at)
+                let at = found.at;
+                let index = self.crews.iter().position(|other| other.id == crew);
+                let job = index.and_then(|index| match self.fills_up_at(index) {
+                    // The player never chose that pile, so this order ends the work there.
+                    Some(_) => Some(Job::BringHome),
+                    None => self.crews[index].task.job(),
+                });
+                self.order_crew(crew, Task::TakeTruck { truck, job }, at)
             }
             TruckOrder::LeaveTruck { crew } => {
                 if !self.crews.iter().any(|other| other.id == crew) {
@@ -146,8 +153,8 @@ impl Sim {
         self.rules.trucks.as_ref()
     }
 
-    /// For a crew that has reached a truck to drive it.
-    pub(crate) fn get_in(&mut self, index: usize, id: u32) {
+    /// For a crew that has reached a truck to drive it. It then goes on with its job.
+    pub(crate) fn get_in(&mut self, index: usize, id: u32, job: Option<Job>) {
         // Turning one crew away can send it to the shelter, and then the next one arrives here
         // before it is turned away too.
         let truck = self.find_truck(id).expect("no truck ever goes");
@@ -167,15 +174,40 @@ impl Sim {
         let truck = truck.expect("no truck ever goes");
         truck.driver = Some(crew);
         let Point { x, y } = truck.at;
+        let back_to = match job {
+            Some(Job::Gather { pile }) => self.pile_to_return_to(index, pile),
+            _ => None,
+        };
         self.tell_truck(TruckEvent::TruckTaken {
             truck: id,
             crew,
             x,
             y,
+            back_to_pile: back_to.map(|(pile, _)| pile),
         });
         self.turn_away(id, FinishedReason::TruckTaken, |task| {
             matches!(task, Task::TakeTruck { .. } | Task::RepairTruck { .. })
         });
+        self.go_on_with(index, job, back_to);
+    }
+
+    /// A crew whose pile is gone takes home what it has, or stops. Without time to go back, it
+    /// takes shelter.
+    fn go_on_with(&mut self, index: usize, job: Option<Job>, back_to: Option<(u32, Point)>) {
+        match (job, back_to) {
+            (None, _) => {}
+            (Some(_), Some((pile, at))) => {
+                if !self.send_crew(index, Task::Gather { pile }, at) {
+                    self.finish(index, FinishedReason::NoWayThere);
+                }
+            }
+            (Some(Job::Gather { pile }), None) if self.is_pile(pile) => {
+                self.send_crew(index, Task::Shelter, self.pad.at);
+                self.arrivals();
+            }
+            (Some(Job::Gather { .. }), None) => self.stop_or_carry_home(index, None),
+            (Some(Job::BringHome), None) => self.bring_home(index),
+        }
     }
 
     /// Does nothing for a crew on foot. One on its way goes on without the truck.
@@ -194,7 +226,12 @@ impl Sim {
         });
         if let Some(index) = self.crews.iter().position(|other| other.id == crew) {
             self.drop_what_is_too_much(index);
-            self.find_new_way(index);
+            if self.fills_up_at(index).is_some() {
+                // Only a truck goes on to piles by itself.
+                self.stop_or_carry_home(index, None);
+            } else {
+                self.find_new_way(index);
+            }
         }
     }
 
@@ -203,6 +240,9 @@ impl Sim {
         let index = self.crews.iter().position(|crew| crew.id == driver);
         let index = index.expect("the driver is a crew");
         self.drop_load(index);
+        if self.fills_up_at(index).is_some() {
+            self.finish(index, FinishedReason::TruckBroken);
+        }
         self.get_out(driver);
         if matches!(self.crews[index].task, Task::Deliver { .. }) {
             self.finish(index, FinishedReason::TruckBroken);
@@ -213,7 +253,7 @@ impl Sim {
     fn turn_away(&mut self, id: u32, why: FinishedReason, stops: impl Fn(Task) -> bool) {
         for index in 0..self.crews.len() {
             let task = self.crews[index].task;
-            let is_here = matches!(task, Task::TakeTruck { truck } | Task::RepairTruck { truck }
+            let is_here = matches!(task, Task::TakeTruck { truck, .. } | Task::RepairTruck { truck }
                 if truck == id);
             if is_here && stops(task) {
                 self.finish(index, why);
@@ -337,6 +377,7 @@ impl Sim {
             road_speed_percent: rules.road_speed_percent,
             open_speed_percent: rules.open_speed_percent,
             damage_per_size: rules.damage_per_size,
+            fill_up: self.must_carry() && self.fills_up(),
             placed: trucks.placed.iter().map(view).collect(),
         })
     }
