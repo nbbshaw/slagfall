@@ -10,7 +10,7 @@ use fall_loop::{content, fall_loop_rules};
 use shipped::shipped_rules;
 use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
-    BuildingRules, Carried, CarryEvent, CarryRules, ChainEvent, ChainOrder, ChainRules,
+    BuildingRules, Carried, CarryEvent, CarryRules, ChainEvent, ChainOrder, ChainRules, Changes,
     ChargeEvent, ChargeOrder, ChargeRules, ColdRules, Command, CrewSight, CrewView, DustRules,
     EnemyKind, EnemyKindsRules, EnemyRules, Event, EventKind, FallKind, FetchingEvent,
     FetchingOrder, FetchingRules, FighterEvent, FighterOrder, FighterRules, FighterView,
@@ -1025,6 +1025,12 @@ fn with_stores(mut rules: Rules) -> Rules {
         kind.work.batch_seconds = 1;
     }
     rules.stores = Some(stores);
+    // Metal spent on them means fewer storehouses and belts, and the other runs have them.
+    for part in rules.upgrades.iter_mut().flat_map(|all| &mut all.parts) {
+        if matches!(part.changes, Changes::Gun { .. } | Changes::Fighter { .. }) {
+            part.on = false;
+        }
+    }
     rules
 }
 
