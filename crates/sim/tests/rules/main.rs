@@ -16,6 +16,7 @@ mod climber;
 mod clock;
 mod content;
 mod crews;
+mod danger;
 mod enemy_kinds;
 mod falls;
 mod fetching;

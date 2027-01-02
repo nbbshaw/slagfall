@@ -144,6 +144,18 @@ pub struct Rules {
 /// even gathering everything from the heaviest falls gives about 1.1 billion metal.
 pub(crate) const MOST: u32 = 10_000;
 
+/// How much danger may add to a number, in percent of it. The sums above have room for that.
+pub(crate) const MOST_FROM_DANGER: u32 = 200;
+
+/// This many percent more, to the nearest whole number. Half a one counts as one.
+pub(crate) fn more_by(percent: u32, number: u32) -> u32 {
+    number + (number * percent + 50) / 100
+}
+
+pub(crate) fn is_zero(number: &u32) -> bool {
+    *number == 0
+}
+
 impl Rules {
     /// The content files, without `.json`.
     pub const FILES: [&str; 42] = [
@@ -383,6 +395,10 @@ impl Rules {
         if let Some(lengths) = &self.lengths {
             let result = lengths.check(self);
             result.map_err(|why| format!("lengths.json: {why}"))?;
+        }
+        if let Some(lasting) = &self.lasting {
+            let result = lasting.check_danger(self);
+            result.map_err(|why| format!("lasting.json: {why}"))?;
         }
         Ok(())
     }

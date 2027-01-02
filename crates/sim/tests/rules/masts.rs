@@ -13,7 +13,7 @@ const USUAL: u32 = 100;
 const SOONER: u32 = 300;
 
 /// Every zone starts out rough, and a mast costs hardly anything and is ready after 5 seconds.
-fn mast_rules() -> Rules {
+pub(super) fn mast_rules() -> Rules {
     let mut rules = with_buildings(rules());
     rules.falls.rough = Some(RoughRules {
         first_fall: 1,
@@ -103,7 +103,7 @@ fn run_to(sim: &mut Sim, step: u32) -> Vec<Event> {
 }
 
 /// Puts a mast up outside the pad, and says where its middle is.
-fn put_up(sim: &mut Sim) -> (i32, i32) {
+pub(super) fn put_up(sim: &mut Sim) -> (i32, i32) {
     if sim.step() == 0 {
         earn(sim);
     }

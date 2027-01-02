@@ -296,10 +296,7 @@ impl Sim {
                         dropped.max(rare_metal),
                     )
                 }
-                size => (
-                    size * rules.metal_per_size,
-                    size * rules.rare_metal_per_size[0],
-                ),
+                size => (size * rules.metal_per_size, rules.rare_metal_in(size, 0)),
             };
             ensure(
                 pile.metal <= metal && pile.rare_metal <= rare_metal,
@@ -322,9 +319,6 @@ impl Sim {
 
 /// The most rare metal a pile of slag can hold with this many cooling steps left.
 fn most_rare_metal(pile: &Pile, heat: u32, rules: &Rules) -> u32 {
-    let steps = &rules.salvage.rare_metal_per_size;
-    match heat {
-        0 => 0,
-        left => pile.size * steps[steps.len() - left as usize],
-    }
+    let steps = rules.salvage.rare_metal_per_size.len() as u32;
+    rules.salvage.rare_metal_in(pile.size, steps - heat)
 }

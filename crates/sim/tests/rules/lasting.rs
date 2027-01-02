@@ -11,12 +11,12 @@ use LastingUpgrade::{GracePeriod, LongerForm, LostProperty};
 
 const SPARED_STEPS: u32 = 10 * STEPS_PER_SECOND;
 
-fn lasting() -> LastingRules {
+pub(super) fn lasting() -> LastingRules {
     let text = content("lasting").replacen("\"on\": false,", "", 1);
     serde_json::from_str(&text).unwrap()
 }
 
-fn with_lasting(mut rules: Rules) -> Rules {
+pub(super) fn with_lasting(mut rules: Rules) -> Rules {
     rules.lasting = Some(lasting());
     rules
 }
@@ -30,7 +30,7 @@ fn deadly() -> Rules {
 }
 
 /// Nothing ever harms the pad.
-fn harmless() -> Rules {
+pub(super) fn harmless() -> Rules {
     let mut rules = with_lasting(rules());
     rules.pad.damage_per_size = 0;
     rules
@@ -44,7 +44,7 @@ fn having(upgrades: &[LastingUpgrade]) -> Carried {
     }
 }
 
-fn start(seed: u64, rules: Rules, carried: Carried) -> Sim {
+pub(super) fn start(seed: u64, rules: Rules, carried: Carried) -> Sim {
     Sim::start_with(seed, rules, Region::flat(), carried).unwrap()
 }
 
@@ -52,7 +52,7 @@ fn view(sim: &Sim) -> LastingView {
     sim.snapshot().lasting.unwrap()
 }
 
-fn to_the_end(sim: &mut Sim) -> Vec<Event> {
+pub(super) fn to_the_end(sim: &mut Sim) -> Vec<Event> {
     let mut events = Vec::new();
     while sim.outcome().is_none() {
         events.extend(sim.advance());
@@ -171,7 +171,7 @@ fn the_snapshot_shows_how_long_the_outpost_is_spared() {
     assert!(view(&sim).spared_until_step.is_none());
 }
 
-fn with_waves(mut rules: Rules) -> Rules {
+pub(super) fn with_waves(mut rules: Rules) -> Rules {
     let text = content("waves").replacen("\"on\": false,", "", 1);
     let mut waves: WaveRules = serde_json::from_str(&text).unwrap();
     waves.first_fall = 2;
@@ -837,6 +837,11 @@ fn numbers_out_of_range_are_refused() {
     for change in [
         (|all| all.most_choices = 0) as fn(&mut LastingRules),
         |all| all.wins_before_harder = 0,
+        |all| all.danger.waves_percent = 101,
+        |all| all.danger.rare_metal_percent = 101,
+        |all| all.danger.steps_for_slag = 0,
+        // Three versions make three steps, and no danger may triple anything more than that.
+        |all| all.danger.waves_percent = 67,
         |all| all.causes.crews_down = 0,
         |all| all.grace_period[0].health_percent = 0,
         |all| all.grace_period[0].health_percent = 101,

@@ -2,7 +2,7 @@ use super::scouting::hiding_rules;
 use super::*;
 use crate::fall_loop::content;
 use slagfall_planet::{SiteKind, TilePos};
-use slagfall_sim::{DepositRules, Land, LandGoods, WallRules};
+use slagfall_sim::{Carried, DepositRules, Land, LandGoods, WallRules};
 
 /// The middle of the pad, which stands on tile 32, 32 of flat land.
 const PAD: i32 = 32 * 256 + 128;
@@ -48,10 +48,14 @@ pub(super) fn rich(rules: Rules) -> Sim {
     rich_on(1, rules)
 }
 
-pub(super) fn rich_on(seed: u64, mut rules: Rules) -> Sim {
+pub(super) fn rich_on(seed: u64, rules: Rules) -> Sim {
+    rich_with(seed, rules, Carried::default())
+}
+
+fn rich_with(seed: u64, mut rules: Rules, carried: Carried) -> Sim {
     rules.crews.speed_per_second = MAP_SIZE;
     rules.crews.gather_per_second = 40;
-    let mut sim = sim_with(seed, rules);
+    let mut sim = Sim::start_with(seed, rules, Region::flat(), carried).unwrap();
     let pile = sim.snapshot().piles[0].id;
     give(&mut sim, Order::Gather { crew: 1, pile });
     while sim.snapshot().metal < 40 {
@@ -104,7 +108,11 @@ pub(super) fn whole_line(rules: Rules) -> Sim {
 }
 
 pub(super) fn whole_line_on(seed: u64, rules: Rules) -> Sim {
-    let mut sim = rich_on(seed, rules);
+    whole_line_with(seed, rules, Carried::default())
+}
+
+pub(super) fn whole_line_with(seed: u64, rules: Rules, carried: Carried) -> Sim {
+    let mut sim = rich_with(seed, rules, carried);
     for order in [
         place("sulphur_drill", DRILL),
         place("powder_workshop", SHOP),
