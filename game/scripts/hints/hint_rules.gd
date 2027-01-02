@@ -21,6 +21,7 @@ const PATIENCE: Dictionary[String, float] = {
 	Lessons.DRILL: 5.0,
 	Lessons.BELTS: 5.0,
 	Lessons.POWDER: 2.0,
+	Lessons.CHARGE: 5.0,
 }
 ## The step of heat of slag that has just landed, which is drawn white.
 const WHITE_HOT := 3
@@ -35,6 +36,8 @@ const TIME_TO_MOVE := 5.0
 const REPAIR_WORDS := "hints.repair"
 ## The words for a player who has to let go of a crew first.
 const LET_GO_WORDS := "hints.move_shield.let_go"
+## The words for a player who has chosen a crew that can go for a charge.
+const CHARGE_WORDS := "hints.charge"
 ## The goods that the words about the supply line name.
 const DUG := "sulphur"
 const MADE := "powder"
@@ -69,12 +72,13 @@ static func lesson(snapshot: Dictionary, chosen_crew: int, in_sight: Callable, s
 	match snapshot.phase:
 		"calm":
 			fitting = [_meet_machines(snapshot), _gather(snapshot, chosen_crew, in_sight), _build_gun(snapshot),
-					_repair(snapshot, chosen_crew), _belts(snapshot), _powder(snapshot), _drill(snapshot, in_sight)]
+					_repair(snapshot, chosen_crew), _belts(snapshot), _powder(snapshot),
+					_charge(snapshot, chosen_crew), _drill(snapshot, in_sight)]
 		"warning":
 			fitting = [_shelter(snapshot, chosen_crew)]
 		"salvage":
 			fitting = [_meet_machines(snapshot), _hot_slag(snapshot, in_sight), _build_gun(snapshot),
-					_powder(snapshot)]
+					_powder(snapshot), _charge(snapshot, chosen_crew)]
 	for hint in fitting:
 		if not hint.is_empty():
 			return hint
@@ -242,15 +246,34 @@ static func _belts(snapshot: Dictionary) -> Dictionary:
 	return {}
 
 
-## What powder is good for, once there is some. Both uses can be switched off.
+## What powder does for guns, once there is some. What it does for crews comes with `_charge`.
 static func _powder(snapshot: Dictionary) -> Dictionary:
-	if Lessons.knows(Lessons.POWDER) or not snapshot.has("chains") or not snapshot.has("charges"):
+	if Lessons.knows(Lessons.POWDER) or not snapshot.has("chains"):
 		return {}
-	var loads_guns: bool = snapshot.get("buildings", {}).get("kinds", []).any(
-			func(kind: Dictionary) -> bool: return kind.has("powder"))
-	if loads_guns and snapshot.chains.pad.any(func(stock: Dictionary) -> bool: return stock.goods == MADE and stock.count > 0):
-		return _hint(Lessons.POWDER, "hints.powder", {}, {})
-	return {}
+	var gun := ChargeWords.gun_with_powder(snapshot)
+	if gun.is_empty() or not snapshot.chains.pad.any(func(stock: Dictionary) -> bool: return stock.goods == MADE and stock.count > 0):
+		return {}
+	var hint := _hint(Lessons.POWDER, "hints.powder", {"times": GunWords.times(gun)}, {})
+	hint.why = ["hints.powder.does"]
+	return hint
+
+
+## How to get a charge, once there is enough powder besides what waits for the guns.
+static func _charge(snapshot: Dictionary, chosen_crew: int) -> Dictionary:
+	if Lessons.knows(Lessons.CHARGE) or not snapshot.has("charges"):
+		return {}
+	var charges: Dictionary = snapshot.charges
+	if ChargeWords.held(null, snapshot) < charges.get("kept_for_guns", 0) + charges.goods_each:
+		return {}
+	var can_go: Array = snapshot.crews.filter(func(crew: Dictionary) -> bool:
+		return _is_up(crew) and crew.id not in charges.crews and crew.get("food", "") != "resting")
+	if can_go.is_empty():
+		return {}
+	var chosen := can_go.any(func(crew: Dictionary) -> bool: return crew.id == chosen_crew)
+	var hint := _hint(Lessons.CHARGE, CHARGE_WORDS if chosen else "hints.charge.choose",
+			{"times": charges.gather_times, "rare": charges.least_rare_metal}, {})
+	hint.why = ["hints.charge.does", "hints.charge.rich"]
+	return hint
 
 
 ## The kind of building that makes these goods, or nothing.
