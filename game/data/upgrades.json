@@ -91,7 +91,7 @@
     {
       "name": "magnet_beacon",
       "metal": 60,
-      "rare_metal": 15,
+      "rare_metal": 5,
       "changes": { "beacon": { "reach_percent": 150 } }
     }
   ]
