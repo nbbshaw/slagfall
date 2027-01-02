@@ -341,7 +341,8 @@ func test_meet_the_machines() -> void:
 			["idle", Vector2i(4000, 8700), null, false], ["gather", Vector2i(4000, 8400), null, false],
 			["set_up_building", Vector2i(4000, 9000), {"setup_steps_left": 9}, true],
 			["shelter", Vector2i(8192, 8192), {}, true], ["shelter", Vector2i(8192, 8192), {"setup_steps_left": 9}, false],
-			["shelter", Vector2i(8192, 8192), {"health": 0}, false], ["shelter", Vector2i(8192, 8192), {"y": 11000}, false]]:
+			["shelter", Vector2i(8192, 8192), {"health": 0}, false], ["shelter", Vector2i(8192, 8192), {"y": 11000}, false],
+			["shelter", Vector2i(8192, 8192), {"y": 11000, "reach": 2826}, true]]:
 		crew.merge({"task": case[0], "target_x": case[1].x, "target_y": case[1].y}, true)
 		_fake.state.buildings.placed = [] if case[2] == null else [gun.merged(case[2], true)]
 		_check((HintRules._meet_machines(_fake.snapshot()).is_empty()) == case[3], "defended or not: %s" % [case])

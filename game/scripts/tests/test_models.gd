@@ -156,12 +156,44 @@ func test_upgraded_buildings() -> void:
 	Looks.models = false
 
 
-## Every part for a building that the game offers has its own look.
+func test_upgraded_guns() -> void:
+	var gun := {"kind": "ground_gun", "x": 8192, "y": 8192, "width": 1, "depth": 1, "health": 40, "max_health": 40, "ready_at_step": 0,
+			"setup_steps_left": 0, "carried_by": null, "target": null, "reach": 2048}
+	var looks := {"": ["top", "base"], "heavy_barrel": ["top_heavy", "base"], "long_barrel": ["top_long", "base"], "armored_mount": ["top_heavy", "base_armored"]}
+	Looks.models = true
+	var shape := GunShape.new(gun, 2048)
+	for upgrade: String in looks:
+		shape.update(gun, 0, 10, upgrade)
+		_check(shape._finished_top.path == GunShape.MODEL + looks[upgrade][0] + ".glb" and shape._model.path == GunShape.MODEL + looks[upgrade][1] + ".glb",
+				"a gun with '%s' shows %s on %s" % [upgrade, shape._finished_top.path, shape._model.path])
+		shape.update(gun.merged({"setup_steps_left": 50}, true), 0, 10, upgrade)
+		_check(shape._model.path == GunShape.MODEL + "packed.glb" and not shape._top.visible, "packed, it looks like any other")
+		shape.update(gun.merged({"health": 0}, true), 0, 10, upgrade)
+		_check(shape._model.path == GunShape.MODEL + "broken.glb", "and broken too")
+	var ring := shape._reach_ring
+	shape.update(gun, 0, 10)
+	_check(shape._reach_ring == ring, "the ring stays while it shoots as far")
+	shape.update(gun.merged({"reach": 2826}, true), 0, 10, "long_barrel")
+	_check(shape._reach_ring != ring and shape._reach_ring.get_aabb().size.x > ring.get_aabb().size.x, "a long barrel gets a wider ring")
+	shape.free()
+	Looks.models = false
+	var plain := GunShape.new(gun, 2048)
+	var sizes := {}
+	for upgrade: String in ["", "heavy_barrel", "long_barrel"]:
+		plain.update(gun, 0, 10, upgrade)
+		sizes[plain._barrel.scale] = true
+	_check(sizes.size() == 3, "the plain barrel has a shape for each too")
+	plain.free()
+
+
+## Every part for a building or a gun that the game has comes with its own look.
 func test_every_building_upgrade_has_a_model() -> void:
 	var rules: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/upgrades.json"))
 	for part: Dictionary in rules.parts:
 		if "building" in part.changes:
 			_check(ResourceLoader.exists(BuildingShape.UPGRADED.get(part.name, "")), part.name + " has a model")
+		elif "gun" in part.changes:
+			_check(ResourceLoader.exists(GunShape.MODEL + GunShape.TOPS.get(part.name, "none") + ".glb"), part.name + " has a model")
 
 
 func _fit(sim: FakeSim, on: String, upgrade: String) -> void:

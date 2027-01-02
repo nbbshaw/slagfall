@@ -22,8 +22,11 @@ var is_used := false:
 var is_open := false
 var opener := RigButton.new(true)
 var all := Button.new()
+## Takes the place of `all` while one rig is chosen that something can be fitted to.
+var upgrade := Button.new()
 var close := Button.new()
 
+var _offers_upgrade := false
 var _places: Array[RigButton] = []
 ## By place, the id of the rig that has it, or 0.
 var _ids: Array[int] = []
@@ -39,13 +42,18 @@ func _init() -> void:
 	opener.name = "Rigs"
 	all.name = "AllRigs"
 	all.text = "rigs.all"
+	upgrade.name = "UpgradeRig"
+	upgrade.text = "upgrades.upgrade"
+	upgrade.toggle_mode = true
+	upgrade.theme_type_variation = &"ChoiceButton"
+	KeyBindings.add_hint(upgrade, &"upgrade")
 	close.name = "CloseRigs"
 	close.text = "rigs.close"
 	opener.pressed.connect(func() -> void: open(not is_open))
 	all.pressed.connect(all_pressed.emit)
 	close.pressed.connect(open.bind(false))
 	add_child(opener)
-	for button: Button in [all, close]:
+	for button: Button in [all, upgrade, close]:
 		button.focus_mode = Control.FOCUS_ACCESSIBILITY
 		add_child(button)
 	_make_places(LEAST_PLACES)
@@ -69,14 +77,29 @@ func opener_width() -> float:
 	return maxf(opener.width_for(opener.words), OrderBar.FINGER)
 
 
+## The button after the rigs.
+func last() -> Button:
+	return upgrade if _offers_upgrade else all
+
+
+## Whether there is an upgrade for the one chosen rig, and whether the player is looking at it.
+func offer_upgrade(on: bool, is_seen: bool) -> void:
+	upgrade.set_pressed_no_signal(is_seen)
+	if _offers_upgrade != on:
+		_offers_upgrade = on
+		changed.emit()
+
+
 func clear() -> void:
 	_ids.fill(0)
+	_offers_upgrade = false
 	open(false)
 	is_used = false
 
 
 func show_rigs(rigs: Dictionary, chosen: Array[int]) -> void:
 	_make_places(maxi(rigs.most, rigs.all.size()))
+	_offers_upgrade = _offers_upgrade and chosen.size() == 1
 	_all = rigs
 	_rigs.clear()
 	for rig: Dictionary in rigs.all:
@@ -99,8 +122,13 @@ func show_rigs(rigs: Dictionary, chosen: Array[int]) -> void:
 
 
 ## Says what each rig does if all of them have room for that in this width, and only their numbers
-## if not.
-func fit_words(width: float) -> void:
+## if not. `for_upgrade` is the width that the button for an upgrade gets.
+func fit_words(width: float, for_upgrade: float) -> void:
+	# Measured, and not asked of the button, whose answer depends on the words it has now.
+	var words := upgrade.get_theme_font(&"font").get_string_size(
+			tr("upgrades.upgrade"), HORIZONTAL_ALIGNMENT_LEFT, -1, upgrade.get_theme_font_size(&"font_size")).x
+	var edges := upgrade.get_theme_stylebox(&"normal").get_minimum_size().x
+	upgrade.text = "upgrades.upgrade" if ceilf(words) + edges <= for_upgrade else "rigs.upgrade.short"
 	# Not only the present ones, or the words would come and go as a rig gets something else to do.
 	var with_tasks := TextSize.factor < OrderBar.LARGE_TEXT and not RigWords.STATES.any(
 			func(state: String) -> bool: return opener.width_for("\n" + tr("rigs.short." + state)) > width)

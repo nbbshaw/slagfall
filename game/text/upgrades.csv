@@ -32,6 +32,12 @@ upgrades.works_faster,,Works {percent}% faster.,What an upgrade changes about a 
 upgrades.works_slower,,Works {percent}% slower.,What an upgrade changes about a drill or workshop. Keep it short.
 upgrades.takes_less,,Uses {percent}% less material.,What an upgrade changes about a workshop. Keep it short.
 upgrades.takes_more,,Uses {percent}% more material.,What an upgrade changes about a workshop. Keep it short.
+upgrades.hits_harder,,Hits {percent}% harder.,What an upgrade changes about a gun. Keep it short.
+upgrades.hits_softer,,Hits {percent}% less hard.,What an upgrade changes about a gun. Keep it short.
+upgrades.reaches_further,,Shoots {percent}% farther.,What an upgrade changes about a gun. Keep it short.
+upgrades.reaches_less_far,,Shoots {percent}% less far.,What an upgrade changes about a gun. Keep it short.
+upgrades.more_health,,{percent}% more health.,What an upgrade changes about a gun. Keep it short.
+upgrades.less_health,,{percent}% less health.,What an upgrade changes about a gun. Keep it short.
 upgrades.tougher.building,,Slag hurts it {percent}% less.,What an upgrade changes about a building.
 upgrades.weaker.building,,Slag hurts it {percent}% more.,What an upgrade changes about a building.
 upgrades.tougher.shield,,Hits and near misses cost {percent}% less health.,"What an upgrade changes about a shield. A near miss is slag that lands beside it, whose blast it stops."
@@ -42,6 +48,7 @@ upgrades.sets_up_again,,Off while it sets up again.,"Shown before paying for an 
 upgrades.stays_broken,,It stays broken until a crew repairs it.,Shown before paying for an upgrade for a broken shield. Keep it short.
 upgrades.not_ready,,Wait until the work on it is done.,Shown in place of paying for an upgrade for a building that is not ready yet. Keep it short.
 upgrades.stops_work,,Off for {seconds} seconds. No refund if removed.,Shown before paying for an upgrade for a building. Removing a building gives metal back but not for its upgrades. Keep it short.
+upgrades.gun_sets_up_again,,A crew must set it up again. No refund if removed.,Shown before paying for an upgrade for a gun. Removing it gives metal back but not for its upgrades. Keep it short.
 upgrades.only_in_calm,,Upgrades can only be fitted in a calm.,Shown before paying for an upgrade.
 upgrades.choose_first,,"Choose a crew, a shield or a building first. Then this shows its upgrades.",Why a button is greyed out.
 upgrades.nothing,,There is no upgrade left for this.,Why a button is greyed out.
@@ -49,12 +56,15 @@ upgrades.fitted.crew,,{part} is fitted.,A message. {part} is the name of the upg
 upgrades.fitted.shield,,{part} is fitted. The shield is setting up again.,A message. {part} is the name of the upgrade.
 upgrades.fitted.broken_shield,,{part} is fitted. The shield stays broken until a crew repairs it.,A message. {part} is the name of the upgrade.
 upgrades.fitted.building,,{part} is paid for. The building starts again when the work is done.,A message. {part} is the name of the upgrade.
+upgrades.fitted.gun,,{part} is fitted. A crew must set the gun up again.,A message. {part} is the name of the upgrade.
+upgrades.fitted.fighter,,{part} is fitted to the guard rig.,A message. {part} is the name of the upgrade.
 upgrades.fitted.beacon,,{part} is fitted. Every beacon now calls slag from farther away.,A message. {part} is the name of the upgrade.
 upgrades.has,,Upgrade: {part}.,In the list of the map. Said of a crew, a shield or a building.
 screen.refused.no_such_upgrade,,There is no such upgrade.,Why an order was refused.
 screen.refused.already_fitted,,That is fitted already.,Why an order was refused.
 screen.refused.needs_first_step,,Another upgrade has to come first.,Why an order was refused.
 screen.refused.out_of_use,,The building is broken or not finished.,Why an upgrade cannot be fitted to a building.
+upgrades.rig_not_at_pad,,The guard rig must be at the outpost for this.,Shown before paying for an upgrade for a guard rig. Keep it short.
 screen.refused.not_at_pad,,The crew must be at the outpost for this.,"Why an upgrade cannot be fitted, also shown before paying."
 screen.refused.not_on_card,,That training is not on offer now.,Why an order was refused. A training is something the player's governor learns during a run.
 screen.refused.too_many_trainings,,You have all the trainings you can get in one run.,Why an order was refused.
