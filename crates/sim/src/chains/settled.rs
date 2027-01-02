@@ -5,6 +5,7 @@ use crate::falls::Zone;
 use crate::point::Point;
 use crate::production::{Deposit, Working};
 use crate::save::ensure;
+use crate::stores::StoreRules;
 
 impl Chains {
     /// Every building works and every belt lies, but cut belts stay cut. From now on, a drill on
@@ -15,6 +16,9 @@ impl Chains {
             self.flows.set_stopped(work.flow, false).expect(KNOWN);
             let trickle = self.flows.set_trickle(work.flow, trickle_percent);
             trickle.expect("the rules are checked");
+        }
+        for store in &self.stores {
+            self.flows.set_stopped(store.flow, false).expect(KNOWN);
         }
         for belt in &mut self.belts {
             belt.ready_on_step = belt.ready_on_step.min(step);
@@ -114,7 +118,12 @@ impl Chains {
     }
 
     /// Refuses saved chains that the rest of this file could not go on from.
-    pub(crate) fn check_settled(&self, rules: &ChainRules, step: u32) -> Result<(), String> {
+    pub(crate) fn check_settled(
+        &self,
+        rules: &ChainRules,
+        stores: Option<&StoreRules>,
+        step: u32,
+    ) -> Result<(), String> {
         let flows = &self.flows;
         ensure(flows.step() == step, "the time of the flows")?;
         ensure(
@@ -150,6 +159,16 @@ impl Chains {
                 "a drill or workshop",
             )?;
         }
+        ensure(self.stores_are_apart(), "two storehouses")?;
+        for place in &self.stores {
+            let mut kinds = stores.iter().flat_map(|all| &all.kinds);
+            ensure(
+                kinds.any(|kind| self.keeps_as(rules, place.flow, kind))
+                    && self.work_of(place.building).is_none()
+                    && flows.working(place.flow) != Ok(Working::Stopped),
+                "a storehouse",
+            )?;
+        }
         ensure(self.last_belt <= MOST_IDS, "the number of belts")?;
         let mut last = 0;
         for (index, belt) in self.belts.iter().enumerate() {
@@ -157,6 +176,7 @@ impl Chains {
             let mut others = self.belts[..index].iter();
             ensure(
                 belt.id > last
+                    && self.work_of(belt.from).is_some()
                     && belt.id <= self.last_belt
                     && belt.line.is_sound()
                     && belt.ready_on_step <= step
@@ -170,7 +190,7 @@ impl Chains {
             last = belt.id;
         }
         ensure(
-            flows.counts() == (1 + self.works.len(), self.belts.len()),
+            flows.counts() == (self.count_sites(), self.belts.len()),
             "what the flows join",
         )
     }

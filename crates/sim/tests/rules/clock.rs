@@ -332,6 +332,7 @@ fn the_player_can_end_the_run_once_the_last_slag_is_down() {
         fall: 2,
         rare_metal: now.rare_metal,
         rare_metal_gathered: now.rare_metal_gathered,
+        lost_to: None,
     };
     assert_eq!(events, [ended]);
     let end = sim.snapshot();

@@ -156,6 +156,7 @@ impl Sim {
         found.metal -= metal;
         let empty = found.rare_metal == 0 && found.metal == 0;
         self.pick_up(index, metal, rare_metal);
+        self.find_lost_property(self.crews[index].id, pile);
 
         let crew = &self.crews[index];
         self.say(EventKind::MetalGathered {
@@ -252,7 +253,8 @@ impl Sim {
             .map(|fall| self.rules.pieces(self.seed, &self.region, fall).count)
             .sum();
         let (wrecks, wreck_metal) = self.wreck_piles();
-        let others = rules.old_piles + fallen + self.broken_nests();
+        let (property, property_metal) = self.property_pile();
+        let others = rules.old_piles + property + fallen + self.broken_nests();
         ensure(
             // Crews can drop a load as often as they like.
             salvage.last_pile <= others.saturating_add(wrecks)
@@ -278,7 +280,8 @@ impl Sim {
                     (
                         (rules.old_pile_metal.max(dropped))
                             .max(metal)
-                            .max(wreck_metal),
+                            .max(wreck_metal)
+                            .max(property_metal),
                         dropped.max(rare_metal),
                     )
                 }

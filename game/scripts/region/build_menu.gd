@@ -17,7 +17,7 @@ const LEAST_WIDTH := 72.0
 const GROUPS: Dictionary[StringName, Array] = {
 	&"supply": [&"sulphur_drill", &"powder_workshop", &"storehouse", &"Belt", &"Road", &"NewTruck", &"Hiring", &"Memorial"],
 	&"fight": [&"ground_gun", &"mortar", &"GuardRig"],
-	&"defend": [&"BuildShield", &"Beacon", &"Walls"],
+	&"defend": [&"BuildShield", &"Beacon", &"Walls", &"watch_mast"],
 	&"power": [&"power_generator"],
 }
 ## Holds a new shield, which a player may need in a hurry, so it is the first one to show.
@@ -31,6 +31,8 @@ const LINE_GAP := 4
 var is_run_over := false
 ## Whether a place is being chosen for something that is not from here, such as a shield.
 var places_other := false
+## Whether other buttons stand in the place of the one that opens this. The keys still work then.
+var is_covered := false
 
 ## Opens and closes this. Stands in the row of orders.
 var opener := Button.new()
@@ -118,7 +120,8 @@ static func has_in_reach(button: Button) -> bool:
 		return button.visible
 	if menu == null:
 		return button.is_visible_in_tree()
-	return button.visible and (menu.is_visible_in_tree() or menu.opener.is_visible_in_tree())
+	return button.visible and (menu.is_visible_in_tree() or menu.opener.is_visible_in_tree()
+			or menu.is_covered and menu.get_parent().is_visible_in_tree())
 
 
 ## Takes the buttons of all features. Those that are hidden have nothing to offer now.

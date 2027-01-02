@@ -21,7 +21,7 @@ use crate::{
 const BUILD: &str = "test";
 
 fn with_header(body: &str, build: &str) -> String {
-    super::with_header(FORMAT, body, build)
+    super::with_header(FORMAT, super::VERSION, body, build)
 }
 
 /// The version of each file of rules is the one that the save of a run gives its section.
@@ -39,6 +39,10 @@ fn every_file_of_rules_has_the_version_of_its_section() {
             if name == "crews" {
                 // Roads need it.
                 file["walk_around"] = true.into();
+            }
+            if name == "falls" {
+                // Masts need it.
+                file["rough"]["on"] = true.into();
             }
             file.to_string()
         });
@@ -735,6 +739,70 @@ fn a_save_with_an_impossible_road_is_refused() {
     refused_for(save, "a crew");
 }
 
+#[test]
+fn a_save_that_is_wrong_about_masts_is_refused() {
+    let replay = recordings().find(|r| r.rules.masts.is_some()).unwrap();
+    let mut save = None;
+    replay
+        .watch(|sim, _| {
+            let now = body(sim);
+            if save.is_none() && now["masts"]["state"]["shown"][0].is_object() {
+                save = Some(now);
+            }
+        })
+        .unwrap();
+    let save = save.expect("the mast shows a zone");
+    let refused = |save: &Value| load(&with_header(&save.to_string(), BUILD)).map(|_| ());
+    assert_eq!(refused(&save), Ok(()));
+    let shown = save["masts"]["state"]["shown"][0].clone();
+    // Of no fall, beyond the last zone, and twice the same.
+    let of = |zone: u32| {
+        let mut other = shown.clone();
+        other["zone"] = zone.into();
+        other
+    };
+    let mut by_nobody = shown.clone();
+    by_nobody["mast"] = 0.into();
+    for wrong in [
+        vec![of(0)],
+        vec![of(99)],
+        vec![shown.clone(), shown.clone()],
+        vec![by_nobody],
+    ] {
+        let mut save = save.clone();
+        save["masts"]["state"]["shown"] = wrong.into();
+        let why = "the save makes no sense: the zones that a mast has shown";
+        assert_eq!(refused(&save), Err(LoadError::Damaged(why.into())));
+    }
+
+    let damaged = |save: &Value| match refused(save) {
+        Err(LoadError::Damaged(why)) => why,
+        other => panic!("{other:?}"),
+    };
+    // On by the rules and off in the run, or the other way around.
+    for half in ["rules", "state"] {
+        let mut save = save.clone();
+        save["masts"][half] = Value::Null;
+        assert!(damaged(&save).contains("masts: invalid type: null"));
+    }
+    // The largest number there is must not crash the check of the masts.
+    let mut endless = save.clone();
+    endless["falls"]["rules"]["rough"]["exact_seconds"] = u32::MAX.into();
+    assert!(damaged(&endless).contains("rough exact_seconds"));
+    let mut calm = None;
+    replay
+        .watch(|sim, _| {
+            if calm.is_none() && sim.snapshot().phase == Phase::Calm {
+                calm = Some(body(sim));
+            }
+        })
+        .unwrap();
+    let mut calm = calm.unwrap();
+    assert_eq!(refused(&calm), Ok(()));
+    calm["masts"]["state"]["shown"] = vec![shown].into();
+    assert!(damaged(&calm).contains("a mast sees slag in a quiet phase"));
+}
+
 /// The player would miss the next change if the save were wrong about what they last heard.
 #[test]
 fn a_save_that_is_wrong_about_power_is_refused() {
@@ -920,6 +988,48 @@ fn impossible_charges_are_refused() {
             }
         }
     }));
+}
+
+#[test]
+fn impossible_storehouses_are_refused() {
+    let good = save_when(|sim| {
+        let stores = sim.store_views().into_iter().flatten();
+        let mut stocks = stores.flat_map(|store| store.stocks);
+        stocks.any(|stock| stock.count > 0)
+    });
+    assert!(load(&with_header(&good.to_string(), BUILD)).is_ok());
+    assert!(is_refused(&good, |save| save["stores"]["rules"] = Value::Null));
+    let stores = |save: &mut Value, change: &dyn Fn(&mut Vec<Value>)| {
+        let state = &mut save["chains"]["state"]["stores"];
+        change(state.as_array_mut().unwrap());
+    };
+    // One that is missing, one too many, and one that is the workshop.
+    assert!(is_refused(&good, |save| stores(save, &|all| {
+        all.pop();
+    })));
+    assert!(is_refused(&good, |save| stores(save, &|all| {
+        all.push(all[0].clone());
+    })));
+    assert!(is_refused(&good, |save| stores(save, &|all| {
+        all[0]["building"] = 2.into();
+    })));
+    // The goods of another building.
+    for flow in 0..3 {
+        assert!(is_refused(&good, |save| stores(save, &|all| {
+            all[0]["flow"] = flow.into();
+        })));
+    }
+    // More or less room than the rules give it.
+    let flow = good["chains"]["state"]["stores"][0]["flow"]
+        .as_u64()
+        .unwrap() as usize;
+    for factor in [1, 3] {
+        assert!(is_refused(&good, |save| {
+            let site = &mut save["chains"]["state"]["flows"]["sites"][flow];
+            let room = &mut site["stocks"][0]["room"];
+            *room = (room.as_u64().unwrap() / 2 * factor).into();
+        }));
+    }
 }
 
 /// What a save says of the audit must fit the moment it was made.
@@ -1438,8 +1548,9 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             "powder_workshop",
             "power_generator",
             "ground_gun",
+            "watch_mast",
         ];
-        let kind = kinds[random.below(6) as usize].to_owned();
+        let kind = kinds[random.below(7) as usize].to_owned();
         let belt = 1 + random.below(3);
         let to = 1 + random.below(5);
         let lay = ChainOrder::LayBelt {
@@ -2051,4 +2162,62 @@ fn a_save_with_impossible_fighters_is_refused() {
     ] {
         assert!(!with(save, path, value), "{what}");
     }
+}
+
+/// The recording has every lasting upgrade, and its pad is spared once before it is lost.
+#[test]
+fn impossible_lasting_upgrades_are_refused() {
+    let lasting = |sim: &Sim| sim.snapshot().lasting;
+    let spared = save_when(|sim| lasting(sim).is_some_and(|all| !all.can_spare_outpost));
+    let lost = save_when(|sim| lasting(sim).is_some() && sim.outcome().is_some());
+    let edit = |good: &Value, change: &dyn Fn(&mut Value)| {
+        is_refused(good, |save| change(&mut save["lasting"]["state"]))
+    };
+    let step = spared["clock"]["state"]["step"].as_u64().unwrap();
+    assert!(!edit(&spared, &|all| all["carried"]["danger"] = 3.into()));
+    assert!(!edit(&spared, &|all| all["spared_until"] = step.into()));
+    for change in [
+        (|all| all["carried"]["danger"] = 4.into()) as fn(&mut Value),
+        |all| all["carried"]["upgrades"]["grace_period"] = 2.into(),
+        |all| all["carried"]["upgrades"]["grace_period"] = 0.into(),
+        |all| all["carried"]["upgrades"]["lost_property"] = 0.into(),
+        |all| all["spared_until"] = 9_000.into(),
+        |all| all["spared_until"] = 1.into(),
+        |all| all["property"]["pile"] = 10.into(),
+        |all| all["lost_to"] = "no_metal".into(),
+        |all| all["troubles"][0]["fall"] = 2.into(),
+        |all| all["troubles"][0]["fall"] = 0.into(),
+        |all| all["troubles"][0]["by_slag"] = u32::MAX.into(),
+        |all| all["troubles"][0]["steps_without_metal"] = 9_000.into(),
+        |all| {
+            let first = all["troubles"][0].clone();
+            all["troubles"].as_array_mut().unwrap().push(first);
+        },
+        // Spared or with property, but without the upgrade for it.
+        |all| {
+            all["carried"]["upgrades"]
+                .as_object_mut()
+                .unwrap()
+                .remove("grace_period");
+        },
+        |all| {
+            all["carried"]["upgrades"]
+                .as_object_mut()
+                .unwrap()
+                .remove("lost_property");
+        },
+    ] {
+        assert!(edit(&spared, &change));
+    }
+    assert!(edit(&lost, &|all| all["lost_to"] = Value::Null));
+    // Property that should be gone by now.
+    let late = save_when(|sim| {
+        sim.snapshot().fall == 2 && lasting(sim).is_some_and(|all| all.lost_property.is_some())
+    });
+    assert!(is_refused(&late, |save| {
+        save["lasting"]["rules"]["lost_property"][0]["gone_after_fall"] = 1.into();
+    }));
+    assert!(is_refused(&spared, |save| {
+        save["lasting"]["rules"] = Value::Null
+    }));
 }
