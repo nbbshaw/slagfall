@@ -58,6 +58,8 @@ var shows_orders := false:
 
 ## A few signs for some crews by id, which stand before what the crew is doing.
 var crew_notes: Dictionary[int, String] = {}
+## Those whose note tells them to leave at once.
+var crews_to_move: Array[int] = []
 var _refits_soon := false
 ## The crews that wait for an order while there is time to work.
 var idle: Array = []
@@ -772,12 +774,17 @@ func _start() -> float:
 	return floorf(maxf(size.x - maxf(widest, _places * (MOST * TextSize.factor + GAP) - GAP), 0.0) / 2.0)
 
 
+## Whether the bar stands away from the edge, so that what opens above it is in the middle too.
+func _is_away() -> bool:
+	return _start() >= 48.0
+
+
 func _place() -> void:
 	for group: Control in [pace, crews, _actions, _crew_orders, _tabs]:
 		fit_child_in_rect(group, Rect2(Vector2.ZERO, size))
 	# When the bar stands away from the edge, so does what opens above it.
 	for panels in _over_bar:
-		panels.alignment = (FlowContainer.ALIGNMENT_CENTER if _start() >= 48.0 else FlowContainer.ALIGNMENT_BEGIN)
+		panels.alignment = (FlowContainer.ALIGNMENT_CENTER if _is_away() else FlowContainer.ALIGNMENT_BEGIN)
 	var y := 0.0
 	for index in _rows.size():
 		if index == _beam_from:
@@ -789,6 +796,9 @@ func _place() -> void:
 func _place_row(row: Array, y: float, height: float) -> void:
 	var widths := _widths(row, size.x)
 	var x := _start()
+	if _is_away() and row[0][0] in menu.tabs.values():
+		# The groups stay below the things they hold.
+		x = floorf((size.x - _sum(widths)) / 2.0)
 	for index in row.size():
 		if row[index][0] != null:
 			row[index][0].position = Vector2(x, y)
@@ -844,6 +854,8 @@ func _show_crews() -> void:
 func _words_on(crew: Dictionary) -> String:
 	var note: String = crew_notes.get(crew.id, "")
 	var health := _health_of(crew)
+	if crew.id in crews_to_move and _words_of_crews in [CrewWords.NAMES, CrewWords.SHORT]:
+		return "%d %s\n%s" % [crew.id, note, crew.name if _words_of_crews == CrewWords.NAMES else _short_task(crew)]
 	match _words_of_crews:
 		CrewWords.NAMES:
 			var task := tr(_task(crew))

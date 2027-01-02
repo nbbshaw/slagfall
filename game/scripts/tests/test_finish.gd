@@ -43,6 +43,16 @@ func test_it_takes_two_presses() -> void:
 	_check(sim.command.get("type") == "finish_run", "the second press does: %s" % sim.command)
 
 
+func test_it_says_that_the_region_is_lost() -> void:
+	_won_run(69)
+	var feature := _feature()
+	feature._snapshot = feature._snapshot.merged({"stages": {"stage": "clear"}})
+	_check(feature._question().begins_with(tr("finish.question.not_taken")) and "◆69" in feature._question(),
+			"one that was never secured, and still what is left: " + feature._question())
+	feature._snapshot.stages.stage = "settle"
+	_check(not tr("finish.question.not_taken") in feature._question(), "not one that is taken")
+
+
 func test_it_works_by_key() -> void:
 	var sim := _won_run(0)
 	for frame in 3:

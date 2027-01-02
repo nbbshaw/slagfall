@@ -8,6 +8,8 @@ signal choice_changed
 signal notice_wanted(text: String)
 ## What this message asks for can no longer be done, because the choice is gone.
 signal notice_outdated(text: String)
+## The player is about to send a crew away from slag, and a message would cover where to.
+signal map_needed
 
 enum Choice { NOTHING, CREW, SHIELD, NEW_SHIELD, PLACE, THING }
 
@@ -26,8 +28,8 @@ const MOST_NAMES := 4
 ## The orders that every chosen crew gets. The others are for one crew, such as driving a truck,
 ## and go to the one that was chosen first.
 const FOR_SEVERAL: Array[String] = ["move_crew", "shelter_crew", "gather", "repair_pad", "repair_shield",
-		"repair_building", "repair_belt", "repair_road", "repair_truck", "set_up_building", "raise_wall",
-		"break_site", "break_nest", "break_pods", "build_memorial", "fetch_charge"]
+		"repair_building", "repair_belt", "repair_road", "repair_truck", "repair_mender",
+		"set_up_building", "raise_wall", "break_site", "break_nest", "break_pods", "build_memorial", "fetch_charge"]
 
 var choice := Choice.NOTHING
 ## The chosen crew or shield, or 0.
@@ -74,6 +76,8 @@ var _hint := ""
 ## What the screen says about the order that is being given, unless it was refused or something
 ## more urgent has to be said.
 var words_if_taken := ""
+## Crews that have to leave at once.
+var crews_to_move: Array[int] = []
 
 
 ## Takes in what there is to choose from. Drops a choice that is gone.
@@ -182,7 +186,7 @@ func toggle_crew(id: int) -> void:
 	elif crew.health == 0:
 		notice_wanted.emit(how_to_treat(crew))
 	else:
-		_give_hint(tr("screen.crew.chosen").format({"crew": crew.name}))
+		_ask_for_target()
 
 
 ## Whether a crew can carry this one home. Without fetching, a crew has no `home`.
@@ -238,7 +242,9 @@ func _can_join(crew: Dictionary) -> bool:
 
 ## Says who is chosen, and what an order needs.
 func _ask_for_target() -> void:
-	if choice == Choice.CREW:
+	if chosen_crews().any(func(id: int) -> bool: return id in crews_to_move):
+		map_needed.emit()
+	elif choice == Choice.CREW:
 		_give_hint(tr("screen.crew.chosen").format({"crew": names_of(
 				chosen_crews().map(func(id: int) -> String: return _find(_snapshot.crews, id).name))}))
 
@@ -615,6 +621,8 @@ func _target(kind: String, thing: Dictionary) -> Dictionary:
 
 ## What a pile holds, and what cooling will soon take from it.
 func _describe(pile: Dictionary) -> String:
+	if pile.get("scrap", false):
+		return tr("screen.pile.scrap").format({"metal": pile.metal})
 	var cools: bool = pile.cools_at_step != null and pile.rare_metal_after_cooling < pile.rare_metal
 	var text := tr("screen.pile.cooling" if cools else "screen.pile.steady")
 	var words := {"metal": pile.metal, "rare": pile.rare_metal}

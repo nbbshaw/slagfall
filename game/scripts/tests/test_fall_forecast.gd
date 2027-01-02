@@ -29,6 +29,20 @@ func test_shower() -> void:
 	_check(_zone_words() == ["Small or\nmedium"], "the other zones are sure again: %s" % [_zone_words()])
 
 
+func test_what_follows_the_next_fall() -> void:
+	var sim := _run_with("ordinary", 10, 5)
+	sim.state.next_fall.then = "hammer"
+	sim.state.phase = "calm"
+	_sim.advanced.emit(sim.steps)
+	_check(_text("Forecast").ends_with("A hammer fall follows."), "the calm says what follows: " + _text("Forecast"))
+	sim.state.phase = "warning"
+	_sim.advanced.emit(sim.steps)
+	_check(not "follows" in _text("Forecast"), "a warning only speaks of its own fall")
+	sim.state.merge({"phase": "calm", "next_fall": sim.state.next_fall.merged({"then": "ordinary"}, true)}, true)
+	_sim.advanced.emit(sim.steps)
+	_check(not "follows" in _text("Forecast"), "an ordinary fall is not worth words")
+
+
 ## A beacon can join small pieces into a huge one, and can call the huge one itself.
 func test_shower_with_a_beacon() -> void:
 	var sim := _run_with("shower", 12, 9)

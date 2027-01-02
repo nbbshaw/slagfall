@@ -13,9 +13,9 @@ use crate::random::Random;
 use crate::stages::{StageOrder, StageRules};
 use crate::{
     BeaconOrder, BuildingOrder, ChainOrder, ChargeOrder, Command, FetchingOrder, FighterOrder,
-    GunOrder, HiringOrder, HiveOrder, LossOrder, MAP_SIZE, MachineOrder, Order, Phase, Question,
-    QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim, TaskKind, TruckOrder, UpgradeOrder,
-    WallOrder,
+    GunOrder, HiringOrder, HiveOrder, LossOrder, MAP_SIZE, MachineOrder, MenderJob, MenderOrder,
+    Order, Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim, TaskKind,
+    TruckOrder, UpgradeOrder, WallOrder,
 };
 
 const BUILD: &str = "test";
@@ -1563,7 +1563,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let pick = if sim.rules.blueprints.is_some() && random.below(3) == 0 {
             30
         } else {
-            random.below(45)
+            random.below(48)
         };
         let order = match pick {
             0 => Order::MoveCrew { crew, x, y },
@@ -1677,6 +1677,22 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
                 fighters: sim.fighter_ids(),
                 x,
                 y,
+            }),
+            45 => Order::Menders(MenderOrder::BuyMender {
+                job: MenderJob::Belts,
+            }),
+            46 => Order::Menders(MenderOrder::SetMenderJob {
+                mender: truck,
+                job: [
+                    None,
+                    Some(MenderJob::Belts),
+                    Some(MenderJob::Guns),
+                    Some(MenderJob::Walls),
+                ][random.below(4) as usize],
+            }),
+            47 => Order::Menders(MenderOrder::RepairMender {
+                crew,
+                mender: truck,
             }),
             37 => Order::Hive(HiveOrder::BreakNest { crew, nest: site }),
             38 => Order::Hive(HiveOrder::BreakPods { crew }),
@@ -2188,4 +2204,94 @@ fn impossible_lasting_upgrades_are_refused() {
     assert!(is_refused(&spared, |save| {
         save["lasting"]["rules"] = Value::Null
     }));
+}
+
+/// Each change makes a good save say something about menders that no run can.
+#[test]
+fn a_save_with_impossible_menders_is_refused() {
+    let replay = recordings().find(|r| r.rules.menders.is_some()).unwrap();
+    // One save while one is on order, and one each while it works, is at home and is down.
+    let (mut ordered, mut working, mut home, mut down) = (None, None, None, None);
+    replay
+        .watch(|sim, _| {
+            let view = sim.snapshot().menders.unwrap();
+            if ordered.is_none() && !view.on_order.is_empty() {
+                ordered = Some(body(sim));
+            }
+            let Some(one) = view.all.first() else {
+                return;
+            };
+            let is_there = (one.x, one.y) == (one.target_x, one.target_y);
+            if working.is_none() && one.mends.is_some() && is_there {
+                working = Some(body(sim));
+            }
+            if home.is_none() && one.sheltered {
+                home = Some(body(sim));
+            }
+            if down.is_none() && one.down {
+                down = Some(body(sim));
+            }
+        })
+        .unwrap();
+    let [ordered, working, home, down] =
+        [ordered, working, home, down].map(|save| save.expect("the recording has one"));
+    let loads = |save: &Value| load(&with_header(&save.to_string(), BUILD)).is_ok();
+    for save in [&ordered, &working, &home, &down] {
+        assert!(loads(save));
+    }
+    let with = |save: &Value, path: &str, value: Value| {
+        let mut save = save.clone();
+        let path = format!("/menders/state{path}");
+        *save.pointer_mut(&path).expect(&path) = value;
+        loads(&save)
+    };
+    let most = replay.rules.menders.as_ref().unwrap().health;
+    assert!(with(&working, "/all/0/health", 1.into()));
+    assert!(with(&working, "/all/0/job", Value::Null));
+    let step = ordered["clock"]["state"]["step"].as_u64().unwrap();
+    let first = "/on_order/0/ready_at_step";
+    for (what, save, path, value) in [
+        ("no health", &working, "/all/0/health", 0.into()),
+        ("too healthy", &working, "/all/0/health", (most + 1).into()),
+        ("hurt at home", &home, "/all/0/health", 1.into()),
+        ("whole, but down", &down, "/all/0/health", most.into()),
+        (
+            "no health, but not down",
+            &down,
+            "/all/0/down",
+            false.into(),
+        ),
+        ("another id", &working, "/all/0/id", 2.into()),
+        ("off the map", &working, "/all/0/at/x", (-1).into()),
+        ("not where it is", &working, "/all/0/target/x", 1.into()),
+        (
+            "there later",
+            &working,
+            "/all/0/arrived_on_step",
+            9999.into(),
+        ),
+        (
+            "sets off later",
+            &working,
+            "/all/0/set_off_on_step",
+            9999.into(),
+        ),
+        (
+            "lacks metal at home",
+            &home,
+            "/all/0/lacks_metal",
+            true.into(),
+        ),
+        (
+            "nothing to mend out there",
+            &working,
+            "/all/0/mends",
+            Value::Null,
+        ),
+        ("came already", &ordered, first, step.into()),
+        ("comes too late", &ordered, first, (step + 9999).into()),
+        ("menders are off", &working, "", Value::Null),
+    ] {
+        assert!(!with(save, path, value), "{what}");
+    }
 }
