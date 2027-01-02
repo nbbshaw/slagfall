@@ -1003,16 +1003,12 @@ fn crews_that_shelter_leave_the_powder_that_guns_need() {
         let mut sim = calm_with_powder(rules);
         let pad = sim.snapshot().pad;
         gun_at(&mut sim, (pad.x + 1_500, pad.y));
-        assert_eq!(all_charges(&sim).kept_for_guns, 5);
+        assert_eq!(all_charges(&sim).guns_need, 5);
         let far = gun_at(&mut sim, (pad.x - 1_500, pad.y));
-        assert_eq!(all_charges(&sim).kept_for_guns, 10);
+        assert_eq!(all_charges(&sim).guns_need, 10);
         if switched_off {
             give(&mut sim, set_powder(far, false));
-            assert_eq!(
-                all_charges(&sim).kept_for_guns,
-                5,
-                "its share is free at once"
-            );
+            assert_eq!(all_charges(&sim).guns_need, 5, "its share is free at once");
         }
         for crew in 1..=3 {
             give(&mut sim, Order::ShelterCrew { crew });
@@ -1022,7 +1018,7 @@ fn crews_that_shelter_leave_the_powder_that_guns_need() {
     };
     let mut sim = run_with(false);
     assert_eq!(all_charges(&sim).crews, [1, 2]);
-    assert_eq!((in_store(&sim), all_charges(&sim).kept_for_guns), (10, 10));
+    assert_eq!((in_store(&sim), all_charges(&sim).guns_need), (10, 10));
     // The player may still use it all.
     let order = ChargeOrder::FetchCharge {
         crew: 3,
@@ -1031,7 +1027,8 @@ fn crews_that_shelter_leave_the_powder_that_guns_need() {
     give(&mut sim, Order::Charges(order));
     run(&mut sim, 1);
     assert_eq!(all_charges(&sim).crews, [1, 2, 3]);
-    assert_eq!((in_store(&sim), all_charges(&sim).kept_for_guns), (5, 5));
+    // They need more than is left.
+    assert_eq!((in_store(&sim), all_charges(&sim).guns_need), (5, 10));
 
     let sim = run_with(true);
     assert_eq!(all_charges(&sim).crews, [1, 2, 3]);

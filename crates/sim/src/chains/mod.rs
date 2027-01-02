@@ -855,6 +855,30 @@ impl Sim {
         })
     }
 
+    /// How much of these goods the deposits that have a drill still give, as the workshops there
+    /// are make it. `None` if none has a drill.
+    pub(crate) fn still_in_ground(&self, goods: &str) -> Option<u32> {
+        let (rules, chains) = (self.rules.chains.as_ref()?, self.chains.as_ref()?);
+        let placed = chains.works.iter();
+        let placed = placed.filter_map(|place| self.work_done_by(place.building).ok()?);
+        // Before the first workshop stands, as one without upgrades would.
+        let mut works = placed.chain(rules.kinds.iter().map(|kind| &kind.work));
+        let maker = works.find(|work| work.makes.goods == goods)?;
+        let drilled = rules.deposits.iter().enumerate();
+        let drilled = drilled.filter(|&(index, _)| chains.drill_on(index).is_some());
+        let made = drilled.filter_map(|(index, deposit)| {
+            let left = chains.left_in(index).goods();
+            match &maker.takes[..] {
+                [] if deposit.goods == goods => Some(left),
+                [taken] if taken.goods == deposit.goods => {
+                    Some(left / taken.count * maker.makes.count)
+                }
+                _ => None,
+            }
+        });
+        made.reduce(u32::saturating_add)
+    }
+
     /// Whether this kind makes goods, and must stand on a deposit.
     pub(crate) fn made_by_kind(&self, name: &str) -> (Option<String>, bool) {
         self.work_of_kind(name).map_or((None, false), |work| {

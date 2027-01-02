@@ -13,9 +13,9 @@ static func stores(snapshot: Dictionary) -> String:
 			var charges := _in_stock(stock.count, snapshot)
 			var line := TranslationServer.translate_plural("charges.stores", "charges.stores.many", charges).format(
 					words.merged({"charges": charges}))
-			# Crews that help themselves leave this. One that the player sends may take it.
-			var kept: int = snapshot.charges.get("kept_for_guns", 0)
-			lines.append(line if kept == 0 else _tr("charges.stores.kept").format({"stores": line, "kept": kept}))
+			# A crew that the player sends may take it all the same.
+			var need := guns_need(snapshot)
+			lines.append(line if need == 0 else _tr("charges.stores.guns").format({"stores": line, "need": need}))
 		else:
 			lines.append(_tr("chains.stores").format(words))
 	return "\n".join(lines)
@@ -40,6 +40,30 @@ static func gun_with_powder(snapshot: Dictionary) -> Dictionary:
 		if kind.has("powder"):
 			return kind
 	return {}
+
+
+## What guns will take from the outpost for the next wave. It can be more than is there.
+static func guns_need(snapshot: Dictionary) -> int:
+	return snapshot.charges.get("guns_need", 0)
+
+
+## Whether a charge from this place leaves too little for the guns. They load only at the outpost.
+static func guns_go_short(building: Variant, snapshot: Dictionary) -> bool:
+	return building == null and held(null, snapshot) - int(snapshot.charges.goods_each) < guns_need(snapshot)
+
+
+## What the player gives up with a charge from this place: what the guns need, if they then go short,
+## and what the deposits still give. Nothing without guns to load and a drill.
+static func what_it_costs(building: Variant, snapshot: Dictionary) -> String:
+	var goods := ChainWords.goods(snapshot.charges.goods)
+	var lines: Array[String] = []
+	if guns_go_short(building, snapshot):
+		lines.append(_tr("charges.goes.guns").format(
+				{"need": guns_need(snapshot), "goods": goods, "held": held(null, snapshot)}))
+	var left: Variant = snapshot.charges.get("in_ground")
+	if left != null:
+		lines.append(_tr("charges.goes.empty" if left == 0 else "charges.goes.ground").format({"left": left, "goods": goods}))
+	return " ".join(lines)
 
 
 ## The goods for charges that lie at the outpost for `null`, or at a workshop that makes them.

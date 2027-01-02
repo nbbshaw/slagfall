@@ -7,6 +7,7 @@ stores.between,,", ",Goes between the entries of a list. Keep the space.
 stores.numbered,,{name} {number},"Tells several buildings of one kind apart, such as Ground gun 2."
 stores.loads,stores.loads.many,Powder there loads {count} gun.,How many guns the goods at the outpost are enough for when the next wave comes.
 ,,Powder there loads {count} guns.,
+stores.ground,,Still in the ground: enough for {left} {goods},"What the deposits with a drill still give, such as 45 powder. It can be 0."
 stores.gun.loaded,,"loaded, {times}× damage for this wave",After the name of a gun and a colon.
 stores.gun.loads,,"next wave takes {count} {goods} for {times}× damage",After the name of a gun and a colon.
 stores.gun.off,,{goods} switched off,After the name of a gun and a colon. {goods} has a capital letter.

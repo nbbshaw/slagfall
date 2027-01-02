@@ -38,6 +38,30 @@ func test_send_a_crew() -> void:
 	_check(_button().disabled and _button().get_meta(&"why") == tr("screen.refused.crew_down"), "one that is down cannot go")
 
 
+func test_what_it_costs() -> void:
+	var sim := _charge_run(12)
+	_press_for(sim, {})
+	_check(not "goes for a charge" in _notice(), "nothing to say without guns and a drill: " + _notice())
+	_press_for(sim, {"in_ground": 45, "guns_need": 7})
+	_check("Flint goes for a charge. The deposit still gives 45 powder." in _notice() and not "guns" in _notice(),
+			"what the deposit still gives, as seven are left for the guns: " + _notice())
+	_press_for(sim, {"in_ground": 0, "guns_need": 10})
+	_check("The guns need 10 powder for the next wave, and the outpost has 12. The deposit is empty." in _notice(),
+			"now the guns go short: " + _notice())
+	sim.state.crews[0].task = "idle"
+	_show(sim)
+	orders.toggle_crew(1)
+	_check(_text("GetCharge") == "Get charge\nGuns need it" and not _button().disabled,
+			"the button says it before, and still works: " + _text("GetCharge"))
+	_add_workshop(sim, 5)
+	sim.state.chains.pad[0].count = 3
+	_show(sim)
+	_check("5 powder" in _text("GetCharge"), "a charge from the workshop takes nothing from the guns: " + _text("GetCharge"))
+	_check("Still in the ground: enough for 0 powder" in StoreWords.lines(sim.snapshot()), "the list of stores has it too")
+	sim.state.charges.in_ground = null
+	_check(not "ground:" in "\n".join(StoreWords.lines(sim.snapshot())), "but not without a drill")
+
+
 func test_why_not() -> void:
 	var sim := _charge_run(3)
 	orders.toggle_crew(1)
@@ -132,9 +156,9 @@ func test_stores() -> void:
 	_show(sim)
 	_check(_text("Goods").trim_suffix(" ›") == "Powder 4/20, 0 charges", "none: " + _text("Goods"))
 	sim.state.chains.pad[0].count = 12
-	sim.state.charges["kept_for_guns"] = 5
+	sim.state.charges["guns_need"] = 15
 	_show(sim)
-	_check(_text("Goods").trim_suffix(" ›") == "Powder 12/20, 2 charges, 5 kept for guns", "what waits for the guns: " + _text("Goods"))
+	_check(_text("Goods").trim_suffix(" ›") == "Powder 12/20, 2 charges, guns need 15", "what the guns need, also if it is more: " + _text("Goods"))
 
 
 func test_events_are_told() -> void:
@@ -211,7 +235,7 @@ func test_fits_on_phones() -> void:
 	var sim := _charge_run(3)
 	_add_workshop(sim, 0)
 	sim.state.pad.health = 50
-	sim.state.charges.merge({"crews": [2], "kept_for_guns": 15}, true)
+	sim.state.charges.merge({"crews": [2], "guns_need": 15, "in_ground": 60}, true)
 	for factor: float in [1.0, 2.0]:
 		TextSize.apply(tree, factor)
 		for size in SIZES:
@@ -270,6 +294,18 @@ func _send_for_one(sim: FakeSim, crew: int) -> void:
 
 func _button() -> Button:
 	return _control("GetCharge")
+
+
+## Sends crew 1 with these things in the part about charges, and keeps what is said.
+func _press_for(sim: FakeSim, charges: Dictionary) -> void:
+	sim.state.charges.merge(charges, true)
+	sim.state.crews[0].task = "idle"
+	_show(sim)
+	orders.clear()
+	orders.toggle_crew(1)
+	# As the real simulation does at once on the order.
+	sim.state.crews[0].task = "fetch_charge"
+	_press()
 
 
 func _press() -> void:

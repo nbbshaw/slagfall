@@ -1,4 +1,4 @@
-use super::chains::{chain_rules, chains, refused, run_to, whole_line};
+use super::chains::{DRILL, chain_rules, chains, place, refused, rich, run_to, whole_line};
 use super::weather::{DUST, rules_with_cold};
 use super::*;
 use crate::fall_loop::content;
@@ -109,6 +109,54 @@ fn a_crew_that_shelters_in_the_salvage_takes_one_too() {
     run(&mut sim, 20);
     assert_eq!(sim.snapshot().phase, Phase::Salvage);
     assert_eq!(carriers(&sim), [2]);
+}
+
+/// Neither a fall nor the salvage gives a sheltering crew one, but an order does.
+#[test]
+fn crews_can_leave_the_powder_alone_until_they_are_sent() {
+    let mut rules = charge_rules();
+    rules.charges.as_mut().unwrap().only_ordered = true;
+    let mut sim = whole_line(rules);
+    for crew in 1..=3 {
+        give(&mut sim, Order::ShelterCrew { crew });
+    }
+    let mut events = run_to(&mut sim, SALVAGE_AT);
+    events.extend(run(&mut sim, 50));
+    assert_eq!(sim.snapshot().phase, Phase::Salvage);
+    assert!(charge_events(&events).is_empty());
+    let powder = chains(&sim).pad[0].count;
+    give(&mut sim, fetch(2, None));
+    run(&mut sim, 1);
+    assert_eq!(carriers(&sim), [2]);
+    assert!(chains(&sim).pad[0].count < powder);
+}
+
+/// Saves from before the switch must still fit the rules of the game.
+#[test]
+fn the_switch_for_orders_only_is_not_saved_while_it_is_off() {
+    let mut rules = charge_rules();
+    assert!(!rules.charges.as_ref().unwrap().only_ordered);
+    let save = |rules: &Rules| whole_line(rules.clone()).save("test", Land::Flat);
+    assert!(!save(&rules).contains("only_ordered"));
+    rules.charges.as_mut().unwrap().only_ordered = true;
+    let text = save(&rules);
+    assert!(text.contains("\"only_ordered\":true"));
+    let (loaded, _) = Sim::load(&text).unwrap();
+    assert_eq!(loaded.rules().charges, rules.charges);
+}
+
+/// The workshop makes one powder from two sulphur.
+#[test]
+fn the_ground_says_how_much_powder_it_still_gives() {
+    let mut sim = rich(charge_rules());
+    let in_ground = |sim: &Sim| sim.snapshot().charges.unwrap().in_ground;
+    assert_eq!(in_ground(&sim), None, "no drill yet");
+    give(&mut sim, place("sulphur_drill", DRILL));
+    assert_eq!(in_ground(&sim), Some(60));
+    run(&mut sim, 600);
+    let left = chains(&sim).deposits[0].left;
+    assert!(left < 120);
+    assert_eq!(in_ground(&sim), Some(left / 2));
 }
 
 /// There is enough for one charge only, and the crew that shelters comes first in the list.
