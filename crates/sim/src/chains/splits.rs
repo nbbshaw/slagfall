@@ -4,6 +4,8 @@
 //! own end. So a building shares what it makes evenly between all the ends it reaches, and what
 //! one of them cannot take goes to the others. On the map they share the way up to the place where
 //! they part, and slag that cuts it there stops them all.
+//!
+//! The player can also let one belt come first. It takes all it can, and the others share the rest.
 
 use serde::{Deserialize, Serialize};
 
@@ -196,6 +198,18 @@ impl Sim {
         Ok(())
     }
 
+    /// The other belts from the same building come after it, or share evenly with it again.
+    pub(super) fn set_belt_first(&mut self, belt: u32, on: bool) -> Result<(), RefusedReason> {
+        if self.rules.splits.is_none() {
+            return Err(RefusedReason::SwitchedOff);
+        }
+        let flow = self.belts()[self.find_belt(belt)?].flow;
+        let chains = self.chains.as_mut().expect(KNOWN);
+        chains.flows.set_first(flow, on).expect(KNOWN);
+        self.tell_chain(ChainEvent::BeltFirstSet { belt, on });
+        Ok(())
+    }
+
     /// Where a belt that leaves this one near `at` would go, and whether an order for it would
     /// be allowed now. `None` while belts cannot split.
     pub fn split_route(
@@ -231,6 +245,7 @@ impl Sim {
             an_hour.expect(KNOWN) > 0
         };
         let groups = chains.groups();
+        let is_first = |index: usize| chains.flows.is_first(chains.belts[index].flow) == Ok(true);
         let mut passed = vec![None; chains.belts.len()];
         for &(index, group) in &groups {
             let belt = &chains.belts[index];
@@ -240,13 +255,20 @@ impl Sim {
                 && others.copied().any(|(other, _)| moves(other));
             if is_passed {
                 let end_works = belt.to.is_none_or(|to| self.is_in_use(to));
-                passed[index] = Some(if !chains.is_open(belt, self.clock.step) {
-                    SplitStop::Cut
-                } else if end_works {
-                    SplitStop::Full
-                } else {
-                    SplitStop::OutOfUse
+                // The player let another one come first, so this is no news.
+                let waits = (0..chains.belts.len()).any(|other| {
+                    other != index
+                        && chains.belts[other].from == belt.from
+                        && is_first(other)
+                        && moves(other)
                 });
+                passed[index] = if !chains.is_open(belt, self.clock.step) {
+                    Some(SplitStop::Cut)
+                } else if !end_works {
+                    Some(SplitStop::OutOfUse)
+                } else {
+                    (!waits).then_some(SplitStop::Full)
+                };
             }
         }
         let mut news = Vec::new();

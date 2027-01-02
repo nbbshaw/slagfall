@@ -170,6 +170,9 @@ struct Belt {
     from: (usize, usize),
     to: (usize, usize),
     cut: bool,
+    /// See [`Production::set_first`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    first: bool,
     /// Grains a step, at most and now.
     most: u64,
     now: u64,
@@ -310,6 +313,7 @@ impl Production {
             from: (from.0, out),
             to: (to.0, into),
             cut: false,
+            first: false,
             most: u64::from(goods_a_minute) * GRAINS / u64::from(60 * STEPS_PER_SECOND),
             now: 0,
         }));
@@ -346,6 +350,28 @@ impl Production {
         }
         self.settle();
         Ok(())
+    }
+
+    /// Lets this belt take all it can from its building before the other belts there get any, or
+    /// share evenly with them again. Only one belt from a building can be first.
+    pub fn set_first(&mut self, belt: BeltId, first: bool) -> Result<(), Refused> {
+        let from = self.belt(belt)?.from;
+        for (index, other) in self.belts.iter_mut().enumerate() {
+            if let Some(other) = other.as_mut().filter(|other| other.from == from) {
+                other.first = if index == belt.0 {
+                    first
+                } else {
+                    other.first && !first
+                };
+            }
+        }
+        self.settle();
+        Ok(())
+    }
+
+    /// See [`Production::set_first`].
+    pub fn is_first(&self, belt: BeltId) -> Result<bool, Refused> {
+        Ok(self.belt(belt)?.first)
     }
 
     /// Stops a building that is broken or not finished, or starts it again. While it stands

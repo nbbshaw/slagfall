@@ -252,6 +252,10 @@ impl Production {
                     Side::Into => stock.from.clone(),
                     Side::Out => stock.to.clone(),
                 };
+                let mut most = most;
+                if matches!(side, Side::Out) {
+                    most = self.serve_first(&mut belts, most);
+                }
                 self.share(&mut belts, most);
             } else if let Some(work) = &site.work {
                 let count = work.takes.get(number).copied().unwrap_or(work.makes);
@@ -259,6 +263,20 @@ impl Production {
             }
         }
         slowed
+    }
+
+    /// Gives the belt that comes first all it can carry of this, and takes it off the list.
+    /// Returns what is left for the others.
+    fn serve_first(&mut self, belts: &mut Vec<usize>, most: u64) -> u64 {
+        let belt = |index: usize| self.belts[index].as_ref();
+        let first = |&index: &usize| belt(index).is_some_and(|belt| belt.first);
+        let Some(place) = belts.iter().position(first) else {
+            return most;
+        };
+        let index = belts.remove(place);
+        let speed = belt(index).map_or(0, |belt| belt.now).min(most);
+        self.carry_at(index, speed);
+        most - speed
     }
 
     /// Splits this much evenly between some belts. What one cannot carry goes to the others.

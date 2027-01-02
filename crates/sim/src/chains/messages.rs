@@ -32,6 +32,12 @@ pub enum ChainOrder {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         bend_y: Option<i32>,
     },
+    /// Whether this belt takes all it can before the other belts from the same building get any.
+    /// If none does, they share evenly.
+    SetBeltFirst {
+        belt: u32,
+        on: bool,
+    },
     RemoveBelt {
         belt: u32,
     },
@@ -82,6 +88,10 @@ pub enum ChainEvent {
         y: i32,
         /// What the player got back.
         metal: u32,
+    },
+    BeltFirstSet {
+        belt: u32,
+        on: bool,
     },
     /// One way of a split takes nothing, and its goods go the other way.
     BeltPassedBy {
@@ -180,6 +190,9 @@ pub struct BeltView {
     /// Where it leaves another belt. `None` if it starts at `from` itself.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub split: Option<SplitView>,
+    /// Whether it takes all it can before the other belts from `from`. Left out if not.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub first: bool,
 }
 
 /// The place where a belt leaves another one.

@@ -186,6 +186,7 @@ impl Sim {
                 let bend = both_or_neither(bend_x, bend_y)?;
                 self.split_belt(belt, (x, y), to, bend)
             }
+            ChainOrder::SetBeltFirst { belt, on } => self.set_belt_first(belt, on),
             ChainOrder::RemoveBelt { belt } => {
                 self.find_belt(belt)?;
                 self.remove_belt(belt);
@@ -852,6 +853,7 @@ impl Sim {
             ready_at_step: belt.ready_on_step,
             refund: self.belt_refund(belt),
             split: self.split_view(belt),
+            first: chains.flows.is_first(belt.flow) == Ok(true),
         });
         let pad = rules.pad.goods.iter();
         Some(ChainsView {
@@ -961,6 +963,11 @@ impl Sim {
             last = belt.id;
         }
         chains.check_splits()?;
+        ensure(
+            self.rules.splits.is_some()
+                || (chains.belts.iter()).all(|belt| flows.is_first(belt.flow) == Ok(false)),
+            "which belt comes first",
+        )?;
         ensure(
             (chains.belts.iter())
                 .all(|belt| flows.is_cut(belt.flow) == Ok(!chains.is_open(belt, step))),

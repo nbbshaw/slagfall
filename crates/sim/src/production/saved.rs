@@ -25,6 +25,12 @@ impl TryFrom<Saved> for Production {
         for belt in belts.iter().flatten() {
             ensure(belt.fits(&sites), "a belt")?;
         }
+        let first = belts.iter().flatten().filter(|belt| belt.first);
+        let mut first: Vec<_> = first.map(|belt| belt.from).collect();
+        let count = first.len();
+        first.sort_unstable();
+        first.dedup();
+        ensure(first.len() == count, "which belt comes first")?;
         let mut production = Self {
             step,
             sites,
