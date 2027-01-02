@@ -8,6 +8,7 @@ mod messages;
 mod rules;
 
 pub use messages::{Compass, WeatherEffect, WeatherEvent, WeatherKind, WeatherView};
+pub(crate) use rules::is_flat;
 pub use rules::{
     ColdRules, DustRules, FlareRules, FogRules, GaleRules, RegionWeather, WeatherRules,
 };
@@ -60,11 +61,6 @@ impl WeatherRules {
         has_power: bool,
         fall: u32,
     ) -> Option<WeatherKind> {
-        let mut kinds = self.regions.on(region).to_vec();
-        kinds.retain(|&kind| has_power || kind != WeatherKind::SolarFlare);
-        if kinds.is_empty() {
-            return None;
-        }
         let mut allowed_from = self.first_fall;
         for earlier in self.first_fall..=fall {
             let mut random = Random::for_weather(seed, earlier);
@@ -73,7 +69,11 @@ impl WeatherRules {
                 continue;
             }
             if earlier == fall {
-                return Some(kinds[random.below(kinds.len() as u32) as usize]);
+                // Only now, because looking for what the land has is slow, and this is asked often.
+                let mut kinds = self.regions.on(region).to_vec();
+                kinds.retain(|&kind| has_power || kind != WeatherKind::SolarFlare);
+                let count = kinds.len() as u32;
+                return (count > 0).then(|| kinds[random.below(count) as usize]);
             }
             allowed_from = earlier + self.falls_between + 1;
         }

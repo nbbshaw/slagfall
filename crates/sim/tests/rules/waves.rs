@@ -1763,7 +1763,7 @@ fn a_last_stand_that_is_sure_only_now_is_announced_anew() {
     assert_eq!(forecasts(&events), [(2, true, coming.count)]);
 }
 
-fn rules_with_fog_of_war(sight: u32) -> Rules {
+pub(super) fn rules_with_fog_of_war(sight: u32) -> Rules {
     with_fog_of_war(rules_with_waves(), sight)
 }
 

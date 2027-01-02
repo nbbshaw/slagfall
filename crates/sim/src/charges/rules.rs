@@ -16,6 +16,10 @@ pub struct ChargeRules {
     pub gather_times: u32,
     /// A pile with less rare metal than this is not worth a charge, so the crew keeps it.
     pub least_rare_metal: u32,
+    /// Whether crews take a charge only when the player sends them, and never by themselves while
+    /// they shelter. Left out of saves while it is off, so that older ones still fit.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub only_ordered: bool,
 }
 
 impl ChargeRules {

@@ -247,12 +247,20 @@ fn the_shipped_rules_have_the_features_of_this_build() {
     assert_eq!(on, build);
     // Switches inside a file.
     assert_eq!(file("guns")["powder"]["on"], true);
+    assert_eq!(file("charges")["only_ordered"], true);
     assert_eq!(file("falls")["rough"]["on"], true);
     assert_eq!(file("salvage")["uncovered"]["on"], true);
     // Numbers that are 0 while the rule is off.
     assert_eq!(file("salvage")["metal_beside_rare_percent"], 100);
     assert_eq!(file("salvage")["scrap_percent"], 60);
     let parts = file("upgrades")["parts"].clone();
-    let mut parts = parts.as_array().unwrap().iter();
-    assert!(parts.all(|part| part["on"] != false));
+    let parts = parts.as_array().unwrap().iter();
+    let off: Vec<&str> = parts
+        .filter(|part| part["on"] == false)
+        .map(|part| part["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        off.join(" "),
+        "heavy_barrel long_barrel armored_mount extra_plates double_armor long_gun"
+    );
 }

@@ -220,7 +220,7 @@ fn sheltering_crews_look_in_a_storehouse_in_reach_of_the_pad() {
         }
         until(&mut sim, |now| now.fall == 3);
         gun_at(&mut sim, (8_320, 9_600));
-        assert_eq!(sim.snapshot().charges.unwrap().kept_for_guns, 5);
+        assert_eq!(sim.snapshot().charges.unwrap().guns_need, 5);
         for crew in 1..=3 {
             give(&mut sim, Order::ShelterCrew { crew });
         }

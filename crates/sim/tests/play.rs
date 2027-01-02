@@ -214,8 +214,8 @@ fn a_balance_report_has_the_routine_once_its_defences_are_on() {
     let plain = "| One wall, a beacon beside it, every fall | ";
     let with_gun = "| The same with a gun | ";
     // Each player's first row in the report: does it play, and does it play with changed rules?
-    let plays = |words: &[&str], player: &str| {
-        let text = report(&setup(&[&["seeds=2"], words].concat()).unwrap());
+    let played = |words: &[&str]| report(&setup(&[&["seeds=2"], words].concat()).unwrap());
+    let plays = |text: &str, player: &str| {
         let row = text.lines().find_map(|line| line.strip_prefix(player));
         row.map(|row| {
             let cell = row.split('|').next().unwrap();
@@ -223,11 +223,16 @@ fn a_balance_report_has_the_routine_once_its_defences_are_on() {
             (before.trim() != "–", after.trim() != "–")
         })
     };
-    assert_eq!(plays(&[], plain), Some((true, true)));
-    assert_eq!(plays(&[], with_gun), Some((true, true)));
-    assert_eq!(plays(&["guns.on=false"], plain), Some((true, true)));
-    assert_eq!(plays(&["guns.on=false"], with_gun), Some((true, false)));
-    assert_eq!(plays(&["walls.on=false"], plain), Some((true, false)));
+    let text = played(&["guns.on=false"]);
+    assert_eq!(plays(&text, plain), Some((true, true)));
+    assert_eq!(plays(&text, with_gun), Some((true, false)));
+    let text = played(&["walls.on=false"]);
+    assert_eq!(plays(&text, plain), Some((true, false)));
+    let with_magnet = "| The same with those and the magnet beacon | ";
+    let text = played(&["upgrades.on=false"]);
+    assert_eq!(plays(&text, with_magnet), Some((true, false)));
+    let buying = "| Buying the magnet beacon | The same with those and the magnet beacon | ";
+    assert!(plays(&text, buying).is_some());
 }
 
 fn setup(words: &[&str]) -> Result<Setup, String> {

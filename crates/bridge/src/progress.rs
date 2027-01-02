@@ -154,6 +154,8 @@ mod tests {
             let text = text.unwrap();
             match name {
                 "lasting" => text.replacen("\"on\": false", "\"on\": true", 1),
+                // They need waves, which are taken out below.
+                "fighters" => text.replacen("\"on\": true", "\"on\": false", 1),
                 _ => text,
             }
         })
