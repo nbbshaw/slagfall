@@ -153,6 +153,10 @@ impl Sim {
             UpgradeTarget::Fighter => {
                 self.is_fighter_at_pad(id)
                     .ok_or(RefusedReason::NoSuchFighter)?;
+                // The parts are for guard rigs.
+                if self.ram_rules(id).is_some() {
+                    return Err(RefusedReason::NoSuchUpgrade);
+                }
                 0
             }
             UpgradeTarget::Beacon if changes.kind().is_none() => {
@@ -319,7 +323,7 @@ impl Sim {
     fn full_health(&self, on: UpgradeTarget, id: u32) -> u32 {
         let usual = match on {
             UpgradeTarget::Building => self.kind_of_building(id).map_or(0, |kind| kind.health),
-            UpgradeTarget::Fighter => self.rules.fighters.as_ref().map_or(0, |all| all.health),
+            UpgradeTarget::Fighter => self.usual_fighter_health(id),
             _ => 0,
         };
         let percent = self.changes_on(on, id).map_or(100, Changes::health_percent);
@@ -533,7 +537,9 @@ impl Sim {
                 UpgradeTarget::Building => self.kind_of_building(one.id).is_ok_and(|kind| {
                     part.is_some_and(|part| part.changes.kind() == Some(&kind.name))
                 }),
-                UpgradeTarget::Fighter => self.is_fighter_at_pad(one.id).is_some(),
+                UpgradeTarget::Fighter => {
+                    self.is_fighter_at_pad(one.id).is_some() && self.ram_rules(one.id).is_none()
+                }
                 UpgradeTarget::Beacon => {
                     one.id == 0 && part.is_some_and(|part| self.is_offered(part))
                 }

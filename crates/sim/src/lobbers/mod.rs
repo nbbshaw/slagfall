@@ -264,7 +264,7 @@ impl Sim {
         let hits = |target| !self.ignores(EnemyKind::Lobber, target);
         let fighter = || {
             let holding = self.held_by_fighter(EnemyKind::Lobber, from);
-            let id = self.fighter_shooting_at(from).or(holding)?;
+            let id = self.nearest_fighter_reaching(from).or(holding)?;
             Some((Target::Fighter(id), self.fighter_outside(id)?))
         };
         let crew = || {
