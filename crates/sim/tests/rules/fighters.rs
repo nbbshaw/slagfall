@@ -5,8 +5,8 @@ use super::waves::{rules_with_waves, until, waves};
 use super::ways::{BEHIND_CLIFF, LEDGE, SEED};
 use super::*;
 use slagfall_sim::{
-    EnemyView, FighterEvent, FighterOrder, FighterView, FightersView, HomeReason, Land, WaveEvent,
-    WaveView,
+    EnemyView, FighterEvent, FighterOrder, FighterView, FightersView, HomeReason, Land, LevelOrder,
+    LevelRules, Specialist, WaveEvent, WaveView,
 };
 
 /// Numbers of their own, so that tuning the game never changes what tests expect.
@@ -140,6 +140,7 @@ fn numbers_out_of_range_are_refused() {
         ("\"at_start\": 1", "\"at_start\": 7", "at_start is 7"),
         ("[2, 4, 6]", "[]", "length of most_by_level"),
         ("[2, 4, 6]", "[2, 0, 6]", "most_by_level is 0"),
+        ("[2, 4, 6]", "[2, 4, 3]", "most_by_level gets smaller"),
         ("\"metal_cost\": 90", "\"metal_cost\": 0", "metal_cost is 0"),
         ("_under\": 30", "_under\": 151", "goes_home_under is 151"),
         ("_second\": 2,", "_second\": 0,", "mends_per_second is 0"),
@@ -204,6 +205,40 @@ fn there_is_a_most_and_a_price() {
     let mut sim = with_metal(rules);
     assert_eq!(buy(&mut sim), refused(RefusedReason::NotEnoughMetal));
     assert_eq!(sim.snapshot().metal, 100);
+}
+
+/// The levels add one to what the start allows, then nothing, as the list ends.
+#[test]
+fn each_level_of_the_command_center_allows_more() {
+    let mut rules = rules_with_fighters();
+    let on = content("levels").replace("\"on\": false,", "");
+    let mut levels: LevelRules = serde_json::from_str(&on).unwrap();
+    for price in &mut levels.prices {
+        (price.metal, price.rare_metal) = (1, 0);
+    }
+    rules.levels = Some(levels);
+    let fighter_rules = rules.fighters.as_mut().unwrap();
+    fighter_rules.metal_cost = 1;
+    fighter_rules.most_by_level = vec![1, 2];
+    let mut sim = with_metal(rules.clone());
+    for most in [1, 2, 2] {
+        assert_eq!(fighters(&sim).most, most);
+        for _ in 1..most {
+            buy(&mut sim);
+        }
+        assert_eq!(buy(&mut sim), refused(RefusedReason::TooManyFighters));
+        let count = fighters(&sim).all.len() + fighters(&sim).ready_at_steps.len();
+        assert_eq!(count, most as usize);
+        let save = sim.save("test", Land::Flat);
+        assert_eq!(Sim::load(&save).unwrap().0, sim);
+        let specialist = Specialist::Builder;
+        give(&mut sim, Order::Levels(LevelOrder::BuyLevel { specialist }));
+    }
+
+    // The free ones must fit the first level.
+    rules.fighters.as_mut().unwrap().at_start = 2;
+    let error = Sim::new(1, rules, Region::flat()).unwrap_err();
+    assert!(format!("{error:?}").contains("at_start is 2"), "{error:?}");
 }
 
 #[test]

@@ -272,8 +272,8 @@ impl Sim {
         let (Some(rules), Some(all)) = (&self.rules.fighters, &self.fighters) else {
             return Err(RefusedReason::SwitchedOff);
         };
-        if all.all.len() + all.on_order.len() + self.rams_on_order().len() >= rules.most() as usize
-        {
+        let most = rules.most(self.command_level());
+        if all.all.len() + all.on_order.len() + self.rams_on_order().len() >= most as usize {
             return Err(RefusedReason::TooManyFighters);
         }
         if self.salvage.metal < metal {
@@ -703,7 +703,7 @@ impl Sim {
         Some(FightersView {
             metal_cost: rules.metal_cost,
             ready_seconds: rules.ready_seconds,
-            most: rules.most(),
+            most: rules.most(self.command_level()),
             ready_at_steps: fighters.on_order.clone(),
             max_health: rules.health,
             reach: rules.reach,
@@ -753,11 +753,12 @@ impl Sim {
         };
         let (step, pad) = (self.clock.step, self.pad.at);
         let soonest = rules.ready_seconds * STEPS_PER_SECOND;
+        let most = rules.most(self.command_level());
         ensure(
             all.all.len() + all.on_order.len() + self.rams_on_order().len()
-                <= rules.most() as usize
+                <= most as usize
                 // Each one took at least that long to come.
-                && all.last_id <= rules.at_start + rules.most() * (step / soonest + 1)
+                && all.last_id <= rules.at_start + most * (step / soonest + 1)
                 && [&all.on_order[..], self.rams_on_order()].into_iter().all(|list| {
                     let mut ready = list.iter();
                     list.is_sorted() && ready.all(|at| (step + 1..=step + soonest).contains(at))
