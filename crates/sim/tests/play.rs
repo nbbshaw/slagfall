@@ -160,8 +160,8 @@ fn leaving_an_enemy_alive_gains_next_to_nothing() {
         let (all, one_left) = (total(plan), total(lingers));
         // The design allows this much more metal, because it is not worth a player's while, and never
         // more runs that survive. Above it, waiting needs a price: do not raise the number. On
-        // 3,200 maps a careful player gains about 2% here, and nobody gains more than 1% with all the
-        // rules of the Falls build.
+        // 3,200 maps a careful player gains less than 1% here, and nobody gains more than 1% with
+        // all the rules of the Falls build.
         assert!(
             one_left.0 <= all.0 && one_left.1 * 100 <= all.1 * 103,
             "{plan:?}: {one_left:?} against {all:?}"
@@ -177,7 +177,8 @@ fn guns_and_walls_save_the_pad_from_enemies() {
         "buildings.on=true",
         "guns.on=true",
         "walls.on=true",
-        // Weak crews, so that the defences do the work.
+        // Weak crews and no guard rigs, so that the defences do the work.
+        "fighters.on=false",
         "waves.crew_hits_for_per_second=10",
     ];
     let rules = setup(&on).unwrap().changed.unwrap();
