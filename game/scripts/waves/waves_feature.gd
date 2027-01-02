@@ -131,13 +131,12 @@ func _what_crews_can_do() -> String:
 	var rigs: Array = _snapshot.get("fighters", {}).get("all", [])
 	# One at the outpost shoots at all of them there by itself.
 	var pad: Dictionary = _snapshot.pad
-	if rigs.any(func(rig: Dictionary) -> bool: return rig.enemy != null or (not rig.sheltered
-			and Vector2(rig.x - pad.x, rig.y - pad.y).length() <= pad.radius)):
+	if rigs.any(func(rig: Dictionary) -> bool: return not rig.sheltered and Vector2(rig.x - pad.x, rig.y - pad.y).length() <= pad.radius):
 		return ""
 	if _is_crew_fighting() or _snapshot.get("crews", []).any(func(crew: Dictionary) -> bool: return crew.task == "defend"):
 		return ""
 	if _snapshot.phase not in ["warning", "fall"]:
-		return tr("rigs.send" if not rigs.is_empty() else "waves.send_a_crew")
+		return tr("waves.send_a_crew") if rigs.is_empty() else tr_n("rigs.send", "rigs.send.many", rigs.size())
 	return tr("waves.sheltered_dont_fight") if _snapshot.get("crews", []).any(CrewShape.is_sheltered) else ""
 
 

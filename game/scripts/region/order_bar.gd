@@ -361,6 +361,7 @@ func refit() -> void:
 	unfold.text = "screen.order.back" if unfold.button_pressed and not _folded else _last_words()
 	crews.visible = crews.get_children().any(func(button: Button) -> bool: return button in showing)
 	_actions.visible = menu.opener in showing or _cancel in showing
+	menu.is_covered = shows_orders and menu.opener not in showing
 	_crew_orders.visible = not _folded and _orders_for_crew().any(func(button: Button) -> bool: return button in showing)
 	if rigs != null:
 		for button: Button in rigs.get_children():

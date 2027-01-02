@@ -5,6 +5,7 @@ extends RegionFeature
 ## the models they are called fighters.
 
 const KEY := &"rigs"
+const BUY_KEY := &"buy_rig"
 
 var row := RigRow.new()
 
@@ -15,18 +16,19 @@ var _drawn_part := -1.0
 var _rigs: Dictionary[int, RigShape] = {}
 ## What is left of lost ones, by the pile that holds their metal.
 var _wrecks: Dictionary[int, Node3D] = {}
-## The rig that was lost just before its pile comes, or 0.
+## The rig that was lost in this step, just before its pile comes, or 0.
 var _just_lost := 0
 ## Who goes to the next place that is chosen.
 var _chosen: Array[int] = []
 var _was_refused := false
-## Every rig that was lost: its id and whether slag took it. `_told` of them were in a report.
-var _lost: Array[Dictionary] = []
+## Every rig that was lost since the last report, and how many of them were in a report already.
+var _lost: Array[int] = []
 var _told := 0
 
 
 func _ready() -> void:
-	_offer.pressed.connect(func() -> void: order_given.emit({"type": "buy_fighter"}))
+	_offer.pressed.connect(_buy)
+	KeyBindings.add_hint(_offer, BUY_KEY)
 	row.rig_pressed.connect(_toggle)
 	row.all_pressed.connect(_choose_all)
 	row.opened.connect(_on_opened)
@@ -59,6 +61,8 @@ func offers() -> Array[Button]:
 func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 	var moved: bool = snapshot.step != _step
 	_step = snapshot.step
+	# No pile comes for ground that nobody has seen.
+	_just_lost = 0
 	_snapshot = snapshot
 	_drawn_part = -1.0
 	var rigs: Dictionary = snapshot.fighters
@@ -119,7 +123,7 @@ func labels() -> Array[MapLabel]:
 func things(snapshot: Dictionary) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	for rig: Dictionary in snapshot.fighters.all:
-		found.append({"kind": "rig", "id": rig.id, "x": rig.x, "y": rig.y, "width": 1.6, "height": 2.5,
+		found.append({"kind": "rig", "id": rig.id, "x": rig.x, "y": rig.y, "width": 1.6, "height": 2.5, "hidden": rig.sheltered,
 				"text": RigWords.about(rig, snapshot.fighters.max_health)})
 	return found
 
@@ -188,7 +192,7 @@ func show_event(event: Dictionary) -> void:
 				notice_wanted.emit(tr("rigs.goes_home").format({"number": event.fighter}))
 		"fighter_lost":
 			_just_lost = event.fighter
-			_lost.append({"id": event.fighter, "in_fall": _snapshot.get("phase", "") in ["warning", "fall"]})
+			_lost.append(event.fighter)
 			notice_wanted.emit(tr("rigs.lost").format({"number": event.fighter}))
 		"wreck_left":
 			if _just_lost != 0:
@@ -206,22 +210,28 @@ func show_event(event: Dictionary) -> void:
 func report(whole_run: bool) -> String:
 	if whole_run or _lost.is_empty():
 		return ""
-	var ids := _lost.map(func(lost: Dictionary) -> int: return lost.id)
-	return tr_n("rigs.report", "rigs.report.many", ids.size()).format({"rigs": RigWords.names(ids)})
+	return tr_n("rigs.report", "rigs.report.many", _lost.size()).format({"rigs": RigWords.names(_lost)})
 
 
 func losses() -> int:
-	return _lost.filter(func(lost: Dictionary) -> bool: return lost.in_fall).size()
+	return _lost.size()
 
 
 ## Chooses all of them at once. Again, it puts them away.
 func _unhandled_key_input(event: InputEvent) -> void:
-	if event.is_action_pressed(KEY) and is_order_key(event, row.opener):
+	if event.is_action_pressed(BUY_KEY) and is_order_key(event, _offer):
+		if not is_refused(_offer):
+			_buy()
+	elif event.is_action_pressed(KEY) and is_order_key(event, row.opener):
 		if row.is_open:
 			row.open(false)
 		else:
 			row.open(true)
 			_choose_all()
+
+
+func _buy() -> void:
+	order_given.emit({"type": "buy_fighter"})
 
 
 func _on_opened() -> void:
@@ -243,6 +253,9 @@ func _choose_all() -> void:
 
 
 func _toggle(id: int) -> void:
+	if _snapshot.outcome != null:
+		notice_wanted.emit(tr("screen.refused.run_over"))
+		return
 	if id in _chosen:
 		_chosen.erase(id)
 	else:

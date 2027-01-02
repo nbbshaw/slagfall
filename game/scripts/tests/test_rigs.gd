@@ -59,8 +59,11 @@ func test_all_of_them_go_where_the_player_taps() -> void:
 func test_a_refused_order_keeps_them() -> void:
 	var sim := await _rig_run(2)
 	_rigs()._choose_all()
+	hud.notice.hide()
+	sim.command = {}
 	sim.refusal = "no_way_there"
 	await _tap(_on_screen(7600, 6800))
+	_check(sim.command.get("type") == "send_fighters", "the order was given")
 	_check(_rigs()._chosen == [1, 2], "they still wait, so that the player can correct it")
 	_check(hud.notice.visible, "and it says why")
 
@@ -106,7 +109,7 @@ func test_a_message_asks_for_rigs_only_if_none_is_there() -> void:
 	rig.x = 2000
 	_show(sim)
 	_event({"type": "enemy_reached_pad", "enemy": 1, "x": 7600, "y": 8192})
-	_check("Send your guard rigs" in _text("Notice"), "it asks for them: " + _text("Notice"))
+	_check("Send your guard rig to" in _text("Notice"), "it asks for them: " + _text("Notice"))
 	_event({"type": "wave_started", "timing": "through_the_fall", "count": 1, "fall": 1})
 	rig.merge({"x": 8192, "y": 8192}, true)
 	_show(sim)
@@ -114,13 +117,40 @@ func test_a_message_asks_for_rigs_only_if_none_is_there() -> void:
 	_check("Send" not in _text("Notice"), "one at the outpost fights by itself: " + _text("Notice"))
 
 
+func test_a_tap_on_the_outpost_calls_them_back() -> void:
+	var sim := await _rig_run(2)
+	sim.state.fighters.all[0].merge({"x": 8192, "y": 8192, "sheltered": true, "home": "slag"}, true)
+	sim.state.phase = "fall"
+	_show(sim)
+	_rigs()._choose_all()
+	sim.command = {}
+	await _tap(_on_screen(8192, 8192))
+	_check(sim.command.get("type") == "send_fighters" and sim.command.get("fighters") == [1, 2], "both are sent there: %s" % sim.command)
+	_check(_rigs().things(sim.snapshot()).size() == 2, "the list of the map still has the one in the shelter")
+
+
+func test_a_driving_one_keeps_its_badge_together() -> void:
+	var sim := await _rig_run(1)
+	var rig: Dictionary = sim.state.fighters.all[0]
+	rig.merge({"x": 8192, "y": 8192, "sheltered": true}, true)
+	_show(sim)
+	await _frames()
+	rig.merge({"sheltered": false, "target_x": 9000, "route": [{"x": 9000, "y": 8192}]}, true)
+	rig.x += 20
+	sim.steps += 1
+	_show(sim)
+	await _frames()
+	var badge := _rigs()._rigs[1].badge
+	_check(badge._badge.offset == badge.offset * CrewBadge.SHARPNESS, "the plate is where the number is")
+
+
 func test_keys_do_the_same() -> void:
 	var sim := await _rig_run(2)
-	await _press_key(KEY_C)
+	await _press_key(KEY_0)
 	_check(_rigs()._chosen == [1, 2] and hud.orders.rigs.is_open, "one key chooses all of them")
 	orders.pick({"kind": "pad", "id": 0, "x": 8192, "y": 8192})
 	_check(sim.command.get("type") == "send_fighters" and sim.command.x == 8192, "the list of the map sends them")
-	await _press_key(KEY_C)
+	await _press_key(KEY_0)
 	_check(not hud.orders.rigs.is_open, "and the key puts them away")
 	_rigs()._choose_all()
 	await _press_key(KEY_ESCAPE)
@@ -141,6 +171,10 @@ func test_buying_one() -> void:
 	_check(sim.command.get("type") == "buy_fighter", "a press buys one")
 	_event({"type": "fighter_bought", "metal": 90, "x": 8192, "y": 8192, "ready_at_step": sim.steps + 200})
 	_check("10 seconds" in _text("Notice"), "it says when it is there: " + _text("Notice"))
+	sim.command = {}
+	_rigs().row.open(true)
+	await _press_key(KEY_F3)
+	_check(sim.command.get("type") == "buy_fighter", "its key buys one too, also while the rigs hide Build")
 	sim.state.fighters.ready_at_steps = [sim.steps + 200]
 	sim.state.fighters.most = 2
 	_show(sim)
@@ -192,8 +226,18 @@ func test_a_lost_one_leaves_its_wreck() -> void:
 	_show(sim)
 	_check(_rigs()._wrecks.is_empty(), "and it goes with its metal")
 	_event({"type": "phase_started", "phase": "salvage", "fall": 1})
+	sim.state.phase = "calm"
+	_show(sim)
+	_event({"type": "fighter_lost", "fighter": 2, "x": 9000, "y": 7000})
 	_event({"type": "phase_started", "phase": "warning", "fall": 2})
-	_check(_rigs().report(false).is_empty(), "the next report does not tell it again")
+	_check(_rigs().report(false) == "Rig 2 was destroyed." and _rigs().losses() == 1, "the next report has only the one lost in calm, and counts it")
+	_show(sim)
+	_event({"type": "wreck_left", "pile": 11, "x": 6000, "y": 7000, "metal": 10})
+	_check(_rigs()._wrecks.is_empty(), "a wreck that comes later is not that rig's")
+	sim.state.outcome = "pad_lost"
+	_show(sim)
+	_rigs()._toggle(2)
+	_check("over" in _text("Notice"), "after the run nobody takes orders: " + _text("Notice"))
 
 
 func test_fits_every_phone() -> void:

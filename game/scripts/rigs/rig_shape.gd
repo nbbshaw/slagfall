@@ -84,6 +84,8 @@ func update(rig: Dictionary, max_health: int, moved: bool, aim: Variant, place: 
 	badge.home = _in_row(place) if rig.sheltered else ABOVE
 	if not standing:
 		badge.offset = badge.home
+		# Only those that stand still are among the labels that the map places.
+		badge.follow()
 	badge.show_health(float(rig.health) / max_health)
 	_model = "_damaged" if rig.health <= max_health * LOOKS_HURT else ""
 	if Looks.models:

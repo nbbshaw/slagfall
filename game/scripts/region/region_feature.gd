@@ -49,7 +49,8 @@ func show_choice(_crew: int, _thing: int, _placing: bool) -> void:
 
 ## Everything that can be touched, and chosen from the list of the map. Each has `kind`, `id`,
 ## `x` and `y`, its size as drawn as `width` (from its middle) and `height` in metres, and
-## `text`, which says what it is and how it is in whole sentences.
+## `text`, which says what it is and how it is in whole sentences. With `hidden`, only the list
+## has it.
 func things(_snapshot: Dictionary) -> Array[Dictionary]:
 	return []
 

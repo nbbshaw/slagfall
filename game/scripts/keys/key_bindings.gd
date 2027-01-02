@@ -32,6 +32,7 @@ const FEATURES: Dictionary[StringName, String] = {
 	&"charge": "charges",
 	&"memorial": "loss",
 	&"rigs": "fighters",
+	&"buy_rig": "fighters",
 }
 
 

@@ -62,6 +62,7 @@ keys.action.fetch,,Bring home the closest crew that is down,
 keys.action.charge,,Get a charge for the chosen crew,
 keys.action.memorial,,Place a memorial or build it,
 keys.action.rigs,,Choose all guard rigs or put them away,
+keys.action.buy_rig,,Buy a guard rig,
 keys.action.more,,Open or close More,More is the button with the choices for starting a run.
 keys.action.start_run,,Start a run,
 keys.action.report,,Open or close the report,

@@ -29,4 +29,5 @@ rigs.goes_home,,Rig {number} is badly damaged and drives home for repairs.,Messa
 rigs.lost,,Rig {number} is destroyed. Its wreck holds some metal.,Message.
 rigs.report,rigs.report.many,{rigs} was destroyed.,"In the report after a fall. {rigs} is such as ""Rig 2""."
 ,,{rigs} were destroyed.,"{rigs} is such as ""Rigs 1 and 2""."
-rigs.send,,Send your guard rigs to them.,"Follows the message that machines are at the outpost and take it apart."
+rigs.send,rigs.send.many,Send your guard rig to them.,"Follows the message that machines are at the outpost and take it apart."
+,,Send your guard rigs to them.,

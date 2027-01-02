@@ -365,7 +365,7 @@ func tap(point: Vector3, to_screen: Callable) -> bool:
 			target = _tapped_with_nothing(at, tapped, to_screen)
 		Choice.PLACE:
 			target = {"kind": "place", "id": 0, "x": at.x, "y": at.y,
-					"thing": _nearest(feature_things.call(), tapped, to_screen, REACH)}
+					"thing": _nearest(_things_in_sight(), tapped, to_screen, REACH)}
 	return pick(target if not target.is_empty() else {"kind": "place", "id": 0, "x": at.x, "y": at.y})
 
 
@@ -482,7 +482,7 @@ func _tapped_with_crew(at: Vector2i, tapped: Vector2, to_screen: Callable) -> Di
 	if other.is_empty():
 		# The crew itself lets it go. Less near than for another one, it can be sent a short way.
 		other = _nearest(_crews_in_sight(), tapped, to_screen, OWN_REACH)
-	var thing := _nearest(feature_things.call(), tapped, to_screen, ORDER_REACH)
+	var thing := _nearest(_things_in_sight(), tapped, to_screen, ORDER_REACH)
 	if _is_at(other, pile) or _is_at(other, shield) or _is_at(other, thing):
 		other = {}
 	var pad: Dictionary = _snapshot.pad
@@ -503,7 +503,7 @@ func _tapped_with_crew(at: Vector2i, tapped: Vector2, to_screen: Callable) -> Di
 func _tapped_with_nothing(at: Vector2i, tapped: Vector2, to_screen: Callable) -> Dictionary:
 	var crew := _nearest(_crews_in_sight(), tapped, to_screen, REACH)
 	var shield := _nearest(_snapshot.shields, tapped, to_screen, REACH)
-	var thing := _nearest(feature_things.call(), tapped, to_screen, REACH)
+	var thing := _nearest(_things_in_sight(), tapped, to_screen, REACH)
 	if _is_at(crew, shield) or _is_at(crew, thing):
 		crew = {}
 	var pile := _nearest(_snapshot.piles, tapped, to_screen, REACH)
@@ -541,6 +541,12 @@ func _dome_at(at: Vector2i, tapped: Vector2, to_screen: Callable) -> Dictionary:
 func _is_at(crew: Dictionary, thing: Dictionary) -> bool:
 	return (not crew.is_empty() and not thing.is_empty()
 			and Vector2(crew.x - thing.x, crew.y - thing.y).length() <= SAME_PLACE)
+
+
+## What features have on the map that can be touched. The list of the map has more, such as what is
+## in the shelter.
+func _things_in_sight() -> Array:
+	return feature_things.call().filter(func(thing: Dictionary) -> bool: return not thing.get("hidden", false))
 
 
 ## Something from the snapshot as a target, or nothing for nothing.
