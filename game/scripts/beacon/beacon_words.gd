@@ -14,10 +14,8 @@ static func about(beacon: Dictionary, snapshot: Dictionary) -> String:
 	var key := "beacon.takes" if beacon.size == beacon.largest_size else "beacon.takes_unsure"
 	var words := TranslationServer.translate_plural(key, key + ".many", beacon.takes.size()).format(
 			{"count": beacon.takes.size(), "size": beacon.size, "largest": beacon.largest_size})
-	if beacon.takes.is_empty():
-		words = _tr("beacon.may_take").format({"largest": beacon.largest_size})
-	elif beacon.has("may_take"):
-		words += " " + _tr("beacon.more_may_come")
+	if beacon.has("may_take"):
+		words = _gamble(beacon)
 	if beacon.would_hurt_pad:
 		return _tr("beacon.would_hurt_pad") + "\n" + words
 	# The simulation counts the shields as they are now, but other slag may break them first.
@@ -26,6 +24,22 @@ static func about(beacon: Dictionary, snapshot: Dictionary) -> String:
 	var middle := Vector2(pad.x, pad.y)
 	var reaches: bool = FallForecast.nearest(beacon, middle).distance_to(middle) <= beacon.largest_blast_radius + pad.radius
 	return _tr("beacon.only_shield") + "\n" + words if reaches else words
+
+
+## What it is sure to call while landing zones are only rough areas, and how good the chance of more is.
+static func _gamble(beacon: Dictionary) -> String:
+	var more := _likely_more(beacon)
+	var words := {"count": beacon.takes.size(), "more": more, "size": beacon.size, "largest": beacon.largest_size}
+	if beacon.takes.is_empty():
+		return _tr("beacon.small_chance").format(words) if more == 0 \
+				else TranslationServer.translate_plural("beacon.likely", "beacon.likely.many", more).format(words)
+	return TranslationServer.translate_plural("beacon.sure", "beacon.sure.many", beacon.takes.size()).format(words) \
+			+ " " + _tr("beacon.maybe_more" if more == 0 else "beacon.likely_more").format(words)
+
+
+## How many more pieces than `takes` it calls on average, to the nearest whole one.
+static func _likely_more(beacon: Dictionary) -> int:
+	return roundi(beacon.may_take_percent / 100.0)
 
 
 ## Whether it calls slag, or may do so. While landing zones are only rough areas, nobody can tell yet
@@ -86,7 +100,7 @@ static func on_map(beacon: Dictionary) -> String:
 	var words := _tr("screen.map.size.certain" if beacon.size == beacon.largest_size else "beacon.map.unsure").format(
 			{"size": beacon.size, "largest": beacon.largest_size})
 	if beacon.takes.is_empty():
-		words = _tr("beacon.map.may_take").format({"largest": beacon.largest_size})
+		words = _tr("beacon.map.small_chance" if _likely_more(beacon) == 0 else "beacon.map.may_take").format({"largest": beacon.largest_size})
 	return words + "\n" + _tr("beacon.map.hurts_pad") if beacon.would_hurt_pad else words
 
 

@@ -26,12 +26,18 @@ beacon.takes,beacon.takes.many,Calls {count} piece of slag here. Size {size}.,"W
 ,,Calls {count} pieces of slag here as one. Size {size}.,
 beacon.takes_unsure,beacon.takes_unsure.many,"Calls {count} piece of slag here. Size {size}, or up to {largest}.",The same where the forecast leaves the size open.
 ,,"Calls {count} pieces of slag here as one. Size {size}, or up to {largest}.",
-beacon.may_take,,"May call slag here, up to size {largest}. Nobody can tell yet.",What the beacon does at a place while the forecast shows only rough areas. Keep it short.
-beacon.more_may_come,,More may come.,Added to one of the four above for slag that may turn out to be in reach. Keep it short.
+beacon.likely,beacon.likely.many,"Likely calls {more} piece of slag here, up to size {largest}.",What the beacon does at a place while the forecast shows only rough areas. {more} is what it calls on average. Keep it short.
+,,"Likely calls {more} pieces of slag here, up to size {largest}.",
+beacon.small_chance,,"Small chance to call slag here, up to size {largest}.",The same where it more often calls nothing. Keep it short.
+beacon.sure,beacon.sure.many,Calls {count} piece of slag for sure.,The same for what it is sure to call. One of the next two follows. Keep it short.
+,,Calls {count} pieces of slag for sure.,
+beacon.likely_more,,"Likely {more} more, up to size {largest}.",Follows the one above. {largest} is how large all of it together can be.
+beacon.maybe_more,,"Maybe more, up to size {largest}.",The same where it more often calls no more.
 beacon.would_hurt_pad,,Could hurt the outpost.,Comes before one of the four above.
 beacon.only_shield,,Only a shield saves the outpost.,Comes before one of the four above. Keep it short.
 beacon.map.unsure,,Size {size} to {largest},Shown on the map beside the beacon. Keep it short.
 beacon.map.may_take,,Up to size {largest},Shown on the map beside the beacon when it is not sure to call any slag. Keep it short.
+beacon.map.small_chance,,Small chance,The same where it more often calls nothing. Keep it short.
 beacon.map.hurts_pad,,Hurts the outpost!,Shown on the map below the size. Keep it short.
 beacon.stands,,Slag beacon. Choose it to move it.,In the list of everything on the map.
 beacon.called,,Slag beacon. The slag it called comes down on it.,In the list of everything on the map during a fall.
