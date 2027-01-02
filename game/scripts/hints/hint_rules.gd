@@ -23,6 +23,7 @@ const PATIENCE: Dictionary[String, float] = {
 	Lessons.BELTS: 5.0,
 	Lessons.POWDER: 2.0,
 	Lessons.CHARGE: 5.0,
+	Lessons.LEVEL: 5.0,
 }
 ## The step of heat of slag that has just landed, which is drawn white.
 const WHITE_HOT := 3
@@ -54,8 +55,10 @@ static var _first_wave := -1
 ## The one lesson that fits now, or an empty Dictionary. It has the `lesson`, the key of its
 ## `words` with their `blanks`, and the thing on the map to `mark`, if there is one. Some also have
 ## the keys of sentences that say `why`, the most important first, for where there is room.
-## `in_sight` says whether a pile can be tapped where it is on the screen now.
-static func lesson(snapshot: Dictionary, chosen_crew: int, in_sight: Callable, steps_per_second: int) -> Dictionary:
+## `in_sight` says whether a pile can be tapped where it is on the screen now. `over` has the lessons
+## that the player has heard often enough for now.
+static func lesson(snapshot: Dictionary, chosen_crew: int, in_sight: Callable, steps_per_second: int,
+		over: Array[String] = []) -> Dictionary:
 	if snapshot.is_empty() or snapshot.outcome != null:
 		return {}
 	# These need no crew, so they also help when every crew is down.
@@ -73,7 +76,7 @@ static func lesson(snapshot: Dictionary, chosen_crew: int, in_sight: Callable, s
 	match snapshot.phase:
 		"calm":
 			fitting = [_send_rigs(snapshot), _meet_machines(snapshot), _gather(snapshot, chosen_crew, in_sight), _build_gun(snapshot),
-					_repair(snapshot, chosen_crew), _belts(snapshot), _powder(snapshot),
+					_repair(snapshot, chosen_crew), _level(snapshot, over), _belts(snapshot), _powder(snapshot),
 					_charge(snapshot, chosen_crew), _drill(snapshot, in_sight)]
 		"warning":
 			fitting = [_shelter(snapshot, chosen_crew)]
@@ -197,7 +200,9 @@ static func _send_rigs(snapshot: Dictionary) -> Dictionary:
 			or snapshot.get("fighters", {}).get("all", []).is_empty()
 			or snapshot.waves.enemies.any(func(enemy: Dictionary) -> bool: return enemy.at_pad)):
 		return {}
-	return _hint(Lessons.SEND_RIGS, "hints.send_rigs", {}, {})
+	var hint := _hint(Lessons.SEND_RIGS, "hints.send_rigs", {}, {})
+	hint.why = ["hints.send_rigs.shoot"]
+	return hint
 
 
 ## While machines walk and nothing will stop them. Only without slag in the air, because nobody
@@ -217,6 +222,27 @@ static func _march(snapshot: Dictionary) -> Dictionary:
 	if Lessons.knows(Lessons.MARCH) or here == null or here.timing != "through_the_fall":
 		return {}
 	return _hint(Lessons.MARCH, "hints.march", {}, {})
+
+
+## Before a supply line, because without the crew of a level later waves are hard to beat. But a first
+## gun comes before it.
+static func _level(snapshot: Dictionary, over: Array[String]) -> Dictionary:
+	if Lessons.knows(Lessons.LEVEL) or Lessons.LEVEL in over or not snapshot.has("levels"):
+		return {}
+	var next: Variant = snapshot.levels.next
+	if (snapshot.levels.level > 1 or next == null or snapshot.metal < next.metal_cost
+			or snapshot.rare_metal < next.rare_metal_cost):
+		return {}
+	if snapshot.has("waves") and (snapshot.waves.here != null
+			or not snapshot.get("buildings", {}).get("placed", []).any(GunWords.is_gun) and not _is_first_wave_over(snapshot)):
+		return {}
+	var hint := _hint(Lessons.LEVEL, "hints.level", {}, {})
+	hint.why = ["hints.level.crew"]
+	if snapshot.has("fighters") and LevelWords._rigs_at(snapshot.levels.level + 1) > snapshot.fighters.most:
+		hint.why.append_array(["hints.level.rigs", "hints.level.waves.both"])
+	else:
+		hint.why.append("hints.level.waves")
+	return hint
 
 
 ## In a calm without machines, for a player who can pay for a drill and a workshop at once.

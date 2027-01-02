@@ -382,18 +382,18 @@ func test_send_the_rigs() -> void:
 	_check(_glows("Rigs") and _words() == "", "the button glows first")
 	_advance(2.1)
 	await tree.process_frame
-	_check(_words() == "Press Rigs, then tap the machines' path.", "then words: " + _words())
+	_check(_words() == "Press Rigs, then tap the machines' path. Rigs shoot machines in reach by themselves.", "then words: " + _words())
 	(_control("Rigs") as Button).pressed.emit()
 	await tree.process_frame
 	await tree.process_frame
-	_check(orders.placing is RigsFeature and _words() == "Tap the machines' path." and not _glows("Rigs"), "the only rig is chosen at once: " + _words())
+	_check(orders.placing is RigsFeature and _words() == "Tap the machines' path. Rigs shoot machines in reach by themselves." and not _glows("Rigs"), "the only rig is chosen at once: " + _words())
 	_fake.state.fighters.all.append(rig.merged({"id": 2, "x": 8600, "target_x": 8600, "post_x": 8600}, true))
 	orders.clear()
 	hud.orders.rigs.open(true)
 	_look()
 	await tree.process_frame
 	await tree.process_frame
-	_check(_words() == "Choose a rig, then tap the machines' path." and _glows("AllRigs"), "one of several has to be chosen: " + _words())
+	_check(_words() == "Choose a rig, then tap the machines' path. Rigs shoot machines in reach by themselves." and _glows("AllRigs"), "one of several has to be chosen: " + _words())
 	_fake.state.waves.enemies = [{"id": 1, "kind": "marcher", "x": 8000, "y": 8192, "at_pad": true, "health": 100, "max_health": 100}]
 	_look()
 	await tree.process_frame
@@ -563,6 +563,93 @@ func test_supply_line() -> void:
 	_check(Lessons.knows("charge"), "one order is enough")
 	tree.root.size = Vector2i(1280, 720)
 	orders.clear()
+	Lessons.forget_all()
+
+
+func test_first_level() -> void:
+	_begin_wave_run()
+	Lessons.learn("repair")
+	_fake.state.merge({"fall": 2, "metal": 200}, true)
+	_fake.state.waves.coming = _wave(3, "in_calm")
+	_look()
+	await tree.process_frame
+	_check(_hints._hint.get("lesson") == "build_gun", "nothing while levels are off")
+	_fake.state["levels"] = {"level": 1, "top_level": 3, "next": {"metal_cost": 90, "rare_metal_cost": 0}, "specialists": []}
+	_look()
+	await tree.process_frame
+	_check(_hints._hint.get("lesson") == "build_gun", "a first gun comes before it")
+	Lessons.learn("build_gun")
+	_look()
+	await tree.process_frame
+	_check(_hints._hint.is_empty(), "also once that hint was read, until the first wave is beaten")
+	var gun := {"id": 1, "kind": "ground_gun", "x": 4000, "y": 9000, "width": 2, "depth": 2, "health": 40, "max_health": 40,
+			"ready_at_step": 0, "setup_steps_left": 0, "carried_by": null, "target": null}
+	_fake.state.buildings.placed = [gun]
+	_fake.state.metal = 89
+	_look()
+	await tree.process_frame
+	_check(_hints._hint.is_empty(), "nothing that cannot be paid for")
+	_fake.state.metal = 90
+	_look()
+	await tree.process_frame
+	_check(_glows("Build") and _words() == "", "the way to it glows first")
+	_advance(5.1)
+	await tree.process_frame
+	_check(_words() == "Press Build, then Level up. The next level brings a crew that you pick. Later waves are bigger.", "then words: " + _words())
+	_fake.state["fighters"] = {"metal_cost": 90, "ready_seconds": 10, "most": 2, "ready_at_steps": [], "max_health": 150, "reach": 512,
+			"damage_per_second": 15, "wreck_metal": 30, "all": []}
+	_look()
+	await tree.process_frame
+	_check(_hints._hint.why == ["hints.level.crew", "hints.level.rigs", "hints.level.waves.both"], "with rigs, there is room for more of them")
+	_fake.state.fighters.most = 4
+	_look()
+	await tree.process_frame
+	_check("hints.level.rigs" not in _hints._hint.why, "but not if the next level has no more room")
+	_fake.state.erase("fighters")
+	hud.orders.menu._press()
+	_look()
+	await tree.process_frame
+	_check(_glows("LevelUp") and not _glows("Build"), "with the list open, its own button glows")
+	_check(_hints._hint.words == "hints.level", "and the words name only that one")
+	hud.orders.menu.close()
+	_look()
+	await tree.process_frame
+	_fake.state.waves.here = _wave(3, "in_calm")
+	_look()
+	await tree.process_frame
+	_check(_hints._hint.get("lesson") != "level", "not while machines walk")
+	_fake.state.waves.here = null
+	_look()
+	await tree.process_frame
+	_advance(5.1)
+	_sim.set_paused(false)
+	await _wait(15.1)
+	_sim.set_paused(true)
+	_look()
+	await tree.process_frame
+	_check(_hints._hint.is_empty() and not Lessons.knows("level"), "read once, it is over for this calm")
+	_fake.state.waves.coming = null
+	for fall: int in [3, 4]:
+		_fake.state.fall = fall
+		_look()
+		await tree.process_frame
+		_check(_hints._hint.get("lesson") == "level", "and comes back in the next one")
+		_advance(5.1)
+		_sim.set_paused(false)
+		await _wait(15.1)
+		_sim.set_paused(true)
+	_fake.state.fall = 5
+	_look()
+	await tree.process_frame
+	_check(_hints._hint.is_empty(), "three calms are enough for one run")
+	_sim.started.emit(2)
+	_look()
+	await tree.process_frame
+	_check(_hints._hint.get("lesson") == "level", "the next run starts again")
+	_say_event("level_bought", {"level": 2, "crew": 4, "name": "Slate", "specialist": "builder", "metal": 90, "rare_metal": 0})
+	_look()
+	await tree.process_frame
+	_check(Lessons.knows("level") and _hints._hint.is_empty(), "never again after a level was bought")
 	Lessons.forget_all()
 
 

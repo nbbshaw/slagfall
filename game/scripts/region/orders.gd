@@ -404,7 +404,7 @@ func gather() -> void:
 			best = GatherChoice.best(_snapshot.crews.filter(func(crew: Dictionary) -> bool: return (
 					_can_join(crew) and crew.task.begins_with("repair_"))), _snapshot, steps_per_second)
 			if best.is_empty() or not best.is_hot:
-				notice_wanted.emit(tr("screen.crew.none_free"))
+				notice_wanted.emit(_why_none_free())
 				return
 	var command := {"type": "gather", "pile": best.pile.id, "crew": best.crew.id}
 	var names := [best.crew.name]
@@ -415,21 +415,29 @@ func gather() -> void:
 	_give(command, GatherChoice.words(names, best, _snapshot))
 
 
-## Those that wait for an order. In peace, also those in the shelter.
-func _free_crews() -> Array:
-	var is_quiet: bool = _snapshot.phase in ["calm", "salvage"]
+## Those that wait for an order. In the phases in `from_shelter`, also those in the shelter.
+func _free_crews(from_shelter: Array[String] = ["calm", "salvage"]) -> Array:
+	var is_called: bool = _snapshot.phase in from_shelter
 	return _snapshot.crews.filter(func(crew: Dictionary) -> bool: return (
-			_can_join(crew) and (crew.task == "idle" or is_quiet and crew.task == "shelter")))
+			_can_join(crew) and (crew.task == "idle" or is_called and crew.task == "shelter")))
+
+
+## Crews in the shelter are not busy, so the words have to say what keeps them there.
+func _why_none_free() -> String:
+	if not _snapshot.crews.any(func(crew: Dictionary) -> bool: return _can_join(crew) and crew.task == "shelter"):
+		return tr("screen.crew.none_free")
+	return tr("screen.crew.stay_in.warning" if _snapshot.phase == "warning" else "screen.crew.stay_in")
 
 
 ## Gives an order to the free crew closest to where it is needed, and says which one goes. Then
-## nothing stays chosen, so that the next tap does not move the shield.
+## nothing stays chosen, so that the next tap does not move the shield. A repair also calls crews out
+## of the shelter in a warning, because it helps most before the slag lands.
 func _send_free_crew(command: Dictionary, to: Dictionary) -> void:
 	if to.is_empty():
 		return
-	var free := _free_crews()
+	var free := _free_crews(["calm", "salvage", "warning"])
 	if free.is_empty():
-		notice_wanted.emit(tr("screen.crew.none_free"))
+		notice_wanted.emit(_why_none_free())
 		return
 	var crew := _closest(free, to.x, to.y)
 	command["crew"] = crew.id
