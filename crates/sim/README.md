@@ -40,6 +40,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `fighters/` | Machines the player buys to fight enemies, called guard rigs in the game: sending them, sheltering, mending and wrecks. Off for now |
 | `lobbers/` | What sets lobbers apart from other enemies: standing out of reach, throwing shells and walking away. Off for now |
 | `lasting/` | The upgrades that last from run to run. `record.rs` is what is kept between runs, and a run never looks at it: it is started with a `Carried`, as with a seed. Off for now |
+| `menders/` | Small drones that mend belts, guns or walls by themselves: looking for work, paying for it, sheltering and falling. Off for now |
 | `weather/` | Which falls have weather, and what it does. Only the cold snap comes today, because every run is on canyon land |
 | `opponents/` | How the hive and rival companies respond to the way the player plays. `nests/` is the hive's hold on a region, off for now, with its numbers in `hive.json`. Nothing uses the companies yet |
 | `roads/` | Laying, cutting and mending roads. `paths/roads.rs` finds the ways that use them |

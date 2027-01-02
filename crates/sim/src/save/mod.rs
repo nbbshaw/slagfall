@@ -24,8 +24,8 @@ use crate::weather::Weather;
 use crate::{
     Rules, Sim, beacon, blueprints, buildings, carry, chains, charges, clock, crews, falls,
     fetching, fighters, guns, hiring, lasting, lengths, levels, lobbers, loss, machines, masts,
-    opponents, pad, people, power, questions, roads, salvage, scouting, settled, shields, stages,
-    stores, trucks, upgrades, walls, waves, weather,
+    menders, opponents, pad, people, power, questions, roads, salvage, scouting, settled, shields,
+    stages, stores, trucks, upgrades, walls, waves, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -172,6 +172,7 @@ impl Sim {
             lobbers: lobbers_state,
             lasting: lasting_state,
             masts,
+            menders: menders_state,
             events: _,
         } = self;
         let mut out = Map::new();
@@ -334,6 +335,10 @@ impl Sim {
             let rules = &rules.lasting;
             write(&mut out, "lasting", lasting::VERSION, rules, state);
         }
+        if let Some(state) = menders_state {
+            let rules = &rules.menders;
+            write(&mut out, "menders", menders::VERSION, rules, state);
+        }
         if let Some(lengths) = &rules.lengths {
             write(&mut out, "lengths", lengths::VERSION, lengths, &());
         }
@@ -420,6 +425,8 @@ impl Sim {
             read_if_there(&mut saved, "lobbers", lobbers::VERSION)?.unzip();
         let (lasting_rules, lasting) =
             read_if_there(&mut saved, "lasting", lasting::VERSION)?.unzip();
+        let (mender_rules, menders) =
+            read_if_there(&mut saved, "menders", menders::VERSION)?.unzip();
         nothing_left(&saved)?;
         let region = core.region()?;
         let mut sim = Self {
@@ -466,6 +473,7 @@ impl Sim {
                 lobbers: lobber_rules,
                 lasting: lasting_rules,
                 masts: mast_rules,
+                menders: mender_rules,
             },
             region,
             region_checksum: core.region_checksum,
@@ -504,6 +512,7 @@ impl Sim {
             lobbers,
             lasting,
             masts,
+            menders,
             events: Vec::new(),
         };
         sim.check_saved().map_err(LoadError::Damaged)?;
@@ -559,7 +568,8 @@ impl Sim {
         self.check_saved_hiring()?;
         self.check_saved_levels()?;
         self.check_saved_fighters()?;
-        self.check_saved_lasting()
+        self.check_saved_lasting()?;
+        self.check_saved_menders()
     }
 }
 
@@ -675,6 +685,7 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "enemies" => waves::KINDS_VERSION,
         "lobbers" => lobbers::VERSION,
         "lasting" => lasting::VERSION,
+        "menders" => menders::VERSION,
         _ => panic!("{file} needs a version here"),
     }
 }

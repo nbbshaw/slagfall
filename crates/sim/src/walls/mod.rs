@@ -165,6 +165,16 @@ impl Rest {
     }
 }
 
+/// What a second of work did for a wall.
+pub(crate) struct Added {
+    pub(crate) metal: u32,
+    /// The slag that the metal came from, or `None` for the store.
+    pub(crate) pile: Option<u32>,
+    /// What the wall has now.
+    pub(crate) health: u32,
+    is_done: bool,
+}
+
 impl Walls {
     pub(crate) fn new(rules: &Rules) -> Option<Self> {
         rules.walls.as_ref().map(|_| Self {
@@ -286,21 +296,63 @@ impl Sim {
 
     /// One second of work by a crew.
     pub(crate) fn raise_wall(&mut self, index: usize, side: u32, may_trap: bool) {
-        let (Some(rules), Some(walls)) = (self.rules.walls.clone(), &self.walls) else {
+        let (Some(rules), Some(walls)) = (&self.rules.walls, &self.walls) else {
             return;
         };
         let place = side as usize;
-        let limit = walls.limit(&rules, place, may_trap);
+        let limit = walls.limit(rules, place, may_trap);
         let reason = if limit == rules.health {
             FinishedReason::Raised
         } else {
             FinishedReason::WouldTrap
         };
-        let missing = limit.saturating_sub(walls.lasting(place));
-        if missing == 0 {
+        if walls.lasting(place) >= limit {
             self.finish_wall(index, place, reason);
             return;
         }
+        let Some(added) = self.add_to_wall(place, may_trap, 0) else {
+            self.finish(index, FinishedReason::NoMetal);
+            return;
+        };
+        let crew = &self.crews[index];
+        self.say(EventKind::Walls(WallEvent::WallRaised {
+            side,
+            crew: crew.id,
+            x: crew.at.x,
+            y: crew.at.y,
+            health: added.health,
+            metal: added.metal,
+            pile: added.pile,
+        }));
+        if added.is_done {
+            self.finish_wall(index, place, reason);
+        }
+    }
+
+    /// The walls that still stand and could have more health, and where each one is. Empty while
+    /// nobody may be sent to raise one. One that fell waits for a crew, and so does one that would
+    /// trap a blast if it had more.
+    pub(crate) fn walls_to_mend(&self) -> impl Iterator<Item = (u32, Point)> {
+        let both = self.rules.walls.as_ref().zip(self.walls.as_ref());
+        let both = both.filter(|_| matches!(self.clock.phase, Phase::Calm | Phase::Salvage));
+        both.into_iter().flat_map(|(rules, walls)| {
+            let sides = (0..SIDES).filter(|&side| {
+                walls.health[side] > 0 && walls.lasting(side) < walls.limit(rules, side, false)
+            });
+            sides.map(|side| (side as u32, place(rules, &self.pad, side)))
+        })
+    }
+
+    /// What a crew adds to a wall in a second, which must be less than it may have. Metal
+    /// from the store is used only above `floor`. `None` if there is none.
+    pub(crate) fn add_to_wall(
+        &mut self,
+        place: usize,
+        may_trap: bool,
+        floor: u32,
+    ) -> Option<Added> {
+        let (rules, walls) = (self.rules.walls.clone()?, self.walls.as_ref()?);
+        let missing = (walls.limit(&rules, place, may_trap)).saturating_sub(walls.lasting(place));
         let slag = self.slag_for_wall(&rules, place);
         let gives = match slag {
             Some(_) => rules.health_per_slag_metal,
@@ -318,13 +370,12 @@ impl Sim {
             }
             (used, Some(id))
         } else {
-            let used = needed.min(self.salvage.metal);
+            let used = needed.min(self.salvage.metal.saturating_sub(floor));
             self.salvage.metal -= used;
             (used, None)
         };
         if used == 0 {
-            self.finish(index, FinishedReason::NoMetal);
-            return;
+            return None;
         }
         let added = (used * gives).min(missing);
         let mut health = 0;
@@ -334,19 +385,12 @@ impl Sim {
             walls.to_crumble[place] -= walls.health[place] + added - health;
             walls.health[place] = health;
         }
-        let crew = &self.crews[index];
-        self.say(EventKind::Walls(WallEvent::WallRaised {
-            side,
-            crew: crew.id,
-            x: crew.at.x,
-            y: crew.at.y,
-            health,
+        Some(Added {
             metal: used,
             pile,
-        }));
-        if added == missing {
-            self.finish_wall(index, place, reason);
-        }
+            health,
+            is_done: added == missing,
+        })
     }
 
     fn finish_wall(&mut self, index: usize, side: usize, reason: FinishedReason) {

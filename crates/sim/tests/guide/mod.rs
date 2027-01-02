@@ -54,6 +54,8 @@ pub struct Guide {
     pub lobbers: String,
     /// The same for the upgrades that last from run to run.
     pub lasting: String,
+    /// The same for menders, once one has something to mend.
+    pub menders: String,
 }
 
 pub fn to_text(message: &impl Serialize) -> String {
@@ -143,6 +145,12 @@ pub fn guide() -> Guide {
                     && guide.lasting.is_empty()
                 {
                     guide.lasting = to_text(&lasting);
+                }
+                if let Some(menders) = sim.snapshot().menders
+                    && menders.all.iter().any(|one| one.mends.is_some())
+                    && guide.menders.is_empty()
+                {
+                    guide.menders = to_text(&menders);
                 }
                 if let Some(hiring) = sim.snapshot().hiring
                     && hiring.eaten_each_calm > 0

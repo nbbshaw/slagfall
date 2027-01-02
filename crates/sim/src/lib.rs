@@ -28,6 +28,7 @@ mod lobbers;
 mod loss;
 mod machines;
 mod masts;
+mod menders;
 mod messages;
 mod opponents;
 mod pad;
@@ -100,6 +101,10 @@ pub use machines::{
     MachineEvent, MachineOrder, MachineRules, MachineSiteKind, SiteRules, SiteState, SiteView,
 };
 pub use masts::{MastKind, MastKindView, MastRules, MastSight, RealSlag};
+pub use menders::{
+    MenderEvent, MenderHomeReason, MenderJob, MenderOrder, MenderRules, MenderView, MendersView,
+    Mends, OrderedMender,
+};
 pub use messages::*;
 pub use opponents::{
     FlightView, HiveEvent, HiveOrder, HiveRules, HiveView, LearningRules, NestRules, NestView,

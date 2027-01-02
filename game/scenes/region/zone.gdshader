@@ -12,6 +12,9 @@ uniform vec3 edge_colour : source_color;
 uniform float thickness = 0.2;
 /// Draws only dashes, for the outer limit of a blast.
 uniform bool dashed = false;
+/// Draws an area of dots with a thin whole line round it, for slag that lands somewhere in it. This
+/// is how many dots there are to a radius.
+uniform float dots = 0.0;
 /// Stripes that pass a point each second.
 uniform float speed = 0.5;
 
@@ -38,5 +41,11 @@ void fragment() {
 		float along = abs(fract(stripes) - 0.5);
 		ALBEDO = across > 0.25 || along > 0.21 ? edge_colour : stripe_colour;
 		ALPHA = ring * step(along, 0.25);
+	}
+	if (dots > 0.0) {
+		float from_dot = length(fract((UV * 2.0 - 1.0) * drawn_to * dots) - 0.5);
+		float line = step(1.0 - EDGE * 0.6, radius);
+		ALBEDO = mix(stripe_colour, edge_colour, step(0.16, from_dot) * step(from_dot, 0.24) * (1.0 - line));
+		ALPHA = step(radius, 1.0) * max(line, max(0.1, 0.9 * step(from_dot, 0.24)));
 	}
 }

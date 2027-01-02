@@ -29,6 +29,7 @@ mod lobbers;
 mod loss;
 mod machines;
 mod masts;
+mod menders;
 mod pad;
 mod people;
 mod power;

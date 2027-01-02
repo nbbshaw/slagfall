@@ -58,7 +58,11 @@ func _question() -> String:
 	# What a crew carries does not count before it is at the outpost.
 	for crew: Dictionary in _snapshot.crews:
 		rare += crew.get("load", {}).get("rare_metal", 0)
-	return tr("finish.question" if rare > 0 else "finish.question.nothing").format({"rare": rare})
+	var question := tr("finish.question" if rare > 0 else "finish.question.nothing").format({"rare": rare})
+	# Waiting would not change that, but the player has to hear it before the run ends.
+	if _snapshot.get("stages", {}).get("stage", "settle") != "settle":
+		return tr("finish.question.not_taken") + " " + question
+	return question
 
 
 func _show_button() -> void:
