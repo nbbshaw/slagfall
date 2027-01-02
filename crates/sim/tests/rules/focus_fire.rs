@@ -208,20 +208,20 @@ fn without_the_training_nobody_is_marked() {
 #[test]
 fn a_mark_ends_with_the_wave() {
     let mut rules = rules_with_lobbers();
-    // So slow that they are still on their way as the calm has waited long enough.
-    rules.waves.as_mut().unwrap().longest_wait_seconds = 20;
+    // Too slow to arrive before the calm has waited long enough, and too tough for slag and the gun.
+    let waves_rules = rules.waves.as_mut().unwrap();
+    (waves_rules.longest_wait_seconds, waves_rules.marcher.health) = (20, 10_000);
     let (mut sim, _) = gun_and_lobber(rules);
     until(&mut sim, |now| {
         !now.waves.as_ref().unwrap().enemies.is_empty()
     });
+    let id = waves(&sim).enemies[0].id;
+    mark(&mut sim, Some(id));
     let left = |event: &Event| matches!(event.kind, EventKind::Waves(WaveEvent::WaveLeft { .. }));
-    let (mut id, mut events) = (0, Vec::new());
+    let mut events = Vec::new();
     while !events.iter().any(left) {
-        // Slag can wreck the one that was marked before.
-        if marked(&sim).is_none() {
-            id = waves(&sim).enemies[0].id;
-            mark(&mut sim, Some(id));
-        }
+        assert_eq!(marked(&sim), Some(id));
+        assert!(waves(&sim).enemies.iter().any(|one| one.id == id));
         events = sim.advance();
     }
     assert_eq!(told(&events)[0], ended(id));
@@ -250,9 +250,8 @@ fn a_mark_ends_as_the_player_loses_sight_of_the_enemy() {
     assert_eq!(mark(&mut sim, Some(id)), nobody);
 }
 
-/// With a roofback instead of a lobber. Lobbers are on, but none comes.
-#[test]
-fn a_mark_does_not_shoot_through_a_roof_but_a_roof_can_be_marked() {
+/// The same with a roofback instead. Lobbers are on, but none comes.
+fn gun_and_roofback() -> (Sim, u32) {
     let mut rules = only(EnemyKind::Roofback, |_| {});
     let roofback = kinds_of(&mut rules).roofback.as_mut().unwrap();
     (
@@ -273,7 +272,13 @@ fn a_mark_does_not_shoot_through_a_roof_but_a_roof_can_be_marked() {
     let mut sim = rich_calm(rules);
     train(&mut sim, FOCUS);
     let at = beside_the_way(&sim, 85, 500.0);
-    let gun_id = gun_at(&mut sim, at);
+    let gun = gun_at(&mut sim, at);
+    (sim, gun)
+}
+
+#[test]
+fn a_mark_does_not_shoot_through_a_roof() {
+    let (mut sim, gun_id) = gun_and_roofback();
     let kind = |sim: &Sim, id: u32| {
         let enemies = waves(sim).enemies;
         enemies.into_iter().find(|one| one.id == id)
@@ -302,17 +307,47 @@ fn a_mark_does_not_shoot_through_a_roof_but_a_roof_can_be_marked() {
         sim.advance();
     }
     assert!(kept_off > 0);
-    // At the pad there is no roof, and others are in the open.
-    let mut roof = waves(&sim).enemies.into_iter();
-    let roof = roof.rfind(|one| one.kind == EnemyKind::Roofback).unwrap();
-    mark(&mut sim, Some(roof.id));
+}
+
+/// The first marchers stand at the pad, in reach and in the open, while it comes past the gun.
+#[test]
+fn a_marked_roofback_comes_before_others_with_its_roof_up() {
+    let (mut sim, gun_id) = gun_and_roofback();
+    let roof = |one: &EnemyView| one.kind == EnemyKind::Roofback;
     until(&mut sim, |now| {
-        let placed = &now.buildings.as_ref().unwrap().placed;
-        let target = placed[0].gun.as_ref().unwrap().target;
-        target == Some(roof.id)
+        now.waves.as_ref().unwrap().enemies.iter().any(roof)
     });
-    let hit = shots(&run(&mut sim, 20));
-    assert!(hit.iter().all(|&(enemy, _)| enemy == roof.id) && !hit.is_empty());
+    let id = waves(&sim).enemies.into_iter().find(roof).unwrap().id;
+    mark(&mut sim, Some(id));
+    let mut before_others = 0;
+    loop {
+        let enemies = waves(&sim).enemies;
+        let marked = enemies.iter().find(|one| one.id == id).unwrap();
+        if marked.at_pad {
+            break;
+        }
+        if far_from(&sim, gun_id, marked) <= FAR {
+            assert_eq!(gun(&sim, gun_id).target, Some(id));
+            let mut open = enemies.iter().filter(|one| !roof(one) && !one.covered);
+            before_others += u32::from(open.any(|one| far_from(&sim, gun_id, one) <= REACH));
+        }
+        sim.advance();
+    }
+    assert!(before_others > 20, "{before_others}");
+}
+
+#[test]
+fn an_order_that_names_no_enemy_is_not_understood() {
+    let order = |fields: &str| {
+        let text = format!("{{\"step\":1,\"type\":\"mark_enemy\"{fields}}}");
+        serde_json::from_str::<Command>(&text).map(|command| command.order)
+    };
+    let mark = |enemy| Order::Trainings(TrainingOrder::MarkEnemy { enemy });
+    assert_eq!(order(",\"enemy\":5").unwrap(), mark(Some(5)));
+    assert_eq!(order(",\"enemy\":null").unwrap(), mark(None));
+    for wrong in ["", ",\"enemey\":5"] {
+        assert!(order(wrong).is_err(), "{wrong}");
+    }
 }
 
 #[test]

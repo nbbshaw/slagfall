@@ -147,6 +147,11 @@ fn numbers_out_of_range_are_refused() {
             "reach_percent\": 99",
             "focus reach_percent",
         ),
+        (
+            "reach_percent\": 125",
+            "reach_percent\": 1001",
+            "focus reach_percent",
+        ),
     ] {
         assert!(content("trainings").contains(from), "no {from}");
         let error = Rules::from_files(|name| match name {

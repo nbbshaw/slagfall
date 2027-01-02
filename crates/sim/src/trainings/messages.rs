@@ -57,6 +57,8 @@ pub enum TrainingOrder {
     },
     /// Guns shoot at this enemy first. `None` takes the mark away.
     MarkEnemy {
+        // Or an order without it would take the mark away.
+        #[serde(deserialize_with = "Option::deserialize")]
         enemy: Option<u32>,
     },
 }
