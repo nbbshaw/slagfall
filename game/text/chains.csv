@@ -5,6 +5,11 @@ chains.goods.sulphur,,sulphur,Goods. Used inside sentences.
 chains.goods.powder,,powder,Goods. Used inside sentences. It is for blasting.
 chains.the_pad,,the outpost,The end of a belt. Used inside sentences.
 chains.choose_start,,Drag from a drill or workshop to where its goods should go.,Shown after pressing Belt.
+chains.choose_start_or_belt,,"Drag from a drill, workshop or belt to where the goods should go.","Shown after pressing Belt, where a new belt can also leave one that lies there."
+chains.choose_split_end,,Now choose where else the {goods} should go.,Shown after choosing a belt that the new one leaves.
+chains.split_planned,,Takes some {goods} to {to}.,Shown while a belt is planned that leaves another. {to} is a building or the outpost.
+chains.split,,Split belt,Button. Lays a new belt that leaves the chosen one.
+chains.same_way,,The belt would run the same way. Try a place further to the side.,Why a belt cannot move. The player chose a place that its way should go through.
 chains.choose_end,,Now choose where the {goods} should go.,Shown after choosing where a belt starts.
 chains.planned,,Takes {goods} to {to}. Drag its middle to bend it.,Shown while a belt is planned. {to} is a building or the outpost.
 chains.bend_here,,"Press once to lead the belt through here, for {metal} metal. Press again to lay it.",In the list of the map. Added to a place on open ground.
