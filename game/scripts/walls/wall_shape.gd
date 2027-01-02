@@ -16,6 +16,9 @@ const BASE := 0.45
 const LOW := "res://art/defences/slag_wall_low.glb"
 const CRACKED := "res://art/defences/slag_wall_cracked.glb"
 const WHOLE := "res://art/defences/slag_wall.glb"
+## How high the models are, in metres.
+const LOW_TOP := 1.1
+const MODEL_TOP := 3.2
 ## A higher wall looks whole from this share of its full health.
 const WHOLE_FROM := 0.5
 
@@ -55,7 +58,7 @@ func show_wall(side: Dictionary, walls: Dictionary, choosing: bool, chosen: bool
 	_wall.visible = side.health > 0 and not Looks.models
 	if Looks.models:
 		_model.show_model(_model_for(side.health, walls))
-	var height := maxf(HEIGHT * side.health / walls.max_health, LEAST)
+	var height := top(side.health, walls)
 	_wall.scale.y = height
 	_wall.position.y = height / 2.0
 	_plate.visible = choosing and not chosen
@@ -64,6 +67,13 @@ func show_wall(side: Dictionary, walls: Dictionary, choosing: bool, chosen: bool
 	# Many sides lie close together on a phone, and only a trap is worth covering others for.
 	label.gives_way = side.traps_with == null
 	label.text = _words(side, walls, choosing)
+
+
+## How high the top of a wall is above the ground, for what stands on it.
+static func top(health: int, walls: Dictionary) -> float:
+	if Looks.models:
+		return LOW_TOP if health <= walls.most_without_trap else MODEL_TOP
+	return maxf(HEIGHT * health / walls.max_health, LEAST)
 
 
 ## What stands on the ground and throws a shadow, if anything does.

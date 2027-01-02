@@ -11,6 +11,13 @@ waves.last_stand.this_fall,waves.last_stand.this_fall.many,"Last stand, this fal
 ,,"Last stand, this fall: {count} machines come",
 waves.last_stand.next_fall,waves.last_stand.next_fall.many,Last stand: {count} machine comes in fall {fall},The same for the fall after this one.
 ,,Last stand: {count} machines come in fall {fall},
+waves.with_kinds,,"{wave}, with {kinds}","Names the special machines in a wave. {wave} is one of the lines above, and {kinds} a list of the next ones, such as 1 Lobber and 2 Climbers. They count in the number of machines too."
+waves.kinds.climber,waves.kinds.climber.many,{count} Climber,"A small, quick machine that climbs over walls."
+,,{count} Climbers,
+waves.kinds.roofback,waves.kinds.roofback.many,{count} Roofback,A wide machine whose roof protects those around it from ground guns.
+,,{count} Roofbacks,
+waves.kinds.lobber,waves.kinds.lobber.many,{count} Lobber,A machine that stands far away and throws shells.
+,,{count} Lobbers,
 waves.here,,Wave: {left} of {count} machines left,While a wave is here. Those still to come count as well.
 waves.here.last_stand,,Last stand: {left} of {count} machines left,The same for the large wave of the last fall.
 waves.wait.fall,,Waiting for the wave: {time},"In place of the clock, while the calm goes on until the wave is beaten, but no longer than {time}, which is minutes and seconds, such as 0:45. Keep it short, for small phones."
@@ -20,6 +27,8 @@ waves.started,waves.started.many,{count} machine is on its way to the outpost.,A
 ,,{count} machines are on their way to the outpost.,
 waves.started.paused,waves.started.paused.many,Paused. {count} machine is on its way to the outpost.,The same with the setting that pauses the game when a warning starts.
 ,,Paused. {count} machines are on their way to the outpost.,
+waves.among_them,,Among them: {kinds}.,"Follows the messages above when special machines come. {kinds} is a list such as 1 Lobber and 2 Climbers."
+waves.roof,,A Roofback's roof stops most of what ground guns shoot at it.,"A message, once in a run, as a shot bounces off for the first time."
 waves.at_pad,,The machines are at the outpost and take it apart.,"A message as the first of a wave gets there. They hit the outpost once a second."
 waves.send_a_crew,,Send a crew to them.,"After the message above in calm and salvage, while no crew fights or goes to fight by itself. One that stands still in the middle of the outpost is too far away."
 waves.crews_go,waves.crews_go.many,{crew} goes to fight them.,"After the message that the machines are at the outpost. Crews there with nothing to do go without an order. {crew} is one name."
@@ -30,12 +39,28 @@ waves.sheltered_dont_fight,,Crews in the shelter don't fight.,"After the same me
 waves.crew_down,,Machines knocked out {crew}.,A message.
 waves.beaten,,The wave is beaten. All {count} machines are wrecked.,A message and a line in the report.
 waves.beaten.by_slag,,"The wave is beaten. All {count} machines are wrecked, {slag} of them by slag.",The same when slag wrecked at least one.
+waves.left,waves.left.many,The wave is over. {count} machine went away.,"A message and a line in the report. The wave was not beaten, but what was left of it has gone."
+,,The wave is over. {count} machines went away.,
 waves.map.comes,waves.map.comes.many,{count} machine,"On the map, where a wave comes from. How many have not appeared yet."
 ,,{count} machines,The same for more than one.
 waves.enemy,,Machine on its way to the outpost: {health} of {max_health} health.,An enemy in the list of the map.
 waves.enemy.stopped,,"Machine on its way to the outpost, stopped by the solar flare until the slag has come down: {health} of {max_health} health.",An enemy that neither walks nor hits.
 waves.enemy.at_pad,,Machine at the outpost: {health} of {max_health} health.,An enemy that hits the outpost.
 waves.how_to_fight,,A crew that stands still near it fights it. Crews in the shelter don't.,After what a machine is and how it is. Said when the player touches one with no crew chosen.
+waves.kind.climber,,Climber,Name of one machine. It goes in the next three lines.
+waves.kind.roofback,,Roofback,The same.
+waves.kind.lobber,,Lobber,The same.
+waves.other,,{name} on its way to the outpost: {health} of {max_health} health.,A special machine in the list of the map. {name} is Climber or Roofback or Lobber.
+waves.other.stopped,,"{name} on its way to the outpost, stopped by the solar flare until the slag has come down: {health} of {max_health} health.",The same when it neither walks nor hits.
+waves.other.at_pad,,{name} at the outpost: {health} of {max_health} health.,The same when it hits the outpost.
+waves.climber.on_wall,,Climber on top of a wall: {health} of {max_health} health.,It stays there for a second and walks on.
+waves.lobber.stands,waves.lobber.stands.many,"Lobber standing still to throw, {count} shell left: {health} of {max_health} health.",A Lobber in the list of the map. It throws one shell after another and never gets more.
+,,"Lobber standing still to throw, {count} shells left: {health} of {max_health} health.",
+waves.lobber.spent,,"Lobber without shells, walking away: {health} of {max_health} health.",It does no more harm.
+waves.covered,,"It is under a Roofback's roof, so ground guns can't hit it.",Follows one of the sentences above about a machine.
+waves.how_to_fight.climber,,"It climbs over walls. Guns, guard rigs and crews can stop it.","After what the machine is and how it is, when the player touches it with no crew chosen."
+waves.how_to_fight.roofback,,Ground guns can't hit machines under its roof. Guard rigs and crews can.,The same.
+waves.how_to_fight.lobber,,It throws shells from far away. Guard rigs and crews can go out to it.,The same.
 waves.sets_off,,This is where the next wave comes from:,"In the list of the map. The next line says where, as in accessibility.where.west."
 waves.passes_here,,A wave comes past here.,"About open ground, in the list of the map."
 waves.report.pad,,Machines took {damage} health from the outpost.,A line in the report after a fall.
