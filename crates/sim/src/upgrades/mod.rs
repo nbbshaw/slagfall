@@ -1,5 +1,5 @@
-//! Upgrades for crews, shields, drills and workshops: one plain improvement, and then a choice of
-//! parts. One more is bought once for every beacon.
+//! Upgrades for crews, shields, drills, workshops, guns and fighters: one plain improvement, and
+//! then a choice of parts. One more is bought once for every beacon.
 //! Each holds one step at a time. The second replaces the first, and the player may pay again to
 //! change to another part, but never goes back to the first step.
 //!
@@ -49,7 +49,8 @@ impl Changes {
         match self {
             Self::Crew { .. } => UpgradeTarget::Crew,
             Self::Shield { .. } => UpgradeTarget::Shield,
-            Self::Building { .. } => UpgradeTarget::Building,
+            Self::Building { .. } | Self::Gun { .. } => UpgradeTarget::Building,
+            Self::Fighter { .. } => UpgradeTarget::Fighter,
             Self::Beacon { .. } => UpgradeTarget::Beacon,
         }
     }
@@ -57,8 +58,8 @@ impl Changes {
     /// The kind of building that it is for, or is bought at.
     fn kind(&self) -> Option<&String> {
         match self {
-            Self::Crew { .. } | Self::Shield { .. } => None,
-            Self::Building { kind, .. } => Some(kind),
+            Self::Crew { .. } | Self::Shield { .. } | Self::Fighter { .. } => None,
+            Self::Building { kind, .. } | Self::Gun { kind, .. } => Some(kind),
             Self::Beacon { bought_at, .. } => bought_at.as_ref(),
         }
     }
@@ -69,7 +70,9 @@ impl Changes {
             Self::Crew { speed_percent, .. } => speed_percent,
             Self::Shield { radius_percent, .. } => radius_percent,
             Self::Building { work_percent, .. } => work_percent as i32,
-            Self::Beacon { reach_percent, .. } => reach_percent,
+            Self::Beacon { reach_percent, .. }
+            | Self::Gun { reach_percent, .. }
+            | Self::Fighter { reach_percent, .. } => reach_percent,
         }
     }
 
@@ -79,7 +82,17 @@ impl Changes {
             Self::Crew { damage_percent, .. }
             | Self::Shield { damage_percent, .. }
             | Self::Building { damage_percent, .. } => damage_percent,
-            Self::Beacon { .. } => 100,
+            Self::Beacon { .. } | Self::Gun { .. } | Self::Fighter { .. } => 100,
+        }
+    }
+
+    /// The share of the usual health.
+    fn health_percent(&self) -> u32 {
+        match *self {
+            Self::Gun { health_percent, .. } | Self::Fighter { health_percent, .. } => {
+                health_percent
+            }
+            _ => 100,
         }
     }
 
@@ -137,6 +150,11 @@ impl Sim {
                 let index = self.shields.iter().position(|shield| shield.id == id);
                 index.ok_or(RefusedReason::NoSuchShield)?
             }
+            UpgradeTarget::Fighter => {
+                self.is_fighter_at_pad(id)
+                    .ok_or(RefusedReason::NoSuchFighter)?;
+                0
+            }
             UpgradeTarget::Beacon if changes.kind().is_none() => {
                 if id != 0 {
                     return Err(RefusedReason::NoSuchBuilding);
@@ -169,12 +187,16 @@ impl Sim {
         if self.clock.phase != Phase::Calm {
             return Err(RefusedReason::NotCalm);
         }
-        if on == UpgradeTarget::Crew
-            && !self
-                .pad
-                .at
-                .within(self.rules.pad.radius, self.crews[index].at)
-        {
+        // After the phase, or a player would bring it home in a warning for nothing.
+        let is_at_pad = match on {
+            UpgradeTarget::Crew => {
+                let (pad, radius) = (self.pad.at, self.rules.pad.radius);
+                pad.within(radius, self.crews[index].at)
+            }
+            UpgradeTarget::Fighter => self.is_fighter_at_pad(id) == Some(true),
+            _ => true,
+        };
+        if !is_at_pad {
             return Err(RefusedReason::NotAtPad);
         }
         if self.salvage.metal < metal {
@@ -194,6 +216,7 @@ impl Sim {
 
         self.salvage.metal -= metal;
         self.salvage.rare_metal -= rare_metal;
+        let full_before = self.full_health(on, owner);
         let upgrades = self.upgrades.as_mut();
         let upgrades = upgrades.expect("there are parts only while upgrades are on");
         match upgrades
@@ -212,8 +235,23 @@ impl Sim {
             UpgradeTarget::Crew => (self.crews[index].at, self.clock.step),
             UpgradeTarget::Shield => (self.shields[index].at, self.start_setup(id)),
             UpgradeTarget::Building => {
+                let full = self.full_health(on, id);
+                self.change_building_health(id, full_before, full);
                 let at = self.building_middle(id)?;
-                (at, self.rebuild(id))
+                // A crew sets a gun up again. Anything else works again by itself.
+                let ready = if self.take_gun_apart(id) {
+                    self.clock.step
+                } else {
+                    self.rebuild(id)
+                };
+                (at, ready)
+            }
+            UpgradeTarget::Fighter => {
+                let full = self.full_health(on, id);
+                (
+                    self.change_fighter_health(id, full_before, full),
+                    self.clock.step,
+                )
             }
             UpgradeTarget::Beacon if id == 0 => (self.pad.at, self.clock.step),
             UpgradeTarget::Beacon => (self.building_middle(id)?, self.clock.step),
@@ -255,7 +293,12 @@ impl Sim {
         let kind = part.changes.kind();
         part.on
             && kind.is_none_or(|kind| self.has_building_kind(kind))
-            && (part.changes.on() != UpgradeTarget::Beacon || self.rules.beacon.is_some())
+            && match &part.changes {
+                Changes::Beacon { .. } => self.rules.beacon.is_some(),
+                Changes::Fighter { .. } => self.rules.fighters.is_some(),
+                Changes::Gun { kind, .. } => self.gun_kind(kind).is_some(),
+                _ => true,
+            }
     }
 
     /// What the part on this thing does to its numbers, and nothing if there is none.
@@ -265,12 +308,51 @@ impl Sim {
         })
     }
 
-    /// Call this once the building is gone.
-    pub(crate) fn upgrade_removed(&mut self, building: u32) {
+    /// Call this once the building or the fighter is gone.
+    pub(crate) fn upgrade_removed(&mut self, on: UpgradeTarget, id: u32) {
         if let Some(all) = &mut self.upgrades {
-            all.fitted
-                .retain(|one| one.on != UpgradeTarget::Building || one.id != building);
+            all.fitted.retain(|one| one.on != on || one.id != id);
         }
+    }
+
+    /// The most health of a building or a fighter. What it is never lasts less with a part.
+    fn full_health(&self, on: UpgradeTarget, id: u32) -> u32 {
+        let usual = match on {
+            UpgradeTarget::Building => self.kind_of_building(id).map_or(0, |kind| kind.health),
+            UpgradeTarget::Fighter => self.rules.fighters.as_ref().map_or(0, |all| all.health),
+            _ => 0,
+        };
+        let percent = self.changes_on(on, id).map_or(100, Changes::health_percent);
+        share(usual, percent)
+    }
+
+    pub(crate) fn full_building_health(&self, id: u32) -> u32 {
+        self.full_health(UpgradeTarget::Building, id)
+    }
+
+    pub(crate) fn full_fighter_health(&self, id: u32) -> u32 {
+        self.full_health(UpgradeTarget::Fighter, id)
+    }
+
+    /// `usual` is the reach of its kind.
+    pub(crate) fn upgraded_gun_reach(&self, building: u32, usual: i32) -> i32 {
+        match self.changes_on(UpgradeTarget::Building, building) {
+            Some(Changes::Gun { reach_percent, .. }) => usual * reach_percent / 100,
+            _ => usual,
+        }
+    }
+
+    /// `usual` is what a shot of its kind does, loaded or not.
+    pub(crate) fn upgraded_shot(&self, building: u32, usual: u32) -> u32 {
+        match self.changes_on(UpgradeTarget::Building, building) {
+            Some(Changes::Gun { shot_percent, .. }) => share(usual, *shot_percent),
+            _ => usual,
+        }
+    }
+
+    /// `usual` is the reach in the rules.
+    pub(crate) fn upgraded_fighter_reach(&self, id: u32, usual: i32) -> i32 {
+        usual * self.percents(UpgradeTarget::Fighter, id).0 / 100
     }
 
     /// How fast it makes goods, as a share of the usual speed.
@@ -367,6 +449,8 @@ impl Sim {
                 takes_percent: None,
                 reach: None,
                 hold: None,
+                max_health: None,
+                damage_per_second: None,
                 damage_per_size: None,
                 blast_damage_per_size: None,
             };
@@ -392,6 +476,23 @@ impl Sim {
                     view.takes_percent = Some(*takes_percent);
                     view.work_percent = Some(*work_percent);
                     view.damage_per_size = Some(share(self.usual_damage_to(kind), damage));
+                }
+                Changes::Gun {
+                    kind, shot_percent, ..
+                } => {
+                    if let Some(usual) = self.gun_kind(kind) {
+                        let health = changes.health_percent();
+                        view.reach = Some(usual.reach * percent / 100);
+                        view.damage_per_second =
+                            Some(share(usual.damage_per_second, *shot_percent));
+                        view.max_health = Some(share(usual.building.health, health));
+                    }
+                }
+                Changes::Fighter { .. } => {
+                    if let Some(usual) = &self.rules.fighters {
+                        view.reach = Some(usual.reach * percent / 100);
+                        view.max_health = Some(share(usual.health, changes.health_percent()));
+                    }
                 }
                 Changes::Beacon { extra_hold, .. } => {
                     let usual = self.rules.beacon.as_ref();
@@ -432,6 +533,7 @@ impl Sim {
                 UpgradeTarget::Building => self.kind_of_building(one.id).is_ok_and(|kind| {
                     part.is_some_and(|part| part.changes.kind() == Some(&kind.name))
                 }),
+                UpgradeTarget::Fighter => self.is_fighter_at_pad(one.id).is_some(),
                 UpgradeTarget::Beacon => {
                     one.id == 0 && part.is_some_and(|part| self.is_offered(part))
                 }

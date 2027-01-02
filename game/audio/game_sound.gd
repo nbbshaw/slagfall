@@ -30,7 +30,8 @@ const SILENT: Array[String] = [
 	"hive_hurt_crew",  # Comes with those, and is heard only when it puts the crew down.
 	"enemy_appeared",  # The sound for the wave plays once for all enemies, and their march is a loop.
 	"enemy_hurt",  # Comes every second. The enemy strikes back as often, and that is heard.
-	"wave_left",  # The next wave starts, or the run ends, at that moment.
+	"wave_left",  # The next wave starts or the run ends, or the last lobber has just gone far away.
+	"lobber_left",  # Far away, at the edge of the map. "lobber_turned" was heard.
 	"question_lapsed",  # The same horn sounds at that moment.
 	"crew_grieves",  # Comes with "crew_ordered", or with the horn for the warning.
 	"memorial_placed",  # The player just placed it. It is heard once it stands.
@@ -245,6 +246,14 @@ static func sound_for(event: Dictionary) -> String:
 			return "gun_fired"
 		"enemy_hit_fighter":
 			return "enemy_hit_pad"
+		"lobber_stopped":
+			return "building_set_up"  # Stand-ins for now, until lobbers have sounds of their own.
+		"lobber_threw":
+			return "gun_fired"
+		"lobber_shell_landed":
+			return "building_packed"  # Also on a miss.
+		"lobber_turned":
+			return "truck_left"
 		"fighter_hurt":
 			return "truck_damaged"
 		"fighter_lost":

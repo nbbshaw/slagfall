@@ -11,6 +11,9 @@ static func lines(snapshot: Dictionary) -> PackedStringArray:
 		var loads := _guns_it_loads(snapshot)
 		if loads >= 0:
 			found.append(str(TranslationServer.translate_plural("stores.loads", "stores.loads.many", loads)).format({"count": loads}))
+	var left: Variant = snapshot.get("charges", {}).get("in_ground")
+	if left != null:
+		found.append(_tr("stores.ground").format({"left": left, "goods": ChainWords.goods(snapshot.charges.goods)}))
 	var placed: Array = snapshot.get("buildings", {}).get("placed", [])
 	for building: Dictionary in placed:
 		var holds := _held_in(building, snapshot)

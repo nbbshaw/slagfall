@@ -2,8 +2,8 @@
 //! gather the rare metal before it cools.
 //!
 //! A crew carries one at a time, and uses it by itself on the first pile that is worth it. It
-//! picks one up on an order, or by itself while it shelters at the pad in a fall or the salvage.
-//! By itself it leaves what guns need for the next wave.
+//! picks one up on an order. Unless `only_ordered` is on, it also takes one by itself while it
+//! shelters at the pad in a fall or the salvage, and then leaves what guns need for the next wave.
 
 mod messages;
 mod rules;
@@ -99,8 +99,9 @@ impl Sim {
         };
         let (goods, count) = (rules.goods.clone(), rules.goods_each);
         // Before a fall the player may have other plans for the goods.
-        let by_itself = matches!(self.clock.phase, Phase::Fall | Phase::Salvage);
-        let kept = self.kept_for_guns(&goods);
+        let by_itself =
+            !rules.only_ordered && matches!(self.clock.phase, Phase::Fall | Phase::Salvage);
+        let kept = self.needed_by_guns(&goods);
         // Crews that were sent for one come before those that only shelter.
         let mut in_turn: Vec<usize> = (0..self.crews.len()).collect();
         in_turn.sort_by_key(|&index| self.crews[index].task == Task::Shelter);
@@ -185,9 +186,8 @@ impl Sim {
             goods_each: rules.goods_each,
             gather_times: rules.gather_times,
             least_rare_metal: rules.least_rare_metal,
-            kept_for_guns: self
-                .kept_for_guns(&rules.goods)
-                .min(self.goods_at_pad(&rules.goods)),
+            guns_need: self.needed_by_guns(&rules.goods),
+            in_ground: self.still_in_ground(&rules.goods),
             crews: crews.map(|(_, crew)| crew.id).collect(),
         })
     }
