@@ -129,6 +129,11 @@ EFFECTS: dict[str, tuple[float, list[int | str]]] = {
     "food_runs_out": (-18, [1]),
     "person_died": (-20, [1]),
     "memorial_built": (-22, [1]),
+    "fighter_ordered": (-24, [1, 2]),
+    "fighter_arrived": (-24, [1]),
+    "fighter_fired": (-22, [1, 2, 3, 4]),
+    "enemy_hit_fighter": (-23, [1, 2, 3]),
+    "fighter_lost": (-15, [1]),
 }
 ## Sounds that repeat often but have few takes. Each take is also played a little slower or
 ## faster, so that the same sound does not come twice in a row.

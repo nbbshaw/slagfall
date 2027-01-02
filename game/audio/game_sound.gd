@@ -63,7 +63,7 @@ const IMPORTANT: Array[String] = [
 	"shield_held_small", "shield_held_medium", "shield_held_large", "shield_failed", "shield_saved",
 	"pad_damaged", "crew_hurt", "crew_down", "crew_saved_shelter", "crew_awaits_treatment",
 	"beacon_answered", "wall_held", "wall_fell", "building_damaged", "building_broken", "belt_cut", "fog_endangers_crew",
-	"truck_damaged", "truck_broken", "load_dropped",
+	"truck_damaged", "truck_broken", "load_dropped", "fighter_lost",
 	"wave_forecast", "wave_started", "waves_weakened", "enemy_reached_pad", "charge_used",
 	"nest_hit_by_slag", "nest_broken", "person_died", "food_runs_out",
 ]
@@ -78,7 +78,7 @@ const PHASES: Array[String] = ["calm", "warning", "fall", "salvage"]
 const SHORTEST_GAP := 50
 ## Longer gaps for what each enemy of a wave does by itself, because forty of them would rattle, and
 ## for what a crew finds as it walks over new ground.
-const LONGER_GAPS: Dictionary[String, int] = {"enemy_hit_pad": 250, "enemy_hit_crew": 250, "wall_struck": 250, "gun_fired": 150, "gun_fired_loaded": 150, "nest_shot": 150, "enemy_reached_pad": 2000, "pile_found": 1500, "fog_endangers_crew": 500}
+const LONGER_GAPS: Dictionary[String, int] = {"enemy_hit_pad": 250, "enemy_hit_crew": 250, "wall_struck": 250, "gun_fired": 150, "gun_fired_loaded": 150, "nest_shot": 150, "enemy_reached_pad": 2000, "pile_found": 1500, "fog_endangers_crew": 500, "fighter_fired": 150, "enemy_hit_fighter": 250}
 const VOICES := 20
 ## Players for sounds with no place on the map.
 const FLAT_VOICES := 4
@@ -244,14 +244,8 @@ static func sound_for(event: Dictionary) -> String:
 			return "building_placed"
 		"fighter_ready", "ram_ready":
 			return "truck_built"
-		"fighter_ordered", "fighter_goes_home", "fighter_returns":
-			return "truck_taken"
-		"fighter_arrived":
-			return "truck_left"
-		"fighter_fired":
-			return "gun_fired"
-		"enemy_hit_fighter":
-			return "enemy_hit_pad"
+		"fighter_goes_home", "fighter_returns":
+			return "fighter_ordered"  # It answers as if it had been sent.
 		"lobber_stopped":
 			return "building_set_up"  # Stand-ins for now, until lobbers have sounds of their own.
 		"lobber_threw":
@@ -262,8 +256,6 @@ static func sound_for(event: Dictionary) -> String:
 			return "truck_left"
 		"fighter_hurt":
 			return "truck_damaged"
-		"fighter_lost":
-			return "truck_broken"
 		"fighter_mended":
 			return "shield_repaired"
 		"training_offered":
@@ -374,7 +366,8 @@ static func sound_for(event: Dictionary) -> String:
 		"crew_hired", "rations_delivered", "food_runs_out", "person_died", "memorial_built", \
 		"wall_raised", "wall_held", "wall_fell", "wall_crumbled", \
 		"wave_forecast", "wave_started", "wave_beaten", "waves_weakened", "enemy_reached_pad", "enemy_hit_pad", "enemy_wrecked", \
-		"building_set_up", "building_packed", "gun_loaded", "gun_not_loaded":
+		"building_set_up", "building_packed", "gun_loaded", "gun_not_loaded", \
+		"fighter_ordered", "fighter_arrived", "fighter_fired", "enemy_hit_fighter", "fighter_lost":
 			return event.type
 	return ""
 

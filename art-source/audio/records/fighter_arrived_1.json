@@ -1,0 +1,95 @@
+{
+  "file": "fighter_arrived_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.0,
+  "layers": [
+    {
+      "take": "tracks_s20_1",
+      "seconds": [
+        0.85,
+        1.42
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": -3,
+      "speed": 0.95,
+      "filters": "highpass=f=100,lowpass=f=7000",
+      "description": "TrackType: SFX, Heavy steel tank tracks grind slowly over gravel and stop with a solid clunk, realistic movie sound effect, clean, high quality",
+      "seed": 52141,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "crew_hired_s16_1",
+      "seconds": [
+        1.1,
+        1.5
+      ],
+      "starts_at": 0.02,
+      "gain_db_from_equal_peaks": -5,
+      "speed": 0.85,
+      "filters": "highpass=f=150,lowpass=f=6000",
+      "description": "TrackType: SFX, Heavy work boots step off a metal ramp onto gravel, slow footsteps, realistic movie sound effect, clean, high quality",
+      "seed": 51001,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "crew_hired_s16_3",
+      "seconds": [
+        1.63,
+        2.0
+      ],
+      "starts_at": 0.26,
+      "gain_db_from_equal_peaks": -5,
+      "speed": 0.85,
+      "filters": "highpass=f=150,lowpass=f=6000",
+      "description": "TrackType: SFX, Heavy work boots step off a metal ramp onto gravel, slow footsteps, realistic movie sound effect, clean, high quality",
+      "seed": 51003,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "turret_s20_6",
+      "seconds": [
+        0.23,
+        0.8
+      ],
+      "starts_at": 0.58,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 0.8,
+      "filters": "highpass=f=90",
+      "description": "TrackType: SFX, A heavy steel turret locks into place, one deep clack, realistic movie sound effect, clean, high quality",
+      "seed": 52106,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 2
+      }
+    }
+  ]
+}
