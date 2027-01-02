@@ -26,16 +26,16 @@ func test_an_area_looks_unlike_a_zone() -> void:
 	_check(not _feature().is_on(_sim.snapshot()), "nothing changes without rough areas")
 	sim.state.zones = [AREA]
 	_sim.event_received.emit({"type": "phase_started", "step": sim.steps, "phase": "warning", "fall": 2, "ends_at_step": 999})
-	_check(_text("Notice") == tr("rough.warning"), "the warning says what the dots mean: " + _text("Notice"))
+	_check(_text("Notice") == tr(RoughFeature.warning_words()), "the warning says what the dots mean: " + _text("Notice"))
+	_check(RoughFeature.warning_words({"narrows": {"on": true}}) == "rough.warning.narrows" and RoughFeature.warning_words({"narrows": {"on": false}}) == "rough.warning", "also when they narrow down")
 	await _show(sim)
-	var area: ZoneRing = view._zones[1]
-	var dots := func(ring: ZoneRing) -> float: return ((ring.material_override if ring.material_override != null else ring.mesh.material) as ShaderMaterial).get_shader_parameter("dots")
-	_check(dots.call(area) > 0.0 and area.get_child_count() == 1, "dots, without a line for where it hurts")
+	_check(view._zones[1] is RoughArea and view._zones[1].get_child_count() == 1, "dots, without a line for where it hurts")
+	var area: Node3D = view._zones[1]
 	_check((area.get_child(0) as MapLabel).text.begins_with("Area") and "small" in area.get_child(0).text, "and it says so: " + area.get_child(0).text)
 	_exact(sim, 1, 10)
 	await _show(sim)
 	var zone: ZoneRing = view._zones[1]
-	_check(zone != area and dots.call(zone) == 0.0 and zone.get_child(1) is ZoneRing, "then the usual ring takes its place")
+	_check(zone.get_child(1) is ZoneRing, "then the usual ring takes its place")
 	_check(zone.get_child(0).text.begins_with("10 s") and "Small" in zone.get_child(0).text, "with its seconds: " + zone.get_child(0).text)
 	sim.steps += 4 * sim.steps_per_second()
 	await _show(sim)
@@ -129,6 +129,67 @@ func test_areas_that_overlap_are_one() -> void:
 	sim.state.zones = []
 	await _show(sim)
 	_check(view._zones.is_empty(), "and it goes when they do")
+
+
+func _setting(zone: int, setting: String) -> Variant:
+	return ((view._zones[zone] as RoughArea).material_override as ShaderMaterial).get_shader_parameter(setting)
+
+
+## The area that is drawn for a zone, in units of the map.
+func _drawn(zone: int) -> Dictionary:
+	return view._areas_shown[zone].now
+
+
+func test_an_area_fades_in_and_narrows_down() -> void:
+	var sim := _new_paused_run()
+	var second := sim.steps_per_second()
+	sim.state.zones = [AREA.duplicate()]
+	await _show(sim)
+	var area: RoughArea = view._zones[1]
+	_check(_setting(1, "shown") < 0.5, "it starts out faint: %s" % [_setting(1, "shown")])
+	await tree.create_timer(RoughArea.FADE_TIME + 0.2).timeout
+	_check(_setting(1, "shown") == 1.0, "and shows fully soon, also in a pause")
+	sim.state.zones = [AREA.merged({"x": 9300, "y": 8900, "radius": 1152}, true)]
+	await _show(sim)
+	_check(_drawn(1).radius == 1536, "nothing jumps: %s" % [_drawn(1)])
+	sim.steps += int(RoughArea.GLIDE_TIME * second / 2.0)
+	await _show(sim)
+	var now := _drawn(1)
+	_check(now.radius > 1152 and now.radius < 1536 and now.x > 9000 and now.x < 9300, "it is on its way: %s" % [now])
+	_check(Vector2(now.x, now.y).distance_to(Vector2(9300, 8900)) + 1152 <= now.radius + 2.0, "and holds all of the new one")
+	sim.steps += int(RoughArea.GLIDE_TIME * second)
+	await _show(sim)
+	_check(_drawn(1).radius == 1152 and _drawn(1).x == 9300, "it gets there: %s" % [_drawn(1)])
+	_check(view._zones[1] == area, "without being made anew")
+	var words: Node3D = area.get_child(0)
+	_check(words.global_position.distance_to(Ground.to_world(9300, 8900)) < 1.5, "its words come along: %s" % [words.global_position])
+	Motion.reduced = true
+	sim.state.zones = [AREA.merged({"x": 9400, "y": 8900, "radius": 900}, true)]
+	await _show(sim)
+	Motion.reduced = false
+	_check(_drawn(1).radius == 900, "with less motion it jumps")
+	sim.state.zones = [AREA.merged({"x": 3000, "y": 3000}, true)]
+	await _show(sim)
+	_check(_drawn(1).x == 3000 and view._zones[1] != area, "so does one that is somewhere else")
+
+
+func test_areas_part_as_they_narrow_down() -> void:
+	var sim := _new_paused_run()
+	var far: Dictionary = AREA.merged({"zone": 2, "x": 11000}, true)
+	sim.state.zones = [AREA, far]
+	await _show(sim)
+	_check(view._zones.keys() == [-1], "one shape: %s" % [view._zones.keys()])
+	await tree.create_timer(RoughArea.FADE_TIME + 0.2).timeout
+	sim.state.zones = [AREA.merged({"x": 8700, "radius": 900}, true), far.merged({"x": 11300, "radius": 900}, true)]
+	await _show(sim)
+	await _show(sim)
+	_check(view._zones.keys() == [-1], "still one while what is drawn overlaps: %s" % [view._zones.keys()])
+	sim.steps += 3 * sim.steps_per_second()
+	await _show(sim)
+	await _show(sim)
+	_check(view._zones.size() == 2 and -1 not in view._zones, "then two: %s" % [view._zones.keys()])
+	_check(_drawn(1).radius > 900, "which go on from where they were: %s" % [_drawn(1)])
+	_check(_setting(1, "shown") == 1.0, "and do not fade in again")
 
 
 func test_an_arrow_counts_every_piece() -> void:

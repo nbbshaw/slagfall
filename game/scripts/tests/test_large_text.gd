@@ -165,7 +165,7 @@ func test_pause_messages_fit() -> void:
 	TextSize.apply(tree, 2.0)
 	for size in PHONES:
 		tree.root.size = size
-		for key: String in ["accessibility.paused.warning", "accessibility.paused.areas", "accessibility.paused.report", "screen.warning", "rough.warning"]:
+		for key: String in ["accessibility.paused.warning", "accessibility.paused.areas", "accessibility.paused.report", "screen.warning", "rough.warning", "rough.warning.narrows"]:
 			hud.report.hide()
 			if key.ends_with("report"):
 				hud.report.show_report("Fall 1: 2 losses", REPORT.repeat(4), false)
