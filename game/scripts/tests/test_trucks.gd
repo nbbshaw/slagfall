@@ -115,7 +115,7 @@ func test_taps() -> void:
 	sim.add(2, Vector2i(11000, 11500), 0)
 	_show(sim)
 	await tree.process_frame
-	_tap_ground(5000, 11000)
+	_tap_truck(1)
 	_check(_control("TruckPanel").visible and "Nobody drives it" in _panel_words(), "a tap chooses a truck")
 	_check(_control("DriveTruck").visible and not _control("RepairChosenTruck").visible, "one that is whole can be driven")
 	(_control("DriveTruck") as Button).pressed.emit()
@@ -123,10 +123,10 @@ func test_taps() -> void:
 	await tree.process_frame
 	_check(_was_sent(sim, {"type": "take_truck", "crew": 3, "truck": 1}), "Drive asks for the crew: %s" % sim.command)
 	orders.toggle_crew(3)
-	_tap_ground(11000, 11500)
+	_tap_truck(2)
 	_check(_was_sent(sim, {"type": "repair_truck", "crew": 3, "truck": 2}), "a crew repairs a broken one: %s" % sim.command)
 	orders.toggle_crew(3)
-	_tap_ground(5000, 11000)
+	_tap_truck(1)
 	_check(_was_sent(sim, {"type": "take_truck", "crew": 3, "truck": 1}), "and drives one that works: %s" % sim.command)
 
 
@@ -187,13 +187,75 @@ func test_loads() -> void:
 	_check("leave" not in _text("Crew2") and "leave" in _text("Crew3"), "at the end of a run only a load matters")
 
 
+func test_says_that_metal_must_come_home() -> void:
+	var sim := _truck_run()
+	sim.load_up(1, 0, 0)
+	_sim.advanced.emit(0)
+	_check("only once" not in _notice(), "nothing is said as a run begins")
+	sim.load_up(1, 1, 0)
+	_show(sim)
+	_check("only once" in _notice(), "the first load says it: " + _notice())
+	hud.notice.hide()
+	hud.notice.show_notice("")
+	sim.load_up(1, 2, 0)
+	_show(sim)
+	_check("only once" not in _notice(), "and only the first")
+	# In a run where it begins later, loads are there from one step to the next.
+	sim = _truck_run()
+	_show(sim)
+	_event({"type": "carrying_started"})
+	sim.load_up(1, 0, 0)
+	_show(sim)
+	_check("only once" in _notice(), "a run where carrying begins later says it then: " + _notice())
+
+
+func test_half_empty_truck() -> void:
+	var sim := _truck_run()
+	sim.add(1, Vector2i(3000, 9500), 60, 1)
+	sim.load_up(1, 10, 2)
+	sim.state.crews[0].load.most = 90
+	sim.state.piles = [{"id": 7, "x": 3600, "y": 9500, "size": 0, "metal": 20, "rare_metal": 0, "heat": 0, "heat_percent": 0,
+			"cools_at_step": null, "rare_metal_after_cooling": 0}]
+	_show(sim)
+	var set_off := {"type": "load_set_off", "crew": 1, "x": 3000, "y": 9500, "metal": 10, "rare_metal": 2, "back_to_pile": null}
+	_event(set_off)
+	_check("12 of 90" in _notice(), "one that turns back nearly empty says so: " + _notice())
+	for other: Dictionary in [{"metal": 60}, {"back_to_pile": 7}, {"crew": 2}]:
+		hud.notice.show_notice("")
+		_event(set_off.merged(other, true))
+		_check("heads home" not in _notice(), "but not with %s" % other)
+	hud.notice.show_notice("")
+	sim.state.crews[0].load.leave_by_step = sim.steps + 90
+	_show(sim)
+	_event(set_off)
+	_check("heads home" not in _notice(), "nor when it has to be home in time")
+	sim.state.crews[0].load.leave_by_step = null
+	sim.state.piles[0].x = 14000
+	_show(sim)
+	_event(set_off)
+	_check("heads home" not in _notice(), "nor when home is closer than more metal")
+
+
+func test_truck_without_driver_leaves_its_load_in_reach() -> void:
+	var sim := _truck_run()
+	sim.add(1, Vector2i(5000, 11000), 0)
+	sim.state.piles = [{"id": 7, "x": 5000, "y": 11000, "size": 0, "metal": 20, "rare_metal": 0, "heat": 0, "heat_percent": 0,
+			"cools_at_step": null, "rare_metal_after_cooling": 0}]
+	_show(sim)
+	_tap_truck(1)
+	_check(_control("TruckPanel").visible, "a tap on the truck chooses it")
+	orders.clear()
+	_tap_ground(5000, 11000)
+	_check(not _control("TruckPanel").visible, "a tap on the pile does not")
+
+
 func test_events_are_told() -> void:
 	var sim := _truck_run()
 	sim.add(1, Vector2i(7000, 9500), 0)
 	sim.load_up(1, 14, 6)
 	_show(sim)
-	_event({"type": "carrying_started"})
-	_check("only once" in _notice(), "carrying begins with a message")
+	_event({"type": "truck_taken", "truck": 1, "crew": 2, "x": 7000, "y": 9500})
+	_check("now drives Truck 1" in _notice(), "a crew that takes one says so")
 	_event({"type": "truck_damaged", "truck": 1, "x": 7000, "y": 9500, "zone": 1, "size": 2, "damage": 60, "health": 0, "cover": "none", "shield": null})
 	_check("Truck 1 is broken" in _notice(), "a broken truck is told")
 	for event: Dictionary in [{"type": "load_delivered", "crew": 1, "metal": 14, "rare_metal": 6, "back_to_pile": null},
@@ -271,6 +333,12 @@ func _feature() -> TrucksFeature:
 
 func _tap_ground(x: int, y: int) -> void:
 	orders.tap(Ground.to_world(x, y), _camera.unproject_position)
+
+
+## Where it is drawn, which is beside its place.
+func _tap_truck(id: int) -> void:
+	var seen: Vector2i = _feature()._shapes[id].seen_at()
+	_tap_ground(seen.x, seen.y)
 
 
 func _panel_words() -> String:

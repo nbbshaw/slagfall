@@ -44,6 +44,8 @@ var placing: RegionFeature
 var new_shield_warning := ""
 ## Shows what a new shield would cover at a chosen place, and gives the order once that is confirmed.
 var shield_placer: RegionFeature
+## Lays belts. The panel of a chosen building offers one from there.
+var belt_layer: ChainsFeature
 
 ## Whether this run lets a player choose several crews for one order.
 var allows_several := false

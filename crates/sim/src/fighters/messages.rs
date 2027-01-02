@@ -97,6 +97,14 @@ pub enum FighterEvent {
         y: i32,
         size: u32,
     },
+    /// Like [`crate::RoughEvent::CrewInZone`], for a fighter.
+    FighterInZone {
+        fighter: u32,
+        zone: u32,
+        x: i32,
+        y: i32,
+        lands_at_step: u32,
+    },
     /// It has all its health again.
     FighterMended {
         fighter: u32,
