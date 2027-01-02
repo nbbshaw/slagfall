@@ -62,7 +62,7 @@ func _ready() -> void:
 	orders.cancel_pressed.connect(cancel_pressed.emit)
 	orders.crew_pressed.connect(func(_crew: int) -> void: pace.open_more(false))
 	orders.menu.opened.connect(pace.open_more.bind(false))
-	orders.hold_panels(%OrderPanels)
+	orders.hold_panels(%OrderPanels, [setup])
 	# The message would lie over the orders that the player opened.
 	orders.crew_menu.visibility_changed.connect(func() -> void:
 		if orders.crew_menu.visible:

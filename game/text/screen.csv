@@ -153,6 +153,7 @@ screen.crew.chosen,,"{crew}: tap ground, metal, a shield or the outpost.",
 screen.crew.let_go,,{crew} is no longer chosen.,
 screen.crew.chosen_treatable,,{crew} is down. Press Treat to bring it back for ◆{rare}.,◆ stands for rare metal. Keep it short.
 screen.crew.chosen_down,,"{crew} is down. Once it is calm, press Treat to bring it back for ◆{rare}.",◆ stands for rare metal. Keep it short.
+screen.crew.treating,,{crew} gets treated for ◆{rare}.,After pressing Treat with no crew chosen. ◆ stands for rare metal. Keep it short.
 screen.crew.awaits_treatment,screen.crew.await_treatment,{crews} is down. Choose it to treat it for {rare} rare metal.,{crews} is one name or a list from screen.list.names.
 ,,{crews} are down. Choose one to treat it for {rare} rare metal.,
 screen.crew.await_at_prices,,{crews} are down. Choose one to treat it.,{crews} is a list from screen.list.names of entries from screen.crew.with_price.

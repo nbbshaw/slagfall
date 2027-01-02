@@ -552,7 +552,9 @@ func _on_command_given(command: Dictionary) -> void:
 			if not words.is_empty():
 				told.append(words)
 				_hud.notice.show_notice(" ".join(told))
-		if told.is_empty():
+		if told.is_empty() and refused.is_empty() and not _orders.words_if_taken.is_empty():
+			_hud.notice.show_notice(_orders.words_if_taken)
+		elif told.is_empty():
 			_tell_of_shelter(ShelterWords.sent_in(crews, _sim.snapshot().crews))
 	# Shows the result even while paused.
 	_show_snapshot()

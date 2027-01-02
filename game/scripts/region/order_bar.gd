@@ -88,6 +88,8 @@ var _folded := false
 var _with_words := true
 ## Whether the last button stands in the row of the crews, for want of room beside the orders.
 var _last_is_above := false
+## What opens above the bar.
+var _over_bar: Array[FlowContainer] = []
 ## The most buttons that one row had to hold so far, and for which width and text. So none moves
 ## when another comes or goes.
 var _places := 0
@@ -149,8 +151,9 @@ func _ready() -> void:
 	refit()
 
 
-## Where the panels of features and the lists of this bar go, above it.
-func hold_panels(row: Container) -> void:
+## Where the panels of features and the lists of this bar go, above it. The others stand there too.
+func hold_panels(row: FlowContainer, others: Array[FlowContainer]) -> void:
+	_over_bar.assign([row] + others)
 	row.add_child(menu)
 	row.add_child(crew_menu)
 	menu.gather([build_shield])
@@ -648,6 +651,9 @@ func _start() -> float:
 func _place() -> void:
 	for group: Control in [pace, crews, _actions, _crew_orders]:
 		fit_child_in_rect(group, Rect2(Vector2.ZERO, size))
+	# When the bar stands away from the edge, so does what opens above it.
+	for panels in _over_bar:
+		panels.alignment = (FlowContainer.ALIGNMENT_CENTER if _start() >= 48.0 else FlowContainer.ALIGNMENT_BEGIN)
 	var y := 0.0
 	for index in _rows.size():
 		if index == _beam_from:

@@ -540,7 +540,24 @@ func test_a_large_screen_shows_every_order_in_the_middle() -> void:
 		_check(places.call() == before, "choosing a crew moves no button at %s" % size)
 		_check((_control("RepairShield") as Button).disabled and (_control("Shelter") as Button).disabled and not (_control("Treat") as Button).disabled,
 				"a crew that is down can only be treated")
+		orders.clear()
+		for opener: String in ["Build", "More"]:
+			await _tap(_centre(opener) * tree.root.content_scale_factor)
+			for frame in 4:
+				await tree.process_frame
+			var open := _opened(_control("OrderPanels") if opener == "Build" else hud.setup)
+			_check(open.has_area() and absf(open.position.x + open.end.x - screen.x) <= 8.0, "%s opens in the middle at %s: %s" % [opener, size, open])
+			await _tap(_centre(opener) * tree.root.content_scale_factor)
 	tree.root.size = Vector2i(1280, 720)
+
+
+## Around everything that shows in these panels.
+func _opened(panels: Control) -> Rect2:
+	var around := Rect2()
+	for panel: Control in panels.find_children("*", "Control", false, false):
+		if panel.is_visible_in_tree():
+			around = panel.get_global_rect() if not around.has_area() else around.merge(panel.get_global_rect())
+	return around
 
 
 func test_a_crew_that_is_down_shows_what_helps() -> void:
@@ -561,6 +578,7 @@ func test_a_crew_that_is_down_shows_what_helps() -> void:
 	await tree.process_frame
 	await _tap(_centre("Treat"))
 	_check(sim.command.get("type") == "treat_crew" and sim.command.crew == 2, "and helps the one that is down: %s" % sim.command)
+	_check(hud.notice.is_visible_in_tree() and "Ember" in _text("Notice") and "◆5" in _text("Notice"), "whose name and price it says: " + _text("Notice"))
 
 
 func test_a_repair_finds_a_free_crew() -> void:
@@ -575,7 +593,7 @@ func test_a_repair_finds_a_free_crew() -> void:
 	_check("Press Repair shield" in _text("Notice"), "a damaged shield says what it needs: " + _text("Notice"))
 	orders.repair_shield()
 	_check(sim.command.get("type") == "repair_shield" and sim.command.shield == 2 and sim.command.crew == 3, "the free crew repairs the chosen shield: %s" % sim.command)
-	_check(orders.choice == Orders.Choice.NOTHING and "Rook goes" in _text("Notice"), "the next tap does not move it: " + _text("Notice"))
+	_check(orders.choice == Orders.Choice.NOTHING and hud.notice.is_visible_in_tree() and "Rook goes" in _text("Notice"), "the next tap does not move it: " + _text("Notice"))
 	sim.command = {}
 	orders.repair_pad()
 	_check(sim.command.get("type") == "repair_pad" and sim.command.crew == 3, "one goes to the outpost too: %s" % sim.command)
