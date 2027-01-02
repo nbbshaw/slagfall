@@ -66,7 +66,7 @@ func test_placing_by_touch() -> void:
 	var sim := _new_beacon_run()
 	await _frames()
 	_check("40 metal" in _text("Beacon"), "the button says the price")
-	await _tap(_centre("Beacon"))
+	await _tap_in_build("Beacon")
 	await _frames()
 	_check("23 metres" in _said() and "size 5" in _said(), "it says how far and how much: " + _said())
 	_check((_control("PlaceBeacon") as Button).disabled, "nothing can be placed before a place is chosen")
@@ -104,7 +104,7 @@ func test_a_place_that_hurts_the_pad() -> void:
 	var sim := _new_beacon_run()
 	sim.warn()
 	_sim.advanced.emit(sim.steps)
-	await _tap(_centre("Beacon"))
+	await _tap_in_build("Beacon")
 	await _frames()
 	orders.pick({"kind": "place", "id": 0, "x": BAD.x, "y": BAD.y})
 	await _frames()
@@ -128,7 +128,7 @@ func test_only_a_shield_protects_the_pad() -> void:
 	var sim := _new_beacon_run()
 	sim.warn()
 	_sim.advanced.emit(sim.steps)
-	await _tap(_centre("Beacon"))
+	await _tap_in_build("Beacon")
 	orders.pick({"kind": "place", "id": 0, "x": GOOD.x, "y": GOOD.y})
 	await _frames()
 	_check(_said().begins_with(tr("beacon.only_shield")), "close to the pad, it says what the pad depends on: " + _said())
@@ -149,9 +149,9 @@ func test_a_gale_can_carry_its_slag_to_the_pad() -> void:
 
 func test_too_little_metal() -> void:
 	var sim := _new_beacon_run()
+	await _tap_in_build("Beacon")
 	sim.state.metal = 5
 	_sim.advanced.emit(sim.steps)
-	await _tap(_centre("Beacon"))
 	await _tap(_on_screen(GOOD.x, GOOD.y))
 	await _frames()
 	_check(_said() == tr("screen.refused.not_enough_metal") and (_control("PlaceBeacon") as Button).disabled, "it says why not")
@@ -219,7 +219,7 @@ func test_the_list() -> void:
 	var sim := _new_beacon_run()
 	sim.warn()
 	_sim.advanced.emit(sim.steps)
-	await _tap(_centre("Beacon"))
+	await _tap_in_build("Beacon")
 	hud.targets.open()
 	await _frames()
 	hud.targets._place = BAD
@@ -243,7 +243,7 @@ func test_a_fall() -> void:
 	sim.warn()
 	sim.stand(GOOD.x, GOOD.y)
 	_sim.advanced.emit(sim.steps)
-	await _tap(_centre("Beacon"))
+	await _tap_in_build("Beacon")
 	_check(orders.placing != null, "it can be moved until the fall begins")
 	sim.state.phase = "fall"
 	# By then the size is certain.
@@ -386,7 +386,7 @@ func test_the_magnet() -> void:
 	sim.state.metal = 100
 	sim.state.rare_metal = 20
 	_sim.advanced.emit(sim.steps)
-	await _tap(_centre("Beacon"))
+	await _tap_in_build("Beacon")
 	await _frames()
 	_check("23 metres" in _said() and not _control("FitMagnet").visible, "first it is about a place: " + _said())
 	await _tap(_centre("Magnet"))
@@ -478,18 +478,18 @@ func _check_fit(when: String, whole: bool) -> void:
 	var safe := (hud.get_node("SafeArea/Rows") as Control).get_global_rect().grow(1)
 	_check(panel.is_visible_in_tree(), "there is a panel: " + when)
 	if whole:
-		_check(scroll.size.y >= _control("OrderBar").get_combined_minimum_size().y, "nothing scrolls: " + when)
+		_check(_too_high() <= 0.0, "nothing scrolls: " + when)
 	else:
 		_check(scroll.get_global_rect().intersects(Rect2(panel.global_position, Vector2(48, 40))), "it opens in view: " + when)
 	for part: Control in [panel.get_node("WordsPanel"), _control("PlaceBeacon"), _control("Beacon"), _control("Cancel")]:
-		scroll.ensure_control_visible(part)
+		_scroll_to(part)
 		await tree.process_frame
 		var rect := part.get_global_rect()
 		_check(rect.size.x >= 48 and rect.size.y >= 48 or part is not Button, "%s is finger sized: %s" % [part.name, when])
 		_check(rect.position.x >= safe.position.x and rect.end.x <= safe.end.x, "%s is not cut off: %s" % [part.name, when])
 		_check(rect.size.x <= SafeArea.room(part).x + 1, "%s is no wider than the screen: %s" % [part.name, when])
 		if rect.size.y <= scroll.size.y:
-			_check(safe.encloses(rect) and scroll.get_global_rect().grow(1).encloses(rect), "%s can be reached: %s" % [part.name, when])
+			_check(safe.encloses(rect) and _row_of(part).get_global_rect().grow(1).encloses(rect), "%s can be reached: %s" % [part.name, when])
 
 
 func _new_beacon_run() -> BeaconSim:

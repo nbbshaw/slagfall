@@ -281,7 +281,7 @@ func _show_offers() -> void:
 			button.name = "Kind_" + kind.kind
 			button.set_meta(&"kind", kind.kind)
 			button.text = BuildingWords.offer(kind)
-			button.disabled = kind.price.metal > _snapshot.metal or kind.price.rare_metal > _snapshot.rare_metal
+			grey_out(button, why_not_paid(_snapshot, kind.price.metal, kind.price.rare_metal))
 
 
 ## With keys, each press goes on to the next kind.

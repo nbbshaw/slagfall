@@ -37,8 +37,8 @@ func show_place(words: String, allowed: bool, metal: int, rare_metal: int) -> vo
 	var is_wide := get_viewport_rect().size.y < StatusPanel.LOW_SCREEN and not is_large
 	# As tall as many lines of large text, it would not fit into view.
 	_build.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if is_large else Control.SIZE_FILL
-	_say(words, WIDE if is_wide else NARROW)
 	_build.text = tr("shields.build_here").format({"metal": metal, "rare": rare_metal})
 	_build.disabled = not allowed
 	fit_text()
+	_say_place(words, WIDE if is_wide else NARROW)
 	_appear()

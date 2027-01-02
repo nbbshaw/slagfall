@@ -51,9 +51,11 @@ func _initialize() -> void:
 	_test_files()
 	_test_people()
 	_test_no_repeats()
+	_test_jokes()
 	_test_blanks_and_ties()
 	_set_up_reader()
 	_test_first_fall()
+	_test_door()
 	_test_claims()
 	_test_late_claims()
 	_test_machine_claims()
@@ -96,11 +98,15 @@ func _test_files() -> void:
 		words[row[0]] = row[1]
 	var used := {}
 	for pool: Dictionary in _rules.pools:
-		for key: String in pool.lines:
+		for key: String in pool.lines + ([pool.plain] if pool.has("plain") else []):
 			used[key] = true
 			_check(key in words, "%s has words" % key)
 			_check(tr(key) == words.get(key), "%s reaches the game unharmed" % key)
 	var blank := RegEx.create_from_string("\\{(.*?)\\}")
+	for pool: Dictionary in _rules.pools:
+		for found in blank.search_all(words.get(pool.get("plain", ""), "")):
+			_check(pool.lines.all(func(key: String) -> bool: return found.get_string() in words[key]),
+					"%s needs nothing that the jokes do not" % pool.plain)
 	for key: String in words:
 		_check(key in used or key == "story.reply", "%s belongs to a moment" % key)
 		var longest := LONGEST_CLAIM if key.begins_with("tally.") else LONGEST_REPLY
@@ -157,6 +163,46 @@ func _test_no_repeats() -> void:
 	_check(not lines.pick([_moment("a")], 2).is_empty(), "a new run ends the rest")
 
 
+func _test_jokes() -> void:
+	var percent := [0]
+	var lines := StoryLines.new({"pools": [_pool("a", 1, ["joke"]).merged({"plain": "fact"}), _pool("b", 1, ["always"])]})
+	lines.joke_percent = func() -> int: return percent[0]
+	var jokes := func() -> int:
+		return range(1, 101).filter(func(fall: int) -> bool: return lines.pick([_moment("a")], fall).key == "joke").size()
+	for share: int in [0, 5, 75, 100]:
+		percent[0] = share
+		_check(jokes.call() == share, "%d of 100 falls are told with a joke" % share)
+	percent[0] = 0
+	_check(lines.pick([_moment("b")], 1).key == "always", "a line without a plain one stays")
+	for pool: Dictionary in _rules.pools:
+		if pool.event in ["death", "carrying_started"] or pool.get("when", {}).get("reason") == "crew_down":
+			_check(not pool.has("plain"), "%s never jokes, so the setting leaves it alone" % pool.event)
+
+
+## The reader hears about taps that ordered nothing.
+func _test_door() -> void:
+	_sim.state = {"phase": "calm", "pad": {"x": 0, "y": 0, "radius": 10}}
+	_sim.started.emit(1)
+	var knock := func(from: int, apart := 500, at := Vector2i(3, 3)) -> String:
+		var said := ""
+		for tap in StoryReader.KNOCKS:
+			said += _reader.answer_tap(at, from + tap * apart)
+		return said
+	_check(knock.call(0) == "", "a new player who taps the outpost gets no joke")
+	_sim.phase("warning", 2)
+	_check(knock.call(10000, 1500) == "", "slow taps do not ask for the door")
+	_check(knock.call(30000, 500, Vector2i(30, 0)) == "", "nor do taps beside the outpost")
+	_sim.state.phase = "warning"
+	_check(knock.call(50000) == "", "nor taps in a warning")
+	_sim.state.phase = "calm"
+	_reader._lines.joke_percent = func() -> int: return 0
+	_check(knock.call(70000) == "", "nor taps by a player who wants no jokes")
+	_reader._lines.joke_percent = func() -> int: return 100
+	_check("The door?" in knock.call(90000), "quick taps on it in a calm do")
+	_check(knock.call(110000) == "", "but only once in a run")
+	_sim.state = {}
+
+
 func _test_blanks_and_ties() -> void:
 	var seconds := "tally.pad_damaged.setting_up.1"
 	var lines := StoryLines.new({"pools": [
@@ -186,7 +232,9 @@ func _set_up_reader() -> void:
 	_reader.above_report = _above
 	_reader.below_report = _below
 	_reader.crew_node = func(_id: int) -> Node3D: return _crew
-	_reader.watch(_sim, StoryLines.new(_rules.merged({"enabled": true}, true)))
+	var lines := StoryLines.new(_rules.merged({"enabled": true}, true))
+	lines.joke_percent = func() -> int: return 100
+	_reader.watch(_sim, lines)
 
 
 func _test_first_fall() -> void:

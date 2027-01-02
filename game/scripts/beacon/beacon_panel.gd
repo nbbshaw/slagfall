@@ -28,11 +28,11 @@ func _ready() -> void:
 
 ## The button is greyed out where the beacon cannot go. `moves` is for one that stands already.
 func show_place(words: String, allowed: bool, moves: bool) -> void:
-	_say(words, NARROW)
 	_place.text = tr("beacon.move_here" if moves else "beacon.place_here")
 	_place.disabled = not allowed
 	_place.show()
 	_fit_button.hide()
+	_say_place(words, NARROW)
 	_appear()
 
 
@@ -46,9 +46,10 @@ func offer_magnet(part: Dictionary) -> void:
 
 ## In place of a place for the beacon. Choosing a place on the map leads back.
 func show_magnet(part: Dictionary, words: String, allowed: bool) -> void:
-	_say(UpgradeWords.title(part.upgrade) + ". " + words, WIDE if get_viewport_rect().size.y < StatusPanel.LOW_SCREEN and TextSize.factor < 1.5 else WIDTH)
+	_wants_map = false
 	_place.hide()
 	_fit_button.text = UpgradeWords.price(part)
 	_fit_button.disabled = not allowed
 	_fit_button.show()
+	_say(UpgradeWords.title(part.upgrade) + ". " + words, WIDE if get_viewport_rect().size.y < StatusPanel.LOW_SCREEN and TextSize.factor < 1.5 else WIDTH)
 	_appear()

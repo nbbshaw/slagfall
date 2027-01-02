@@ -46,7 +46,7 @@ class GunSim:
 func test_a_new_gun_asks_for_a_crew() -> void:
 	var sim := _new_gun_run()
 	await _frames()
-	await _tap(_centre("Kind_ground_gun"))
+	await _tap_in_build("Kind_ground_gun")
 	await _frames()
 	await _tap(_at(FREE))
 	await _frames()
@@ -68,7 +68,7 @@ func test_a_place_where_it_hits_nothing() -> void:
 			"route": [{"x": 128, "y": OTHER.y}, {"x": OTHER.x, "y": OTHER.y}, {"x": 8192, "y": 8192}]}
 	sim.state.waves = {"enemies": [], "here": null, "coming": wave}
 	_show(sim)
-	await _tap(_centre("Kind_ground_gun"))
+	await _tap_in_build("Kind_ground_gun")
 	await _tap(_at(FREE))
 	await _frames()
 	_check(_text("PlacingWords").begins_with(warning), "the path comes from the other side: " + _text("PlacingWords"))
@@ -78,7 +78,7 @@ func test_a_place_where_it_hits_nothing() -> void:
 	await _frames()
 	_check("fits here" in _text("PlacingWords") and warning not in _text("PlacingWords"), "beside the path all is well: " + _text("PlacingWords"))
 	orders.clear()
-	await _tap(_centre("Kind_ground_gun"))
+	await _tap_in_build("Kind_ground_gun")
 	await _move_mouse(_at(FREE))
 	_look_at_preview()
 	await _click(_at(FREE))
@@ -159,7 +159,7 @@ func test_moving() -> void:
 	await _frames()
 	_check(sim.command.get("type") == "move_building" and sim.command.crew == 3 and sim.command.building == 9
 			and Vector2i(sim.command.x, sim.command.y).distance_to(OTHER) < 3.0, "the crew moves it: %s" % sim.command)
-	await _tap(_centre("Kind_ground_gun"))
+	await _tap_in_build("Kind_ground_gun")
 	await _frames()
 	_check(_text("BuildHere") == tr("buildings.build_here"), "a new gun is built again, not moved")
 
@@ -277,7 +277,7 @@ func test_no_known_nest_in_reach() -> void:
 	sim.state.erase("waves")
 	_show(sim)
 	await _frames()
-	await _tap(_centre("Kind_ground_gun"))
+	await _tap_in_build("Kind_ground_gun")
 	await _frames()
 	_check("known nest" not in _text("PlacingWords"), "nothing is said before a place is chosen")
 	await _tap(_at(FREE))
@@ -376,17 +376,17 @@ func test_fits_every_phone() -> void:
 func _check_fit(parts: Array[String], whole: bool, when: String) -> void:
 	var scroll := _control("OrderScroll") as ScrollContainer
 	var safe := (hud.get_node("SafeArea/Rows") as Control).get_global_rect().grow(1)
-	var needed := _control("OrderBar").get_combined_minimum_size().y
+	var needed := _control("OrderPanels").get_combined_minimum_size().y
 	if whole:
 		_check(scroll.size.y >= needed, "nothing scrolls: %s, %d of %d" % [when, scroll.size.y, needed])
 	for part in parts:
 		var button := _control(part)
 		_check(button.is_visible_in_tree(), "%s shows: %s" % [part, when])
-		scroll.ensure_control_visible(button)
+		_scroll_to(button)
 		await tree.process_frame
 		var rect := button.get_global_rect()
 		_check(rect.size.x >= 48 and rect.size.y >= 48, "%s is finger sized: %s" % [part, when])
-		_check(safe.encloses(rect) and scroll.get_global_rect().grow(1).encloses(rect), "%s can be reached: %s" % [part, when])
+		_check(safe.encloses(rect) and _row_of(button).get_global_rect().grow(1).encloses(rect), "%s can be reached: %s" % [part, when])
 
 
 func _new_gun_run() -> GunSim:

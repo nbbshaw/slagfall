@@ -172,3 +172,18 @@ func test_player_can_open_the_settings() -> void:
 	await _press_key(KEY_ESCAPE)
 	await tree.process_frame
 	_check(_main.settings == null and _sim.is_running(), "the run is still there afterwards")
+
+
+func test_jokes() -> void:
+	_main.open_settings()
+	_check(_part("Jokes").get("value") == 75, "three reports in four may joke at first")
+	var usual: String = _part("Answer").get("text")
+	_part("Jokes").set("value", 100)
+	var at_most: String = _part("Answer").get("text")
+	_part("Jokes").set("value", 0)
+	_reload()
+	_check(JokeSection.percent() == 0, "the choice is still there after a restart")
+	_check(_part("Answer").get("text") not in [usual, at_most] and usual != at_most, "Tally answers at both ends")
+	Settings.clear(JokeSection.SECTION)
+	_part("Back").pressed.emit()
+	await tree.process_frame

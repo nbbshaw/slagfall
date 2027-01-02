@@ -255,7 +255,7 @@ func test_beacon() -> void:
 		_fake.state.merge({"fall": state[0], "phase": state[1], "metal": state[2]}, true)
 		_look()
 		await tree.process_frame
-		_check(_glows("Beacon") == state[3], "the button in fall %d, %s, with %d metal" % state.slice(0, 3))
+		_check(_glows("Build") == state[3], "the button in fall %d, %s, with %d metal" % state.slice(0, 3))
 	_check(_words() == "", "words wait")
 	_advance(5.1)
 	await tree.process_frame
@@ -263,19 +263,19 @@ func test_beacon() -> void:
 	_check(not _hints._mark.visible, "no place is pointed out")
 	orders.toggle_crew(1)
 	await tree.process_frame
-	_check(_glows("Beacon"), "also with a crew chosen")
+	_check(_glows("Build"), "also with a crew chosen")
 	(_control("Beacon") as Button).pressed.emit()
 	await tree.process_frame
-	_check(orders.choice == Orders.Choice.PLACE and _words() == "" and not _glows("Beacon"),
+	_check(orders.choice == Orders.Choice.PLACE and _words() == "" and not _glows("Build"),
 			"the beacon's own panel takes over")
 	orders.clear()
 	await tree.process_frame
-	_check(_glows("Beacon"), "it comes back for a player who stops")
+	_check(_glows("Build"), "it comes back for a player who stops")
 	_fake.state["beacon"] = beacon.merged({"standing": {"x": 9000, "y": 9000, "takes": [], "size": 0,
 			"blast_radius": 0, "largest_size": 0, "largest_blast_radius": 0, "would_hurt_pad": false}}, true)
 	_look()
 	await tree.process_frame
-	_check(not _glows("Beacon"), "not while one stands")
+	_check(not _glows("Build"), "not while one stands")
 	_say_event("beacon_placed", {"x": 9000, "y": 9000, "metal_paid": 40})
 	_check(Lessons.knows("beacon"), "one is enough")
 	Lessons.forget_all()
@@ -287,11 +287,11 @@ func test_build_a_gun() -> void:
 	_fake.state.waves.coming = _wave(3, "through_the_fall")
 	_look()
 	await tree.process_frame
-	_check(not _glows(GUN), "not for a wave that comes with a fall")
+	_check(not _glows("Build"), "not for a wave that comes with a fall")
 	_fake.state.waves.coming = _wave(3, "in_calm")
 	_look()
 	await tree.process_frame
-	_check(_glows(GUN) and _words() == "", "the button glows first, before a damaged shield is pointed out")
+	_check(_glows("Build") and _words() == "", "the button glows first, before a damaged shield is pointed out")
 	_advance(5.1)
 	await tree.process_frame
 	_check(_words() == "Machines come in the next calm. Build a gun near their path.", "then words: " + _words())
@@ -299,7 +299,7 @@ func test_build_a_gun() -> void:
 	_fake.state.metal = 50
 	_look()
 	await tree.process_frame
-	_check(not _glows(GUN) and _words() != "", "without the metal only the words, also with a crew chosen")
+	_check(not _glows("Build") and _words() != "", "without the metal only the words, also with a crew chosen")
 	await _wait(20.0)
 	_check(not Lessons.knows("build_gun"), "a pause does not count as reading")
 	_sim.paused = false
@@ -485,24 +485,30 @@ func test_buttons_glow() -> void:
 	_begin_run(true)
 	_look()
 	await tree.process_frame
-	_check(not _glows("BuildShield"), "nothing glows that costs too much")
+	_check(not _glows("Build"), "nothing glows that costs too much")
 	_fake.state.merge({"metal": 60, "rare_metal": 30}, true)
 	_fake.state.crews[1].merge({"health": 0, "can_be_treated": true}, true)
 	_look()
 	await tree.process_frame
-	_check(_glows("BuildShield") and _glows("Crew2"), "the shield and the crew can both be paid for")
-	_check(_control("BuildShield").accessibility_description == "You can pay for this now.", "a screen reader says so")
+	_check(_glows("Build") and _glows("Crew2"), "the shield behind Build and the crew can both be paid for")
+	_check(_control("Build").accessibility_description == "You can pay for this now.", "a screen reader says so")
 	orders.toggle_crew(2)
 	_look()
 	await tree.process_frame
 	await tree.process_frame
-	_check(_glows("Treat") and not _glows("Crew2"), "Treat glows once it is in sight")
+	_check(_glows("CrewOrdersOpen") and not _glows("Crew2"), "then the button that Treat is behind")
+	(_control("CrewOrdersOpen") as Button).button_pressed = true
+	await tree.process_frame
+	_look()
+	await tree.process_frame
+	await tree.process_frame
+	_check(_glows("Treat") and not _glows("CrewOrdersOpen"), "Treat glows once it is in sight")
 	_fake.state.phase = "warning"
 	_look()
 	await tree.process_frame
 	await tree.process_frame
-	_check(not _glows("BuildShield"), "no shopping during a warning")
-	_check(_control("BuildShield").accessibility_description == "", "a screen reader is silent again")
+	_check(not _glows("Build"), "no shopping during a warning")
+	_check(_control("Build").accessibility_description == "", "a screen reader is silent again")
 	_fake.state.phase = "salvage"
 	_say_event("shield_placed", {"shield": 1, "x": 0, "y": 0, "ready_at_step": 0})
 	_check(not Lessons.knows("new_shield"), "moving a shield is not buying one")
@@ -512,7 +518,7 @@ func test_buttons_glow() -> void:
 	_say_event("crew_recovered", {"crew": 2, "x": 0, "y": 0, "rare_metal_paid": 5})
 	await tree.process_frame
 	await tree.process_frame
-	_check(not _glows("BuildShield") and not _glows("Treat"), "both stop for good")
+	_check(not _glows("Build") and not _glows("Treat"), "both stop for good")
 
 
 func test_glow_outlives_its_button() -> void:
@@ -538,7 +544,7 @@ func test_nothing_to_do() -> void:
 	await tree.process_frame
 	_advance(20.0)
 	await tree.process_frame
-	_check(_glows("BuildShield") and not _glows("Speed4"), "the speed waits while something can be paid for")
+	_check(_glows("Build") and not _glows("Speed4"), "the speed waits while something can be paid for")
 	_fake.state.metal = 0
 	_look()
 	await tree.process_frame
@@ -577,7 +583,7 @@ func test_small_screens() -> void:
 			if panel.visible:
 				var rect := panel.get_global_rect()
 				_check(tree.root.get_visible_rect().encloses(rect), "it is on the screen " + when)
-				for part: String in ["TopScroll", "NoticePanel", "OrderScroll", "Controls"]:
+				for part: String in ["TopScroll", "NoticePanel", "OrderScroll", "OrderBar"]:
 					_check(not rect.grow(-1).intersects(_control(part).get_global_rect()), "it covers no %s %s" % [part, when])
 			hud.notice.hide()
 			hud.report.hide()
@@ -610,7 +616,8 @@ func test_shelter_words_fit() -> void:
 					await tree.process_frame
 				var panel := _control("HintPanel")
 				var when := "at %s, text at %s, crew %d" % [size, factor, chosen]
-				_check((" heal " in _words()) == (factor == 1.0), "all of it only where that fits %s: %s" % [when, _words()])
+				# Large words leave it out on a low screen only, as the bar leaves room upright.
+				_check((" heal " in _words()) == (factor == 1.0 or size.y > size.x), "all of it only where that fits %s: %s" % [when, _words()])
 				_check(panel.visible or factor > 1.0 and size.x > size.y, "the words fit " + when)
 				if size.y > size.x:
 					_check("keeps slag off" in _words(), "with the reason %s: %s" % [when, _words()])

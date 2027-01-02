@@ -95,6 +95,7 @@ func test_keeps_off_the_outpost() -> void:
 
 
 func test_rests_while_nothing_moves() -> void:
+	TextSize.apply(tree, 1.0)
 	await _show_zones([SIDES[Vector2.RIGHT]])
 	var drawn := [0]
 	_arrows()[0].draw.connect(func() -> void: drawn[0] += 1)

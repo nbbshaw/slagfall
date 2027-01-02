@@ -37,6 +37,8 @@ upgrades.stays_broken,,It stays broken until a crew repairs it.,Shown before pay
 upgrades.not_ready,,Wait until the work on it is done.,Shown in place of paying for an upgrade for a building that is not ready yet. Keep it short.
 upgrades.stops_work,,Off for {seconds} seconds. No refund if removed.,Shown before paying for an upgrade for a building. Removing a building gives metal back but not for its upgrades. Keep it short.
 upgrades.only_in_calm,,Upgrades can only be fitted in a calm.,Shown before paying for an upgrade.
+upgrades.choose_first,,"Choose a crew, a shield or a building first. Then this shows its upgrades.",Why a button is greyed out.
+upgrades.nothing,,There is no upgrade left for this.,Why a button is greyed out.
 upgrades.fitted.crew,,{part} is fitted.,A message. {part} is the name of the upgrade.
 upgrades.fitted.shield,,{part} is fitted. The shield is setting up again.,A message. {part} is the name of the upgrade.
 upgrades.fitted.broken_shield,,{part} is fitted. The shield stays broken until a crew repairs it.,A message. {part} is the name of the upgrade.

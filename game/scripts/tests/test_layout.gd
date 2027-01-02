@@ -250,73 +250,75 @@ func test_map_beside_a_long_report() -> void:
 	hud.report.hide()
 
 
-## Large text on a phone on its side: each button has one line, so that none is cut in two.
+## Large text on a phone on its side: the bar is whole, and leaves the outpost in view.
 func test_large_text_on_a_low_screen() -> void:
 	_new_paused_run()
-	tree.root.size = Vector2i(801, 360)
 	TextSize.apply(tree, 2.0)
 	orders.toggle_crew(1)
-	for frame in 12:
-		await tree.process_frame
-	for button: String in ["RepairPad", "RepairShield", "Shelter", "BuildShield", "Crew1"]:
-		_check(not "\n" in tr(_control(button).text), "%s has one line: %s" % [button, _control(button).text])
-	_check(_control("RepairPad").text != _control("RepairShield").text, "the two repairs read apart")
-	_check("Flint 100" in _control("Crew1").accessibility_name and "Waiting" in _control("Crew1").accessibility_name, "a screen reader still gets all of a crew")
-	_check(not _control("RepairPad").visible and _control("RepairShield").visible, "only what needs repair has a button")
-	_check_low_rows("801 wide")
+	for screen_size: Vector2i in [Vector2i(801, 360), Vector2i(730, 360), Vector2i(916, 411), Vector2i(640, 360)]:
+		tree.root.size = screen_size
+		for frame in 12:
+			await tree.process_frame
+		_check_low_rows("%d wide" % screen_size.x)
+		_check("Flint 100" in _control("Crew1").accessibility_name and "Waiting" in _control("Crew1").accessibility_name, "a screen reader still gets all of a crew")
+		orders.clear()
+		hud.notice.hide()
+		for frame in 12:
+			await tree.process_frame
+		var outpost := _on_screen(8192, 8192)
+		_check(not hud.covers().any(func(part: Rect2) -> bool: return part.grow(4.0).has_point(outpost)), "nothing covers the outpost, %d wide" % screen_size.x)
+		_check(_control("TopScroll").get_global_rect().encloses(_control("Stores").get_global_rect()), "the stores show under the clock, %d wide" % screen_size.x)
+		orders.toggle_crew(1)
+	tree.root.size = Vector2i(801, 360)
 	_sim._sim.state.crews[0].health = 0
 	_sim.advanced.emit(_sim._sim.steps)
+	for frame in 4:
+		await tree.process_frame
 	_check(_text("Crew1") == "1 Down", "a crew that is down says so: " + _text("Crew1"))
-	hud._show_setup(true)
+	hud.pace.open_more(true)
 	for frame in 12:
 		await tree.process_frame
 	hud.setup.show_seed(123456789012345678)
 	for frame in 4:
 		await tree.process_frame
 	_check((_control("SetupScroll") as Control).get_global_rect().encloses(_control("Settings").get_global_rect()), "Settings is whole under More")
+	_check_low_rows("under More")
 	_sim._sim.state.crews[0].health = 60
-	_sim._sim.state.pad.health = 60
-	hud._show_setup(false)
-	orders.toggle_crew(1)
+	hud.pace.open_more(false)
 	_sim.advanced.emit(_sim._sim.steps)
-	_check(_text("Crew1").begins_with("1 60") and _control("RepairPad").visible, "one that is hurt shows its health: " + _text("Crew1"))
-	for width: int in [730, 916]:
-		tree.root.size = Vector2i(width, 411 if width == 916 else 360)
-		for frame in 12:
-			await tree.process_frame
-		_check_low_rows("%d wide" % width)
-		# With everything damaged, a chosen crew needs a second row.
-		orders.clear()
-		hud.notice.hide()
-		for frame in 12:
-			await tree.process_frame
-		var outpost := _on_screen(8192, 8192)
-		_check(not hud.covers().any(func(part: Rect2) -> bool: return part.grow(8.0).has_point(outpost)), "nothing covers the outpost, %d wide" % width)
-		_check(_control("TopScroll").get_global_rect().encloses(_control("Stores").get_global_rect()), "the stores show under the clock, %d wide" % width)
-		orders.toggle_crew(1)
-	tree.root.size = Vector2i(640, 360)
-	for frame in 12:
-		await tree.process_frame
-	_check(_control("Crew1").get_parent().get_parent() == hud.orders and "1 Flint 60" in _text("Crew1"), "on a narrow one the crews keep their row and names")
-	_check(_control("Crew1").global_position.y == _control("Crew3").global_position.y, "one row for all three")
+	_check(is_equal_approx((_control("Crew1") as CrewButton)._share, 0.6), "the bar on its button is as long as its health")
+	for spec: Array in [[Vector2i(1280, 720), 1.0], [Vector2i(916, 411), 1.0], [Vector2i(640, 360), 1.0], [Vector2i(640, 360), 2.0], [Vector2i(801, 360), 1.5], [Vector2i(360, 640), 1.0], [Vector2i(360, 640), 1.5], [Vector2i(360, 640), 2.0]]:
+		tree.root.size = spec[0]
+		TextSize.apply(tree, spec[1])
+		for one: Array in [[35, "35"], [100, "1"], [88, "88"], [0, "Down"]]:
+			_sim._sim.state.crews[0].health = one[0]
+			_sim.advanced.emit(_sim._sim.steps)
+			for frame in 8:
+				await tree.process_frame
+			var button := _control("Crew1") as Button
+			_check(not _text("Crew1").ends_with("1 %d" % one[0]), "not two numbers that look like one: " + _text("Crew1"))
+			_check(one[1] in _text("Crew1") and (button as CrewButton).width_for(_text("Crew1")) <= button.size.x + 1.0,
+					"a crew with health %d says so at %s, %d%% text: %s, %s" % [one[0], spec[0], spec[1] * 100, _text("Crew1"), button.size])
+	_sim._sim.state.crews[0].health = 100
+	_sim.advanced.emit(_sim._sim.steps)
 	TextSize.apply(tree, 1.0)
 	tree.root.size = Vector2i(1280, 720)
 	for frame in 4:
 		await tree.process_frame
-	_check("\n" in _text("Crew1") and "\n" in tr(_control("RepairPad").text), "small text has two lines again")
+	_check("\n" in _text("Crew1"), "small text has two lines again")
 	_check(_control("Stores").get_index() == _control("Forecast").get_index() + 1, "and the stores are back in their place")
 
 
-## The crews stand beside Pause, and no order is cut off.
+## Two rows: the speeds and the crews, and below them pause, More and the orders. Nothing is cut off.
 func _check_low_rows(when: String) -> void:
+	_check(hud.orders._rows.size() == 2, "two rows, %s" % when)
 	for crew: String in ["Crew1", "Crew2", "Crew3"]:
 		var button := _control(crew) as Button
-		_check(button.get_global_rect().get_center().y > _control("Pause").global_position.y, "%s is beside Pause, %s" % [crew, when])
-		_check(hud.safe_part().encloses(button.get_global_rect()), "%s is inside the screen, %s" % [crew, when])
-		_check(TextSize.button_width(button, button.text) <= button.size.x + 1.0, "%s shows all its text, %s: %s" % [crew, when, button.text])
-	var seen: Rect2 = _control("OrderScroll").get_global_rect().grow(1.0)
-	for order: Button in hud.orders.get_node(^"Actions").get_children():
-		_check(not order.visible or seen.encloses(order.get_global_rect()), "%s is whole, %s" % [order.name, when])
+		_check(is_equal_approx(button.global_position.y, _control("Speed1").global_position.y), "%s is beside the speeds, %s" % [crew, when])
+	for part in hud.orders.parts():
+		if part is Button:
+			_check(hud.safe_part().encloses(part.get_global_rect()), "%s is inside the screen, %s: %s" % [part.name, when, part.get_global_rect()])
+			_check((part.width_for(part.words) if part is CrewButton else TextSize.button_width(part, tr(part.text))) <= part.size.x + 1.0, "%s shows all its text, %s: %s" % [part.name, when, part.text])
 
 
 func _show_long_report(lines: int) -> void:

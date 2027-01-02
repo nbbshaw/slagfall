@@ -1,6 +1,7 @@
 keys,?plural,en,_notes
 beacon.buy,,"Beacon\n{metal} metal","Button. Chooses a place for the slag beacon, a mast that calls slag to itself. {metal} is its price."
 beacon.move,,"Move\nbeacon",Button. Takes the place of the one above while a beacon stands. Moving is free.
+beacon.not_now,,The beacon can only be placed in a calm or during the warning.,"A message after pressing Beacon while it is greyed out, during a fall or right after it."
 beacon.choose_place,,Choose a place. It calls slag from up to {metres} metres away and holds up to size {size}.,"Shown after pressing Beacon. Small slag is size 1, medium 2, large 3 and huge 4. Keep it short."
 beacon.place_here,,Place here,Button.
 beacon.move_here,,Move here,Button.

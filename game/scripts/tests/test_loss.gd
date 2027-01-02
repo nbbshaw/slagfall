@@ -98,7 +98,7 @@ func test_place_and_build() -> void:
 	_check(_was_sent(sim, {"type": "build_memorial", "crew": 1, "memorial": 1}), "or a tap: %s" % sim.command)
 	sim.lose(sim.state.memorials[0].place, 100)
 	_show(sim)
-	_check(not _control("BuildMemorial").visible and _feature()._shapes[1]._stone.visible, "once it stands, nobody builds it")
+	_check((_control("BuildMemorial") as Button).disabled and _feature()._shapes[1]._stone.visible, "once it stands, nobody builds it")
 	_event({"type": "memorial_built", "memorial": 1, "crew": 1, "x": 6000, "y": 9000})
 	await tree.process_frame
 	_check("stands" in _notice(), "and that is said: " + _notice())

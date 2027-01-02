@@ -34,6 +34,7 @@ ICONS: dict[str, tuple[str, str]] = {
     "treat": ("", "M12 4h8v8h8v8h-8v8h-8v-8H4v-8h8z"),
     "cancel": ("M7 7l18 18M25 7 7 25", ""),
     "pause": ("", "M7 5h6v22H7zM19 5h6v22h-6z"),
+    "play": ("", "M8 4l20 12L8 28z"),
     # A flag that still stands.
     "last_stand": ("M8 4v25", "M8 4h20l-5 6.5 5 6.5H8z"),
     "metal": ("", "M11 6h10l2.5 9h-15zM4.5 18h9l2 9H2.5zM18.5 18h9l2 9h-13z"),
