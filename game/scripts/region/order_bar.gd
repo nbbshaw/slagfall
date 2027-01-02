@@ -772,12 +772,17 @@ func _start() -> float:
 	return floorf(maxf(size.x - maxf(widest, _places * (MOST * TextSize.factor + GAP) - GAP), 0.0) / 2.0)
 
 
+## Whether the bar stands away from the edge, so that what opens above it is in the middle too.
+func _is_away() -> bool:
+	return _start() >= 48.0
+
+
 func _place() -> void:
 	for group: Control in [pace, crews, _actions, _crew_orders, _tabs]:
 		fit_child_in_rect(group, Rect2(Vector2.ZERO, size))
 	# When the bar stands away from the edge, so does what opens above it.
 	for panels in _over_bar:
-		panels.alignment = (FlowContainer.ALIGNMENT_CENTER if _start() >= 48.0 else FlowContainer.ALIGNMENT_BEGIN)
+		panels.alignment = (FlowContainer.ALIGNMENT_CENTER if _is_away() else FlowContainer.ALIGNMENT_BEGIN)
 	var y := 0.0
 	for index in _rows.size():
 		if index == _beam_from:
@@ -789,6 +794,9 @@ func _place() -> void:
 func _place_row(row: Array, y: float, height: float) -> void:
 	var widths := _widths(row, size.x)
 	var x := _start()
+	if _is_away() and row[0][0] in menu.tabs.values():
+		# The groups stay below the things they hold.
+		x = floorf((size.x - _sum(widths)) / 2.0)
 	for index in row.size():
 		if row[index][0] != null:
 			row[index][0].position = Vector2(x, y)
