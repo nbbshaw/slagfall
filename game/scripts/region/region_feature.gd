@@ -66,6 +66,18 @@ func place(_at: Vector2i, _thing: Dictionary) -> void:
 	pass
 
 
+## Whether the places that come to `place` are where its chosen units go. Then a press on the
+## badge of a crew or of a unit still means that one.
+func leads_units() -> bool:
+	return false
+
+
+## The unit whose badge is at a place on the screen, as a thing with its `feature` and with
+## `badge`, or nothing. A press may miss the badge by `reach`.
+func unit_at_badge(_at: Vector2, _reach: float) -> Dictionary:
+	return {}
+
+
 ## What the list says about the pad or about open ground at this place, besides the rest.
 ## `kind` is pad or place.
 func words_at(_kind: String, _at: Vector2i) -> String:

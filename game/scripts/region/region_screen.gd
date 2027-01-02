@@ -91,6 +91,7 @@ func _ready() -> void:
 	_hud.orders.menu.gather(_features.offers())
 	_orders.feature_things = _features.things
 	_orders.crew_at_badge = _region.crew_at_badge
+	_orders.unit_at_badge = _features.unit_at_badge
 	_hud.targets.feature_things = _features.things
 	_hud.targets.feature_words = _features.words_at
 	_hud.targets.crew_words = _features.words_for_crew
@@ -149,6 +150,8 @@ func add_feature(feature: RegionFeature) -> void:
 			_hud.add_run_order(button)
 		else:
 			_hud.orders.add_button(button)
+	if feature is RigsFeature:
+		_hud.orders.hold_rigs((feature as RigsFeature).row)
 	var top := feature.top_panel()
 	if top != null:
 		_hud.add_top_panel(top)

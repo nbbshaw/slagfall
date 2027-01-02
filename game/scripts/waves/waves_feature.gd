@@ -128,10 +128,16 @@ func pick(target: Dictionary, crew: int) -> bool:
 
 ## Nobody is called out of the shelter while slag threatens, only told what hiding costs.
 func _what_crews_can_do() -> String:
+	var rigs: Array = _snapshot.get("fighters", {}).get("all", [])
+	# One at the outpost shoots at all of them there by itself.
+	var pad: Dictionary = _snapshot.pad
+	if rigs.any(func(rig: Dictionary) -> bool: return rig.enemy != null or (not rig.sheltered
+			and Vector2(rig.x - pad.x, rig.y - pad.y).length() <= pad.radius)):
+		return ""
 	if _is_crew_fighting() or _snapshot.get("crews", []).any(func(crew: Dictionary) -> bool: return crew.task == "defend"):
 		return ""
 	if _snapshot.phase not in ["warning", "fall"]:
-		return tr("waves.send_a_crew")
+		return tr("rigs.send" if not rigs.is_empty() else "waves.send_a_crew")
 	return tr("waves.sheltered_dont_fight") if _snapshot.get("crews", []).any(CrewShape.is_sheltered) else ""
 
 
@@ -217,6 +223,12 @@ func show_event(event: Dictionary) -> void:
 		"gun_fired":
 			show_hit("gun %d" % event.building, Ground.to_world(event.x, event.y), _shapes.place_of(event.enemy), false,
 					event.get("loaded", false))
+		"fighter_fired":
+			var hit: Variant = _shapes.place_of(event.enemy)
+			show_hit("rig %d" % event.fighter, Ground.to_world(event.x, event.y),
+					hit if hit != null else Ground.to_world(event.enemy_x, event.enemy_y), false)
+		"enemy_hit_fighter":
+			show_hit("enemy %d" % event.enemy, _shapes.place_of(event.enemy), Ground.to_world(event.x, event.y), true)
 		"enemy_hit_crew":
 			show_hit("enemy %d" % event.enemy, _shapes.place_of(event.enemy), Ground.to_world(event.x, event.y), true)
 			if event.health == 0:
