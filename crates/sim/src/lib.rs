@@ -23,6 +23,7 @@ mod guns;
 mod hiring;
 mod lasting;
 mod lengths;
+mod levels;
 mod loss;
 mod machines;
 mod messages;
@@ -86,6 +87,10 @@ pub use lasting::{
     RecordView,
 };
 pub use lengths::{LengthKind, LengthRules, MapRules, RunLength};
+pub use levels::{
+    LevelEvent, LevelOrder, LevelPrice, LevelPriceView, LevelRules, LevelsView, Specialist,
+    SpecialistRules, SpecialistView,
+};
 pub use loss::{GriefReason, LossEvent, LossOrder, LossRules, MemorialView, NameView, PlaceView};
 pub use machines::{
     MachineEvent, MachineOrder, MachineRules, MachineSiteKind, SiteRules, SiteState, SiteView,
