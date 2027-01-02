@@ -282,7 +282,7 @@ impl Random {
                     GunOrder::SetUpBuilding { crew, building }
                 })
             }
-            _ if now.rams.is_some() && self.one_in(12) => Order::Rams(RamOrder::BuyRam),
+            _ if now.rams.is_some() && self.one_in(8) => Order::Rams(RamOrder::BuyRam),
             _ if now.fighters.is_some() && self.one_in(4) => {
                 let all = now.fighters.iter().flat_map(|all| &all.all);
                 let one = self.id(all.clone().map(|one| one.id));
@@ -878,9 +878,10 @@ fn with_fighters(mut rules: Rules) -> Rules {
 fn with_rams(mut rules: Rules) -> Rules {
     let text = content("rams").replacen("\"on\": false,", "", 1);
     let mut rams: RamRules = serde_json::from_str(&text).unwrap();
-    (rams.metal_cost, rams.health, rams.reach) = (10, 80, 1_500);
-    (rams.shove_every_seconds, rams.again_after_seconds) = (1, 2);
-    rams.zone_within = 3_000;
+    (rams.metal_cost, rams.health, rams.reach) = (10, 80, 3_000);
+    (rams.shove_every_seconds, rams.again_after_seconds) = (1, 6);
+    // So that slag gets to wreck some of them.
+    (rams.zone_within, rams.damage) = (6_000, 1);
     rules.rams = Some(rams);
     rules
 }
