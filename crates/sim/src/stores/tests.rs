@@ -3,7 +3,8 @@ use crate::crews::Task;
 use crate::point::Point;
 use crate::questions::{QuestionEvent, QuestionRules};
 use crate::{
-    EventKind, FighterOrder, MAP_SIZE, Phase, RECORDINGS, Replay, Rules, STEPS_PER_SECOND, Sim,
+    ChainOrder, Command, EventKind, FighterOrder, Land, MAP_SIZE, Order, Phase, RECORDINGS, Replay,
+    Rules, STEPS_PER_SECOND, Sim,
 };
 
 fn recording(name: &str) -> Replay {
@@ -171,4 +172,53 @@ fn an_explosion_counts_only_while_slag_falls() {
         });
         assert_eq!((failed, sim.clock.is_hard_fall()), (in_fall, in_fall));
     }
+}
+
+/// A belt that waits for the calm is not on the ground yet, so nothing cuts it.
+#[test]
+fn an_explosion_in_the_salvage_leaves_belts_that_wait() {
+    let (mut sim, store) = with_powder(|rules| {
+        rules.chains.as_mut().unwrap().belts.wait_and_move = true;
+        rules.pad.health = 10_000;
+        rules.falls.count = 5;
+    });
+    while sim.clock.phase != Phase::Salvage || sim.goods_in_store(store, "powder") == 0 {
+        sim.advance();
+    }
+    sim.salvage.metal = 500;
+    let belts = |sim: &Sim| sim.snapshot().chains.unwrap().belts;
+    let laid = belts(&sim);
+    assert!(laid.len() > 1);
+    let first = &laid[0];
+    for order in [
+        ChainOrder::RemoveBelt { belt: first.id },
+        ChainOrder::LayBelt {
+            from: first.from,
+            to: first.to,
+            bend_x: None,
+            bend_y: None,
+        },
+    ] {
+        let step = sim.step();
+        let order = Order::Chains(order);
+        sim.command(&Command { step, order });
+    }
+    blow_up(&mut sim, store);
+    let after = belts(&sim);
+    assert!(
+        after
+            .iter()
+            .any(|belt| !belt.waits && !belt.cuts.is_empty())
+    );
+    let waiting = after.iter().find(|belt| belt.waits).unwrap();
+    assert_eq!(waiting.cuts, []);
+    let loaded = Sim::load(&sim.save("test", Land::Flat)).unwrap().0;
+    assert_eq!(loaded.checksum(), sim.checksum());
+
+    // Nothing waits while the switch is off.
+    let rules = sim.rules.chains.as_mut().unwrap();
+    rules.belts.wait_and_move = false;
+    let off = sim.save("test", Land::Flat);
+    let why = Sim::load(&off).unwrap_err();
+    assert!(format!("{why:?}").contains("a belt"), "{why:?}");
 }

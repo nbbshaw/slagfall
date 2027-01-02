@@ -11,6 +11,7 @@ chains.bend_here,,"Press once to lead the belt through here, for {metal} metal. 
 chains.lay,,Lay belt,"Button. Lays the planned belt, or starts to plan one from the chosen building."
 chains.not_now,,"Belts need metal, and can be laid in every calm.",Shown when the grey button Lay belt is pressed.
 chains.move,,Move belt,Button. Gives a belt that lies there already another way between the same ends.
+chains.joined_already,,A belt runs between these two already.,Why a belt cannot be laid. That belt leaves another one and cannot move.
 chains.moves_in_calm,,This belt can move once the calm begins.,"Why a belt cannot move, right after a fall."
 chains.gives_back,,+{metal} metal,What comes back for a shorter way of a belt that is not laid yet. On the map.
 chains.free,,Costs nothing,The price of moving a belt to a shorter way. On the map. At most two short words.

@@ -812,7 +812,7 @@ This is off for now. `wait_and_move` in `belts` of `chains.json` switches it on,
 - `lay_belt` between ends that have a belt already moves that belt, and keeps its id. Without `wait_and_move` it lays a second one beside it. A belt that waits can move in the salvage and settles the whole difference in price. One that is laid moves only in the calm, costs what the new route costs more, and gives nothing back for a shorter one.
 - A belt that moves carries nothing until it is ready again. Goods count as in the buildings until they arrive, so none are lost.
 - A cut belt can't move before a crew has mended it.
-- While splits are on, a belt that others leave can't move, and `split_belt` is not allowed in the salvage. `lay_belt` between the ends of a belt that left another one lays a whole belt beside it.
+- While splits are on, a belt that others leave can't move, and `split_belt` is not allowed in the salvage. No second belt is laid between the same ends, also not one that leaves another: that gives `same_belt`.
 
 ### Blueprints
 

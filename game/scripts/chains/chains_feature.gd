@@ -405,6 +405,8 @@ func _draw_spot() -> void:
 func _why_not(route: Dictionary) -> String:
 	if route.refused == "not_now" and route.moves != null and _may_lay():
 		return tr("chains.moves_in_calm")
+	if route.refused == "same_belt" and route.moves == null:
+		return tr("chains.joined_already")
 	return refusal(route.refused)
 
 

@@ -95,6 +95,9 @@ struct Plans {
     refund: u32,
     /// The belt between the same ends.
     moves: Option<u32>,
+    /// Whether it would be a second belt between the same ends. Only the older of two could ever
+    /// move.
+    is_second: bool,
     /// Whether it leaves another belt.
     is_split: bool,
 }
@@ -371,11 +374,11 @@ impl Sim {
         let line = start.and_then(|start| self.find_line(start, to, bend));
         let line = line.ok_or(RefusedReason::NoRoute)?;
         let rules = self.rules.chains.as_ref().expect("there are goods");
-        let same = self
-            .belts()
-            .iter()
-            .filter(|_| rules.belts.wait_and_move && leaves_at.is_none())
-            .find(|belt| belt.from == from && belt.to == to && belt.split.is_none());
+        let one_only = rules.belts.wait_and_move;
+        let between = |belt: &&Belt| one_only && belt.from == from && belt.to == to;
+        let between: Vec<&Belt> = self.belts().iter().filter(between).collect();
+        let mut whole = between.iter().copied().filter(|belt| belt.split.is_none());
+        let same = whole.next().filter(|_| leaves_at.is_none());
         let price = rules.belts.price(&line);
         let paid = same.map_or(0, |belt| rules.belts.price(&belt.line));
         let waits = same.is_some_and(|belt| belt.waits);
@@ -383,6 +386,7 @@ impl Sim {
             metal: price.saturating_sub(paid),
             refund: if waits { paid.saturating_sub(price) } else { 0 },
             moves: same.map(|belt| belt.id),
+            is_second: same.is_none() && !between.is_empty(),
             is_split: leaves_at.is_some(),
             line,
             good,
@@ -410,6 +414,9 @@ impl Sim {
         };
         if !is_time {
             return Err(RefusedReason::NotNow);
+        }
+        if plans.is_second {
+            return Err(RefusedReason::SameBelt);
         }
         if let Some(belt) = moves {
             if belt.line.is_cut() {
@@ -508,6 +515,7 @@ impl Sim {
             metal,
             refund,
             moves,
+            is_second: _,
             is_split: _,
         } = plans;
         let rules = self.rules.chains.as_ref().expect(KNOWN);
@@ -876,6 +884,10 @@ impl Sim {
         let reach = toll.size as i32 * rules.belts.cut_radius_per_size;
         for index in 0..self.belts().len() {
             let belt = &self.belts()[index];
+            // One that waits is not on the ground yet.
+            if belt.waits {
+                continue;
+            }
             let id = belt.id;
             let Some(hit) = belt.line.hit_by(zone.lands_at, reach) else {
                 continue;
@@ -1232,7 +1244,9 @@ impl Sim {
                     && belt.id <= chains.last_belt
                     && belt.line.is_sound()
                     && (if belt.waits {
-                        self.clock.phase == Phase::Salvage && !belt.line.is_cut()
+                        rules.belts.wait_and_move
+                            && self.clock.phase == Phase::Salvage
+                            && !belt.line.is_cut()
                     } else {
                         belt.ready_on_step <= step + rules.belts.steps_to_lay(&belt.line)
                     })

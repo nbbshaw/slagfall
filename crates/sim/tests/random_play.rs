@@ -2093,7 +2093,8 @@ fn check_chains(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64
                     .is_none_or(|id| works(id) || keeps(id) || is_mortar(id)),
             "{belt:?}"
         );
-        assert!(!belt.waits || after.phase == Phase::Salvage, "{belt:?}");
+        let may_wait = after.phase == Phase::Salvage && belt.cuts.is_empty();
+        assert!(!belt.waits || may_wait, "{belt:?}");
         // Another belt may share the way up to a split, and be cut there or not finished.
         let mut shared = Vec::new();
         let mut split = belt.split;

@@ -787,8 +787,13 @@ fn a_belt_that_others_leave_stays_where_it_is() {
         refused(RefusedReason::BeltSplits)
     );
     assert_eq!(before, sim.checksum());
-    // The other one has no start of its own, so this is a new belt.
-    assert_eq!(sim.belt_route(1, Some(3), None).unwrap().moves, None);
+    // The other one has no start of its own to move, and a second belt beside either of them could
+    // never move.
+    let route = sim.belt_route(1, Some(3), None).unwrap();
+    let same_belt = Some(RefusedReason::SameBelt);
+    assert_eq!((route.moves, route.refused), (None, same_belt));
+    let route = sim.split_route(1, BEND, Some(2), None).unwrap();
+    assert_eq!((route.moves, route.refused), (None, same_belt));
     // No belt leaves in the salvage, because one that waits may still move.
     let mut later = Sim::load(&sim.save("test", Land::Flat)).unwrap().0;
     while later.snapshot().phase != Phase::Salvage {

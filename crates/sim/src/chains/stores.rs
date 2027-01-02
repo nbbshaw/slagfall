@@ -98,7 +98,9 @@ impl Sim {
     /// belts and the cuts.
     pub(crate) fn cut_belts_around(&mut self, from: Point, radius: i32) -> Vec<(u32, Point)> {
         let mut cuts = Vec::new();
-        for belt in self.chains.iter_mut().flat_map(|all| &mut all.belts) {
+        let belts = self.chains.iter_mut().flat_map(|all| &mut all.belts);
+        // One that waits is not on the ground yet.
+        for belt in belts.filter(|belt| !belt.waits) {
             if let Some(hit) = belt.line.hit_by(from, radius) {
                 belt.line.cut(&hit);
                 cuts.push((belt.id, hit.at));
