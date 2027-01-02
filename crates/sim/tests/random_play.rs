@@ -878,6 +878,7 @@ fn with_waves(mut rules: Rules) -> Rules {
             building_damage_per_second: 10,
             damage_per_size: 50,
         },
+        danger_percent: 0,
     });
     rules.guns = Some(GunRules {
         guns: vec![GunKind {

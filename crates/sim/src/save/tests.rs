@@ -2142,7 +2142,27 @@ fn impossible_lasting_upgrades_are_refused() {
         is_refused(good, |save| change(&mut save["lasting"]["state"]))
     };
     let step = spared["clock"]["state"]["step"].as_u64().unwrap();
-    assert!(!edit(&spared, &|all| all["carried"]["danger"] = 3.into()));
+    // The danger is in the rules of the run too, and both must fit.
+    for danger in [0, 2, 4, u32::MAX] {
+        assert!(edit(&spared, &|all| all["carried"]["danger"] = danger.into()));
+    }
+    for (rules, number) in [
+        ("falls", "danger_slag"),
+        ("salvage", "danger_rare_metal_percent"),
+    ] {
+        for wrong in [0, 2, u32::MAX] {
+            assert!(is_refused(&spared, |save| {
+                save[rules]["rules"][number] = wrong.into();
+            }));
+        }
+    }
+    // The same without danger, so that the upgrades alone are wrong below.
+    let mut spared = spared;
+    spared["lasting"]["state"]["carried"]["danger"] = 0.into();
+    spared["falls"]["rules"]["danger_slag"] = 0.into();
+    spared["salvage"]["rules"]["danger_rare_metal_percent"] = 0.into();
+    spared["salvage"]["state"]["piles"] = Value::Array(Vec::new());
+    assert!(!edit(&spared, &|all| all["property"]["found"] = false.into()));
     assert!(!edit(&spared, &|all| all["spared_until"] = step.into()));
     for change in [
         (|all| all["carried"]["danger"] = 4.into()) as fn(&mut Value),

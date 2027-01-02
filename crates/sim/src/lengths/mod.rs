@@ -94,10 +94,10 @@ impl Rules {
         lengths.map_or(self.last_fall(), |lengths| lengths.hard.falls)
     }
 
-    /// These rules as a run on this seed and land plays them, with what its map says in the places
-    /// that the other features look at. So none of them has to know about lengths, or where the
-    /// land has its deposits. Doing it again changes nothing.
-    pub(crate) fn for_run(mut self, seed: u64, region: &Region) -> Self {
+    /// These rules as a run on this seed and land with this danger plays them, with what its map
+    /// says in the places that the other features look at. So none of them has to know about
+    /// lengths and danger, or where the land has its deposits. Doing it again changes nothing.
+    pub(crate) fn for_run(mut self, seed: u64, region: &Region, danger: u32) -> Self {
         if let Some(chains) = &mut self.chains {
             chains.dig_into(region, seed);
         }
@@ -105,6 +105,7 @@ impl Rules {
             let map = lengths.map(length.kind).clone();
             self.play_on(&map);
         }
+        self.face_danger(danger);
         self
     }
 
@@ -124,9 +125,10 @@ impl Rules {
 }
 
 impl Sim {
-    /// Whether a new run on the same seed and land would have the same rules, if the game has `shipped`.
+    /// Whether a new run on the same seed and land with the same danger would have the same rules, if the game has `shipped`.
     pub fn plays_by(&self, shipped: &Rules) -> bool {
-        shipped.clone().for_run(self.seed, &self.region) == self.rules
+        let rules = shipped.clone();
+        rules.for_run(self.seed, &self.region, self.danger()) == self.rules
     }
 
     pub(crate) fn check_saved_length(&self) -> Result<(), String> {
