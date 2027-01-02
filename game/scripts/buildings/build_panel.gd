@@ -48,8 +48,9 @@ func show_place(words: String, allowed: bool, moves := false) -> void:
 
 ## Shows what can be done with a building. `asks` changes Remove into its question, and
 ## `belts` is the metal that comes back for the belts that go with it. `loads` is the name of what
-## a gun can load with, or nothing.
-func show_building(building: Dictionary, words: String, asks: bool, belts := 0, loads := "") -> void:
+## a gun can load with, or nothing. `why` is what the building is good for, which takes a line of its
+## own above the buttons.
+func show_building(building: Dictionary, words: String, asks: bool, belts := 0, loads := "", why := "") -> void:
 	var parts: Array[Control] = [_words_panel, _repair, _remove]
 	if GunWords.is_gun(building):
 		# Only what comes next, to keep them in one line.
@@ -70,7 +71,7 @@ func show_building(building: Dictionary, words: String, asks: bool, belts := 0, 
 		# Three buttons take a line of their own on a phone.
 		_say(words, GUN_WIDES[parts.size()] if is_low else WIDE)
 	else:
-		_say(words, WIDE if is_low else NARROW)
+		_say(words + why, WIDE if is_low or not why.is_empty() else NARROW)
 	_repair.disabled = building.health >= building.max_health
 	var question := tr("buildings.remove_for").format({"metal": building.refund + belts}) if building.has("refund") \
 			else tr("buildings.remove_sure")

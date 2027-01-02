@@ -5,6 +5,9 @@ extends PlacingFeature
 
 const PANEL := preload("res://scenes/buildings/build_panel.tscn")
 
+## Up to this size of text, the panel of a workshop also says what its goods are for.
+const MOST_FOR_WHY := 1.5
+
 var _panel: BuildPanel = PANEL.instantiate()
 ## A button for each kind, in the order of the snapshot.
 var _offers: Array[Button] = []
@@ -401,11 +404,12 @@ func _show_panel() -> void:
 	elif not _kind.is_empty():
 		var moves := _moving != 0
 		_panel.show_place(tr("guns.choose_place" if moves else "buildings.choose_place") if spot.is_empty()
-				else BuildingWords.about(_kind, spot, moves, _snapshot.has("hive"), GunWords.out_of_reach(_kind, spot, _snapshot)), not spot.is_empty() and spot.refused == null, moves)
+				else BuildingWords.about(_kind, spot, moves, _snapshot.has("hive"), GunWords.out_of_reach(_kind, spot, _snapshot)) + (_what_for(_kind) if spot.get("refused") == null else ""), not spot.is_empty() and spot.refused == null, moves)
 	elif not building.is_empty() and _waiting.is_empty() and not orders.looks_closer:
 		var words := _state(building, _snapshot) + UpgradeWords.fitted(_snapshot, "building", _chosen).replace("\n", " ")
 		words += GunWords.loading(building, _kind_of(building.kind))
-		_panel.show_building(building, words, _asks, ChainWords.refund(_chosen, _snapshot), _powder_of(building))
+		_panel.show_building(building, words, _asks, ChainWords.refund(_chosen, _snapshot), _powder_of(building),
+				_what_for(_kind_of(building.kind)))
 	else:
 		_panel.hide()
 
@@ -432,6 +436,16 @@ func _state(building: Dictionary, snapshot: Dictionary) -> String:
 	var work := ChainWords.work(building.id, snapshot.chains) if snapshot.has("chains") else ""
 	words += GunWords.state(building, snapshot.crews, _steps_per_second, _kind_of(building.kind))
 	return words if work.is_empty() else words + " " + work
+
+
+## What the goods of a workshop are for, or nothing for any other building. Large text has no room
+## for it beside the buttons, so there only the hints and the stores say it.
+func _what_for(kind: Dictionary) -> String:
+	if TextSize.factor > MOST_FOR_WHY:
+		return ""
+	var gun := ChargeWords.gun_with_powder(_snapshot)
+	var goods: Array = [gun.get("powder", {}).get("goods"), _snapshot.get("charges", {}).get("goods")]
+	return " " + ChargeWords.what_for(_snapshot) if kind.get("makes") != null and kind.makes in goods else ""
 
 
 func _kind_of(called: String) -> Dictionary:

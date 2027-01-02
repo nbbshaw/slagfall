@@ -8,6 +8,8 @@ var _snapshot := {}
 var _crew := 0
 ## Why the chosen crew cannot go for one now, in a whole sentence, or nothing.
 var _why_not := ""
+## Whether this run has said what a charge does for a crew that took one by itself.
+var _told := false
 
 
 func _ready() -> void:
@@ -26,6 +28,7 @@ func buttons() -> Array[Button]:
 func clear() -> void:
 	_snapshot = {}
 	_crew = 0
+	_told = false
 	_get.hide()
 
 
@@ -74,6 +77,15 @@ func words_at(kind: String, _at: Vector2i) -> String:
 		return ""
 	var count := ChargeWords.in_store(_snapshot)
 	return tr_n("charges.in_store", "charges.in_store.many", count).format({"count": count})
+
+
+## A crew in the shelter takes a charge without an order. One that was sent says so as it finishes.
+func show_event(event: Dictionary) -> void:
+	if event.type != "charge_taken" or _told or _snapshot.is_empty() or _find(event.crew).get("task") != "shelter":
+		return
+	_told = true
+	notice_wanted.emit(tr("charges.taken_alone").format({"crew": _find(event.crew).name, "count": _snapshot.charges.goods_each,
+			"goods": ChainWords.goods(_snapshot.charges.goods), "times": _snapshot.charges.gather_times}))
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
