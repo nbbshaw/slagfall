@@ -127,7 +127,10 @@ pub use rams::{RamEvent, RamOrder, RamRules, RamView, RamsView};
 pub use replay::{RECORDINGS, Replay, platform_check};
 pub use roads::{RoadEvent, RoadOrder, RoadPlan, RoadRules, RoadsView};
 pub use rules::Rules;
-pub use salvage::{SalvageRules, ScrapEvent, UncoveredEvent, UncoveredRules};
+pub use salvage::{
+    SalvageRules, ScrapEvent, UncoveredEvent, UncoveredRules, VentEvent, VentPlace, VentRules,
+    VentsView,
+};
 pub use save::{Land, LoadError};
 pub use scouting::{CrewSight, ScoutingEvent, ScoutingRules, ScoutingView};
 pub use settled::{
@@ -151,7 +154,7 @@ pub use upgrades::{
 pub use walls::{WallEvent, WallOrder, WallRules, WallView, WallsView};
 pub use waves::{
     EnemyCount, EnemyKind, EnemyKindRules, EnemyKindView, EnemyKindsRules, EnemyRules, EnemyTarget,
-    EnemyView, WaveEvent, WaveRules, WaveTiming, WaveView, WavesView,
+    EnemyView, RoofRules, WaveEvent, WaveRules, WaveTiming, WaveView, WavesView,
 };
 pub use weather::{
     ColdRules, Compass, DustRules, FlareRules, FogRules, GaleRules, RegionWeather, WeatherEffect,

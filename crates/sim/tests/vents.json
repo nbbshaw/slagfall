@@ -1,0 +1,152 @@
+{
+  "seed": 1,
+  "steps": 1500,
+  "land": "generated",
+  "checksum": "01ef007c76b29a17",
+  "rules": {
+    "carry": {
+      "from_fall": 2,
+      "load": 30,
+      "loaded_speed_percent": 50,
+      "truck_load": 90
+    },
+    "crews": {
+      "damage_per_size": 5,
+      "gather_per_second": 2,
+      "heal_per_second": 2,
+      "health": 100,
+      "repair_metal_per_second": 1,
+      "repair_per_second": 2,
+      "speed_per_second": 384,
+      "start": [
+        {
+          "name": "Anvil",
+          "x": -768,
+          "y": 0
+        },
+        {
+          "name": "Bellows",
+          "x": 0,
+          "y": -768
+        },
+        {
+          "name": "Crucible",
+          "x": 768,
+          "y": 0
+        }
+      ],
+      "treatment_cost": 5,
+      "walk_around": true
+    },
+    "falls": {
+      "blast_radius_per_size": 512,
+      "count": 3,
+      "extra_slag": 2,
+      "extra_zones": 1,
+      "first_slag": 8,
+      "first_zones": 4,
+      "largest_size": 3,
+      "near_pad_distance": 1792,
+      "near_pad_percent": 60,
+      "surprise_percent": 50,
+      "zone_radius": 768
+    },
+    "pad": {
+      "damage_per_size": 15,
+      "health": 1000,
+      "radius": 640
+    },
+    "phases": {
+      "calm_percent": {
+        "canyon": 100,
+        "flat": 100,
+        "fungus_forest": 100,
+        "glass_desert": 100,
+        "megastructure": 100,
+        "polar_ice": 100,
+        "slag_sea": 100
+      },
+      "calm_seconds": [
+        20
+      ],
+      "fall_seconds": 5,
+      "hard_fall_seconds": 0,
+      "salvage_seconds": 20,
+      "shortest_calm_seconds": 1,
+      "warning_seconds": 5
+    },
+    "roads": {
+      "cut_radius_per_size": 256,
+      "metal_per_tile": 2,
+      "repair_metal_per_tile": 1,
+      "speed_percent": 200
+    },
+    "salvage": {
+      "cooling_step_seconds": 20,
+      "metal_per_size": 10,
+      "old_pile_metal": 80,
+      "old_piles": 10,
+      "rare_metal_per_size": [
+        9,
+        6,
+        3
+      ],
+      "vents": {
+        "count": 2,
+        "apart": 1024,
+        "from_fall": 2,
+        "least_distance": 2560,
+        "most_distance": 3840,
+        "rare_metal": 30
+      }
+    },
+    "scouting": {
+      "building_sight": 2,
+      "crew_sight": {
+        "canyon": 3,
+        "caves": 3,
+        "fungus_forest": 3,
+        "glass_desert": 3,
+        "megastructure": 3,
+        "polar_ice": 3,
+        "slag_sea": 3
+      },
+      "goal_percent": 60,
+      "pad_sight": 5,
+      "stops_for_slag": true
+    },
+    "shields": {
+      "damage_per_size": 30,
+      "health": 90,
+      "metal_cost": 20,
+      "metal_cost_rise": 15,
+      "radius": 1024,
+      "rare_metal_cost": 10,
+      "rare_metal_cost_rise": 5,
+      "setup_seconds": 15,
+      "start": [
+        {
+          "x": 0,
+          "y": 0
+        }
+      ]
+    },
+    "trucks": {
+      "damage_per_size": 15,
+      "health": 60,
+      "metal_cost": 5,
+      "metal_cost_rise": 5,
+      "open_speed_percent": 150,
+      "road_speed_percent": 300
+    }
+  },
+  "commands": [
+    {"crew":1,"step":0,"type":"shelter_crew"},
+    {"crew":2,"step":0,"type":"shelter_crew"},
+    {"crew":3,"step":0,"type":"shelter_crew"},
+    {"crew":1,"pile":20,"step":870,"type":"gather"},
+    {"crew":1,"pile":27,"step":1301,"type":"gather"},
+    {"crew":2,"pile":27,"step":1301,"type":"gather"},
+    {"crew":3,"pile":27,"step":1301,"type":"gather"}
+  ]
+}

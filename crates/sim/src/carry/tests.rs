@@ -47,6 +47,7 @@ fn rules() -> Rules {
     let trucks = rules.trucks.as_mut().unwrap();
     trucks.metal_cost = 0;
     trucks.metal_cost_rise = 1;
+    trucks.rare_metal_cost = 0;
     trucks.damage_per_size = 0;
     let carry = rules.carry.as_mut().unwrap();
     carry.from_fall = 1;

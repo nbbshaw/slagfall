@@ -2867,6 +2867,39 @@ fn a_save_with_impossible_uncovered_metal_is_refused() {
     }));
 }
 
+#[test]
+fn a_save_with_impossible_vents_is_refused() {
+    let open = |sim: &Sim| sim.vents_view().is_some_and(|vents| vents.pile.is_some());
+    let good = save_when(open);
+    let pile = good["salvage"]["state"]["vents"]["pile"].clone();
+    let piles = good["salvage"]["state"]["piles"].as_array().unwrap();
+    let held = piles.iter().position(|one| one["id"] == pile).unwrap();
+    let edit = |name: &'static str, value: Value| {
+        move |save: &mut Value| save["salvage"]["state"]["piles"][held][name] = value.clone()
+    };
+    assert!(is_refused(&good, edit("metal", 1.into())));
+    assert!(is_refused(&good, edit("rare_metal", 31.into())));
+    assert!(is_refused(&good, edit("is_scrap", true.into())));
+    assert!(is_refused(&good, edit("at", piles[0]["at"].clone())));
+    // It lies at the right distance from the pad, and nowhere else.
+    assert!(is_refused(&good, |save| {
+        save["salvage"]["state"]["vents"]["places"][0] = save["pad"]["state"]["at"].clone();
+        save["salvage"]["state"]["piles"][held]["at"] = save["pad"]["state"]["at"].clone();
+    }));
+    assert!(is_refused(&good, |save| {
+        save["salvage"]["state"]["vents"]["pile"] = 1_000.into();
+    }));
+    assert!(is_refused(&good, |save| {
+        let rules = save["salvage"]["rules"].as_object_mut().unwrap();
+        rules.remove("vents");
+    }));
+    // It holds something only during salvage.
+    let closed = save_when(|sim| sim.vents_view().is_some_and(|vents| vents.pile.is_none()));
+    assert!(is_refused(&closed, |save| {
+        save["salvage"]["state"]["vents"]["pile"] = 1.into();
+    }));
+}
+
 /// Each change makes a good save say something about menders that no run can.
 #[test]
 fn a_save_with_impossible_menders_is_refused() {

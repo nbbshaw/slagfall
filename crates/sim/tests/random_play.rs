@@ -33,9 +33,9 @@ use slagfall_sim::{
     Specialist, SpecialistRules, SplitRules, StageEvent, StageOrder, StageRules, StoreEvent,
     StoreRules, StoreView, TaskKind, Training, TrainingEvent, TrainingOrder, TrainingRules,
     TruckEvent, TruckOrder, TruckRules, UncoveredEvent, UncoveredRules, UpgradeEvent, UpgradeOrder,
-    UpgradeRules, UpgradeTarget, UpgradesView, WallEvent, WallOrder, WallRules, WallView,
-    WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView,
-    ZoneView,
+    UpgradeRules, UpgradeTarget, UpgradesView, VentEvent, VentRules, WallEvent, WallOrder,
+    WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind,
+    WeatherRules, WorkView, ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -612,10 +612,17 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
                 RoadEvent::RoadLaid { metal: paid, .. }
                 | RoadEvent::RoadRepaired { metal: paid, .. },
             )
-            | EventKind::Trucks(TruckEvent::TruckBuilt { metal: paid, .. })
             | EventKind::Fighters(FighterEvent::FighterBought { metal: paid, .. })
             | EventKind::Rams(RamEvent::RamBought { metal: paid, .. })
             | EventKind::Mines(MineEvent::MineLaid { metal: paid, .. }) => metal -= paid,
+            EventKind::Trucks(TruckEvent::TruckBuilt {
+                metal: paid,
+                rare_metal: too,
+                ..
+            }) => {
+                metal -= paid;
+                rare -= too;
+            }
             EventKind::Mines(MineEvent::MineDugUp { metal: back, .. }) => metal += back,
             EventKind::Menders(MenderEvent::MenderBought { metal: paid, .. }) => metal -= paid,
             EventKind::Menders(MenderEvent::MenderMended {
@@ -780,6 +787,9 @@ struct Reached {
     zones_exact_by_mast: u32,
     scrap_left: u32,
     metal_uncovered: u32,
+    vents_opened: u32,
+    vents_closed: u32,
+    gathered_at_vents: u32,
     scrap_gathered: u32,
     gathered_both: u32,
     finished_early: u32,
@@ -863,6 +873,7 @@ struct Reached {
     wrecked_by_fighters: u32,
     other_kinds_wrecked: u32,
     walls_climbed: u32,
+    shots_bounced: u32,
     lobber_hits: u32,
     lobber_misses: u32,
     lobbers_left: u32,
@@ -1347,6 +1358,7 @@ fn with_roads(mut rules: Rules) -> Rules {
     rules.trucks = Some(TruckRules {
         metal_cost: 5,
         metal_cost_rise: 5,
+        rare_metal_cost: 1,
         road_speed_percent: 400,
         open_speed_percent: 150,
         health: 60,
@@ -1466,6 +1478,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
             matches!(event.kind, EventKind::SlagLanded { pile: id, .. }
                 | EventKind::Scrap(ScrapEvent::ScrapLeft { pile: id, .. })
                 | EventKind::Uncovered(UncoveredEvent::MetalUncovered { pile: id, .. })
+                | EventKind::Vent(VentEvent::VentOpened { pile: id, .. })
                 | EventKind::Carry(CarryEvent::LoadDropped { pile: id, .. })
                 | EventKind::Hive(HiveEvent::NestBroken { pile: Some(id), .. })
                 | EventKind::Fighters(FighterEvent::WreckLeft { pile: id, .. })
@@ -2419,6 +2432,9 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
             },
             EventKind::Scrap(_) => reached.scrap_left += 1,
             EventKind::Uncovered(_) => reached.metal_uncovered += 1,
+            EventKind::Vent(VentEvent::VentsStir { .. }) => {}
+            EventKind::Vent(VentEvent::VentOpened { .. }) => reached.vents_opened += 1,
+            EventKind::Vent(VentEvent::VentClosed { .. }) => reached.vents_closed += 1,
             EventKind::MetalGathered {
                 pile,
                 metal,
@@ -2428,6 +2444,8 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 let is_scrap = |one: &PileView| one.id == pile && one.scrap;
                 reached.scrap_gathered += u32::from(before.piles.iter().any(is_scrap));
                 reached.gathered_both += u32::from(metal > 0 && rare_metal > 0);
+                let is_vent = |one: &PileView| one.id == pile && one.vent;
+                reached.gathered_at_vents += u32::from(before.piles.iter().any(is_vent));
             }
             EventKind::Rough(RoughEvent::CrewInZone { .. }) => reached.crews_in_zones += 1,
             // Healed in the shelter, or back for free as the last crew standing.
@@ -2637,6 +2655,7 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 WaveEvent::WaveBeaten { .. } => reached.waves_beaten += 1,
                 WaveEvent::WaveLeft { .. } => reached.waves_left += 1,
                 WaveEvent::EnemyClimbs { .. } => reached.walls_climbed += 1,
+                WaveEvent::ShotBounced { .. } => reached.shots_bounced += 1,
                 WaveEvent::EnemyHitCrew { health: 0, .. } => reached.downed_by_enemies += 1,
                 WaveEvent::EnemyWrecked { crew: Some(_), .. } => reached.wrecked_by_crews += 1,
                 WaveEvent::EnemyWrecked { mine: Some(_), .. } => reached.wrecked_by_mines += 1,
@@ -2880,12 +2899,27 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     } else {
         rules
     };
+    // Wherever loads and ways round obstacles are on. Close enough for a crew that wanders about.
+    if rules.crews.walk_around && rules.carry.is_some() {
+        rules.salvage.vents = Some(VentRules {
+            count: 2,
+            apart: 512,
+            from_fall: 2,
+            least_distance: 1_024,
+            most_distance: 2_560,
+            rare_metal: 30,
+        });
+    }
     // In half of the runs with both loads and trucks.
     if let Some(carry) = &mut rules.carry {
         carry.trucks_fill_up = (seed / 24).is_multiple_of(2);
         // In half, loads are so slow that some are still on their way as the run ends.
         if seed.is_multiple_of(2) {
             carry.loaded_speed_percent = 3;
+        }
+        if let Some(trucks) = rules.trucks.as_mut().filter(|_| carry.trucks_fill_up) {
+            // Filling up is rare enough without trucks that are hard to pay.
+            trucks.rare_metal_cost = 0;
         }
     }
     // Three of every eight, so that it meets every other choice above.
@@ -3121,6 +3155,9 @@ fn random_orders_never_break_a_run() {
             && reached.zones_exact_by_mast > 0
             && reached.scrap_left > 0
             && reached.metal_uncovered > 0
+            && reached.vents_opened > 0
+            && reached.vents_closed > 0
+            && reached.gathered_at_vents > 0
             && reached.scrap_gathered > 0
             && reached.gathered_both > 0
             && reached.finished_early > 0
@@ -3195,6 +3232,7 @@ fn random_orders_never_break_a_run() {
             && reached.wrecked_by_fighters > 0
             && reached.other_kinds_wrecked > 0
             && reached.walls_climbed > 0
+            && reached.shots_bounced > 0
             && reached.lobber_hits > 0
             && reached.lobber_misses > 0
             && reached.lobbers_left > 0

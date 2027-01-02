@@ -153,7 +153,7 @@ screen.calm.later_fall,,Each calm is shorter than the last.,Under how long the c
 screen.crew.choose,,Choose a crew first.,
 screen.crew.none_free,,No crew is free. Choose the one to send.,After pressing an order with no crew chosen while every crew is busy.
 screen.crew.stay_in,,Crews stay in the shelter while slag lands. Choose the one to send anyway.,The same while crews wait in the shelter during a fall.
-screen.crew.stay_in.warning,,Crews stay in the shelter until the fall is over. Choose the one to send anyway.,The same after pressing Gather in the warning before a fall.
+screen.crew.stay_in.warning,,Crews stay in the shelter until the fall is over. Choose the one to send anyway.,The same after pressing Gather in a warning, or a repair in its last seconds.
 screen.crew.sent.gather,,{crew} goes to gather metal.,After pressing Gather. {crew} may be several names.
 screen.crew.sent.gather_rare,,{crew} goes for ◆{rare}.,After pressing Gather for slag with rare metal. ◆ stands for rare metal.
 screen.crew.sent.gather_charged,,{crew} goes for ◆{rare}. The charge blows it open: {times}× as fast.,The same with a charge. Keep it short.
