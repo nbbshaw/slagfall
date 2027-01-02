@@ -392,6 +392,7 @@ fn a_hired_crew_that_goes_to_rest_brings_its_load_home() {
             load: 1_000,
             loaded_speed_percent: 100,
             truck_load: 1_000,
+            trucks_fill_up: false,
         });
     };
     let mut sim = hiring_with(|_| {}, carrying);
@@ -443,6 +444,7 @@ fn a_crew_costs_less_rare_metal_once_metal_has_to_be_carried_home() {
             load: 30,
             loaded_speed_percent: 50,
             truck_load: 90,
+            trucks_fill_up: false,
         });
     };
     let cost = |sim: &Sim| sim.snapshot().hiring.unwrap().rare_metal_cost;
@@ -477,6 +479,7 @@ fn each_further_crew_costs_more_rare_metal() {
                 load: 30,
                 loaded_speed_percent: 50,
                 truck_load: 90,
+                trucks_fill_up: false,
             });
         },
     );

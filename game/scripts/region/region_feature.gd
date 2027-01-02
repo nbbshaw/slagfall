@@ -7,6 +7,9 @@ extends Node3D
 ## Send this instead of talking to the simulation. The answer comes as events.
 signal order_given(command: Dictionary)
 signal notice_wanted(text: String)
+## For news that answers no order. It waits for the other messages of the same moment and stands
+## below them, so that none of them is lost.
+signal news_wanted(text: String)
 
 ## For starting and ending a choice: `place_with`, `choose_thing` and `clear`.
 var orders: Orders
@@ -157,6 +160,11 @@ func crew_notes() -> Dictionary[int, String]:
 ## The crews whose note tells them to leave at once. It is in the larger line on their buttons.
 func crews_to_move() -> Array[int]:
 	return []
+
+
+## Shorter ones, for a button that has no room for the usual note, such as in large text.
+func short_notes() -> Dictionary[int, String]:
+	return {}
 
 
 ## What the report after a fall, or at the end of a run, says about this. Nothing if empty.

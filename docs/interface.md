@@ -67,8 +67,9 @@ A feature is one kind of thing that a region can hold, such as buildings or scou
 9. Draw with `Ground.to_world`, `MapLabel` and `Palette`. Ask `FlashLimit.allow()` before anything that brightens and fades, and heed `Motion.reduced`. Do nothing in every frame while the run is paused. With `Looks.models`, show the finished model with a `FinishedModel`, and name what stands on the ground in `standing`, so that it throws a shadow. Many things that share one mesh go in `crowd`. A new kind of building needs a line in `BuildingShape.MODELS`; without one it stays a plain block. The ground gun is drawn by `GunShape`.
 10. Put words in a CSV file of your own. It can also hold keys that the screen looks up by name: `screen.refused.<reason>`, `screen.crew.task.<task>`, `screen.crew.finished.<reason>`, `accessibility.crew.<task>`, and `screen.report.<outcome>` for the title when a run ends.
 11. What the last fall cost goes in `report`, and its number in `losses`, or the title could say that nothing was lost.
-12. A few signs for a crew's badge and button, such as seconds left, come from `crew_notes`, and whole sentences about it for the list of the map from `words_for_crew`. Only one note shows at a time, so the charge that a crew carries has a small mark of its own, in `charge_mark.gd`.
-13. Every new event needs a sound in `game/audio/game_sound.gd`.
+12. `notice_wanted` shows a message at once, in the place of the last one. Send news that answers no order, such as what a crew does by itself, with `news_wanted`, so that it stands below the other messages of the same moment.
+13. A few signs for a crew's badge and button, such as seconds left, come from `crew_notes`, with a shorter form in `short_notes` where large text may have no room, and whole sentences about it for the list of the map from `words_for_crew`. Only one note shows at a time, so the charge that a crew carries has a small mark of its own, in `charge_mark.gd`.
+14. Every new event needs a sound in `game/audio/game_sound.gd`.
 
 Whoever writes a feature writes its screens too, unless it says otherwise here. A feature may change how a crew or a shield looks, in `crew_shape.gd` and `shield_shape.gd`, in few lines. The interface lead writes the screens for the length of calms and for fetching hurt crews.
 
