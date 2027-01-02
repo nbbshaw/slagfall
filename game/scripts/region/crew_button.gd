@@ -5,6 +5,10 @@ extends Button
 ## Of the bar for health, in layout units. It grows with the text.
 const THICK := 4.0
 const EDGE := 7.0
+## Of the corners around a crew that waits for work.
+const IDLE_EDGE := 4.0
+const IDLE_LONG := 11.0
+const IDLE_THICK := 3.0
 
 ## Everything it says. The first line is as large as all that must be read in a hurry. The second
 ## only repeats what the map and the list of its targets tell, and is smaller.
@@ -15,6 +19,8 @@ var _second := Label.new()
 var _first := Label.new()
 var _health := Control.new()
 var _share := 1.0
+## Shows that the crew waits for work. Its shape says so too, and the words where they have room.
+var _idle := Control.new()
 
 
 func _init() -> void:
@@ -30,7 +36,11 @@ func _init() -> void:
 	_first.theme_type_variation = &"CrewLabel"
 	_second.name = "Second"
 	_second.theme_type_variation = &"SmallLabel"
-	for part: Control in [_first, _second, _mark, _health]:
+	_idle.name = "Idle"
+	_idle.hide()
+	_idle.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_idle.draw.connect(_draw_idle)
+	for part: Control in [_first, _second, _mark, _health, _idle]:
 		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(part)
 	for label: Label in [_first, _second]:
@@ -45,7 +55,8 @@ func _init() -> void:
 	_health.draw.connect(_draw_health)
 
 
-func show_crew(crew: Dictionary, says: String, all_words: String, carries_charge: bool) -> void:
+func show_crew(crew: Dictionary, says: String, all_words: String, carries_charge: bool, is_idle := false) -> void:
+	_idle.visible = is_idle
 	words = says
 	accessibility_name = all_words
 	var lines := says.split("\n")
@@ -62,10 +73,14 @@ func show_crew(crew: Dictionary, says: String, all_words: String, carries_charge
 	_health.offset_top = -_thick() - 4.0
 	_mark.visible = carries_charge
 	var mark_size := ChargeMark.SIZE * minf(TextSize.factor, 1.4)
-	_mark.offset_right = -4.0
-	_mark.offset_left = -4.0 - mark_size.x
-	_mark.offset_top = 5.0
-	_mark.offset_bottom = 5.0 + mark_size.y
+	# Clear of the corners that mark an idle crew.
+	var edge := IDLE_EDGE + IDLE_THICK + 1.0
+	_mark.offset_right = -edge
+	_mark.offset_left = -edge - mark_size.x
+	_mark.offset_top = edge
+	_mark.offset_bottom = edge + mark_size.y
+	# One line in large text is as wide as the button, so it makes way for the mark.
+	_first.offset_right = -mark_size.x if carries_charge and lines.size() == 1 else 0.0
 	var share: float = float(crew.health) / crew.max_health
 	if share != _share:
 		_share = share
@@ -91,6 +106,18 @@ func _line_height(label: Label) -> float:
 
 func _thick() -> float:
 	return ceilf(THICK * TextSize.factor)
+
+
+## Marks the corners, as around something to look at.
+func _draw_idle() -> void:
+	var room := Rect2(Vector2.ZERO, _idle.size).grow(-IDLE_EDGE)
+	# The health bar fills the bottom.
+	for corner: Vector2 in [Vector2.ZERO, Vector2.RIGHT]:
+		var at := room.position + room.size * corner
+		var inwards := Vector2.ONE - corner * 2.0
+		# Unlike lines, filled shapes are drawn together with the health bar.
+		for arm: Vector2 in [Vector2(IDLE_LONG, IDLE_THICK), Vector2(IDLE_THICK, IDLE_LONG)]:
+			_idle.draw_rect(Rect2(at, arm * inwards).abs(), Palette.LAMP)
 
 
 func _draw_health() -> void:

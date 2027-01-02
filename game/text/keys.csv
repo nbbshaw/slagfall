@@ -14,6 +14,7 @@ keys.button.1,,"{action}, first key: {key}. Change it.",Read out by screen reade
 keys.button.2,,"{action}, second key: {key}. Change it.",Read out by screen readers.
 keys.hint,,Key: {key},Shown when the mouse rests on a button.
 keys.no_crew,,There is no crew {number}.,
+keys.no_run_order,,You can neither call the last stand nor end the run now.,A message after pressing the key for either.
 keys.cross,,Move the map to put something under the cross. Then press {key} to choose it.,
 keys.no_report,,There is no report to show.,
 keys.action.pause,,Pause or resume,
@@ -44,6 +45,8 @@ keys.action.repair_pad,,Repair the outpost,
 keys.action.repair_shield,,Repair the closest shield,
 keys.action.build_shield,,Place a new shield,
 keys.action.map_list,,Open or close the list of everything on the map,The list has the title On the map.
+keys.action.stores,,Open or close the list of what is stored,The list has the title In store.
+keys.action.run_order,,Call the last stand or end the run,"Two buttons that never show at the same time. Like them, it needs a second press."
 keys.action.build,,Choose what to build,Each press goes on to the next kind of building.
 keys.action.beacon,,Place or move the slag beacon,
 keys.action.belt,,Lay a belt between two buildings,
@@ -67,8 +70,8 @@ keys.action.more,,Open or close More,More is the button with the choices for sta
 keys.action.start_run,,Start a run,
 keys.action.report,,Open or close the report,
 keys.action.question,,Go to the bet on the card,
-keys.action.report_up,,Move up in the report,
-keys.action.report_down,,Move down in the report,
+keys.action.report_up,,Move up in the report or the stores,
+keys.action.report_down,,Move down in the report or the stores,
 keys.key.space,,Space,Printed on a key.
 keys.key.enter,,Enter,Printed on a key.
 keys.key.kp_enter,,Number pad Enter,A key.

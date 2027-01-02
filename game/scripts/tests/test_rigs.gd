@@ -1,8 +1,8 @@
 extends "screen_test.gd"
 ## Guard rigs fight for the player, who chooses one or all of them and sends them to a place.
 
-## Phones in both directions, the smallest first.
-const SIZES: Array[Vector2i] = [Vector2i(360, 640), Vector2i(640, 360), Vector2i(600, 360), Vector2i(412, 915), Vector2i(915, 412), Vector2i(1280, 720)]
+## Phones in both directions, the smallest first, and then computers.
+const SIZES: Array[Vector2i] = [Vector2i(360, 640), Vector2i(640, 360), Vector2i(600, 360), Vector2i(412, 915), Vector2i(915, 412), Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(2560, 1494)]
 
 
 func test_nothing_shows_without_them() -> void:

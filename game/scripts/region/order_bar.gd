@@ -32,6 +32,9 @@ const SLOT := 58.0
 const MOST := 132.0
 ## From this width on, the bar has two rows. Below it, each kind of button has rows of its own.
 const WIDE := 500.0
+## With this much for each, at the normal text size, the orders for a crew need no button in front
+## of them and stand beside the others.
+const ROOMY := 96.0
 ## Below this width or height, in layout units, the map needs all the room it can get.
 const SMALL_SCREEN := 480.0
 const LARGE_TEXT := 1.5
@@ -56,6 +59,8 @@ var shows_orders := false:
 ## A few signs for some crews by id, which stand before what the crew is doing.
 var crew_notes: Dictionary[int, String] = {}
 var _refits_soon := false
+## The crews that wait for an order while there is time to work.
+var idle: Array = []
 ## The crews that carry a charge, which a small mark says.
 var charged: Array = []
 ## Holds what can be put on the map.
@@ -74,12 +79,21 @@ var _can_cancel := false
 var _choice := []
 var _crews_shown: Array = []
 var _run_over := false
+var _crew_is_down := false
+var _pad_is_whole := true
+var _shields_are_whole := true
 ## Whether the orders for a crew are behind one button.
 var _folded := false
 ## Whether pause and More have words, or only signs.
 var _with_words := true
 ## Whether the last button stands in the row of the crews, for want of room beside the orders.
 var _last_is_above := false
+## What opens above the bar.
+var _over_bar: Array[FlowContainer] = []
+## The most buttons that one row had to hold so far, and for which width and text. So none moves
+## when another comes or goes.
+var _places := 0
+var _places_for := Vector2.ZERO
 var _add_crews := _new_button("AddCrews", "screen.order.add_crews")
 var _all_crews := _new_button("AllCrews", "screen.order.all_crews")
 ## Shows the orders that only the chosen crew can get.
@@ -127,8 +141,7 @@ func _ready() -> void:
 	_repair_shield.pressed.connect(repair_shield_pressed.emit)
 	_cancel.pressed.connect(cancel)
 	unfold.toggled.connect(_show_crew_menu)
-	_set_off(_repair_pad, "", tr("screen.order.outpost_whole"))
-	_set_off(_repair_shield, "", tr("screen.shield.none_damaged"))
+	_show_repairs()
 	build_shield.toggle_mode = true
 	build_shield.theme_type_variation = &"ChoiceButton"
 	build_shield.pressed.connect(build_shield_pressed.emit)
@@ -143,8 +156,9 @@ func _ready() -> void:
 	refit()
 
 
-## Where the panels of features and the lists of this bar go, above it.
-func hold_panels(row: Container) -> void:
+## Where the panels of features and the lists of this bar go, above it. The others stand there too.
+func hold_panels(row: FlowContainer, others: Array[FlowContainer]) -> void:
+	_over_bar.assign([row] + others)
 	row.add_child(menu)
 	row.add_child(crew_menu)
 	menu.gather([build_shield])
@@ -221,14 +235,23 @@ func show_snapshot(snapshot: Dictionary) -> void:
 			{"metal": snapshot.shield_metal_cost, "rare": snapshot.shield_rare_metal_cost})
 	_treatment_cost = snapshot.treatment_cost
 	# Greyed out while there is nothing to repair.
-	_repair_pad.disabled = snapshot.pad.health >= snapshot.pad.max_health
-	_repair_shield.disabled = not snapshot.shields.any(
+	_pad_is_whole = snapshot.pad.health >= snapshot.pad.max_health
+	_shields_are_whole = not snapshot.shields.any(
 			func(shield: Dictionary) -> bool: return shield.health < shield.max_health)
+	_show_repairs()
 	menu.is_run_over = _run_over
 	if _run_over:
 		menu.close()
 	menu.show_pressed()
 	_crews_shown = snapshot.crews
+	idle = snapshot.crews.filter(func(crew: Dictionary) -> bool: return IdleCrews.is_idle(crew, snapshot)).map(
+			func(crew: Dictionary) -> int: return crew.id)
+
+
+func _show_repairs() -> void:
+	var down := tr("screen.refused.crew_down") if _crew_is_down else ""
+	_set_off(_repair_pad, tr("screen.order.outpost_whole") if _pad_is_whole else down)
+	_set_off(_repair_shield, tr("screen.shield.none_damaged") if _shields_are_whole else down)
 
 
 ## A crew that is down can only be treated, and only at times.
@@ -246,12 +269,20 @@ func show_choice(crew: int, crew_down: bool, can_be_treated: bool, shield: int, 
 	# A feature may mark its own button only after this.
 	menu.show_pressed.call_deferred()
 	var price := _treatment_cost
+	var treats := crew
+	if crew == 0:
+		# Then it treats the first that waits for it.
+		treats = Orders.waits_for_treatment(_crews_shown).get("id", 0)
+		can_be_treated = treats != 0
 	for one: Dictionary in _crews_shown:
-		if one.id == crew:
+		if one.id == treats:
 			price = one.get("treatment_cost", price)
 	_set_off(_shelter, tr("screen.refused.crew_down") if crew_down else "")
+	_crew_is_down = crew_down
+	_show_repairs()
 	_treat.text = tr("screen.order.treat").format({"rare": price})
-	_set_off(_treat, "" if can_be_treated else tr("screen.refused.crew_down" if crew_down else "screen.refused.crew_not_down"))
+	_set_off(_treat, "" if can_be_treated else tr("screen.order.nobody_down" if crew == 0 and not _crews_shown.any(func(one: Dictionary) -> bool: return one.health == 0)
+			else "screen.order.treat_later" if crew_down or crew == 0 else "screen.refused.crew_not_down"))
 
 
 ## Marks every chosen crew. With `allowed`, offers to choose more of them for the same order.
@@ -264,12 +295,10 @@ func show_several(chosen: Array[int], allowed: bool, adding: bool) -> void:
 	refit()
 
 
-## Greys a button out with the reason, or makes it possible again if that is empty. `if_off` is a
-## reason for a button that is greyed out elsewhere.
-static func _set_off(button: Button, why: String, if_off := "") -> void:
-	if if_off.is_empty():
-		button.disabled = not why.is_empty()
-	button.set_meta(&"why", why if if_off.is_empty() else if_off)
+## Greys a button out with the reason, or makes it possible again if that is empty.
+static func _set_off(button: Button, why: String) -> void:
+	button.disabled = not why.is_empty()
+	button.set_meta(&"why", why)
 
 
 ## Says why a greyed out button does nothing. Godot tells of no press on it.
@@ -387,6 +416,18 @@ func _wide_rows(width: float) -> Array[Array]:
 		_fold(false)
 		return [_pace_specs() + speeds]
 	var in_bar := _orders_for_crew()
+	var all := _roomy_row(in_bar, width)
+	if not all.is_empty():
+		_fold(false)
+		var beside := width - _needed(speeds) - GAP - _rigs_room()
+		_words_of_crews = _crew_words(beside, [CrewWords.NAMES, CrewWords.SHORT, CrewWords.NUMBER])
+		var in_row := _crews_per_row(beside)
+		var both := _more_crew_rows(in_row, width)
+		var instead := _rigs_face(all, _needed(all))
+		if not instead.is_empty():
+			_stand_ins[both.size() + 1] = all if _rigs_open() else instead
+		both.append_array([speeds + _crew_specs(0, in_row) + _rigs_opener(), instead if _rigs_open() else all])
+		return both
 	var lower: Array = []
 	var fits := false
 	for after: Array in [[_cancel, unfold], [_last_button()]]:
@@ -449,8 +490,27 @@ func _rigs_face(lower: Array, width: float) -> Array:
 	var room := width - widths[0] - widths[1] - 2 * GAP
 	var each := minf(floorf((room + GAP) / places.size() - GAP), MOST * TextSize.factor)
 	rigs.fit_words(each)
-	return [[lower[0][0], widths[0], false], [lower[1][0], widths[1], false]] + places.map(
-			func(button: Button) -> Array: return [button, each, false])
+	var row: Array = [[lower[0][0], widths[0], false], [lower[1][0], widths[1], false]]
+	for button: Button in places:
+		row.append([button, each, false])
+	# The row stays as wide, because on a large screen it stands in the middle.
+	var left := room - places.size() * (each + GAP)
+	if left > 0.0:
+		row.append([null, left, false])
+	return row
+
+
+## Every order at once, all as wide, if a large screen has room for that. Empty otherwise.
+func _roomy_row(in_bar: Array, width: float) -> Array:
+	var row: Array = [pace.pause, pace.more] + _shown(_actions).map(func(spec: Array) -> Button: return spec[0]) + [_cancel] + in_bar
+	if _places_for != Vector2(width, TextSize.factor):
+		_places_for = Vector2(width, TextSize.factor)
+		_places = 0
+	_places = maxi(_places, row.size())
+	var each := minf(floorf((width + GAP) / _places) - GAP, MOST * TextSize.factor)
+	if each < ROOMY * TextSize.factor or row.any(func(button: Button) -> bool: return _least(button) > each):
+		return []
+	return row.map(func(button: Button) -> Array: return [button, each, false])
 
 
 ## The row while the orders for a crew take the places between More and the last button, which stay
@@ -672,9 +732,21 @@ func _notification(what: int) -> void:
 		_place()
 
 
+## On a large screen the bar stands in the middle, closer to where the player looks. All rows start
+## at the same place.
+func _start() -> float:
+	if _rows.is_empty() or size.x < WIDE:
+		return 0.0
+	var widest: float = _rows.reduce(func(most: float, row: Array) -> float: return maxf(most, _sum(_widths(row, size.x))), 0.0)
+	return floorf(maxf(size.x - maxf(widest, _places * (MOST * TextSize.factor + GAP) - GAP), 0.0) / 2.0)
+
+
 func _place() -> void:
 	for group: Control in [pace, crews, _actions, _crew_orders]:
 		fit_child_in_rect(group, Rect2(Vector2.ZERO, size))
+	# When the bar stands away from the edge, so does what opens above it.
+	for panels in _over_bar:
+		panels.alignment = (FlowContainer.ALIGNMENT_CENTER if _start() >= 48.0 else FlowContainer.ALIGNMENT_BEGIN)
 	var y := 0.0
 	for index in _rows.size():
 		if index == _beam_from:
@@ -685,7 +757,7 @@ func _place() -> void:
 
 func _place_row(row: Array, y: float, height: float) -> void:
 	var widths := _widths(row, size.x)
-	var x := 0.0
+	var x := _start()
 	for index in row.size():
 		if row[index][0] != null:
 			row[index][0].position = Vector2(x, y)
@@ -733,7 +805,7 @@ func _show_crews() -> void:
 	for index in _crews_shown.size():
 		var crew: Dictionary = _crews_shown[index]
 		var button: CrewButton = crews.get_child(index)
-		button.show_crew(crew, _words_on(crew), _all_words_on(crew), crew.id in charged)
+		button.show_crew(crew, _words_on(crew), _all_words_on(crew), crew.id in charged, crew.id in idle)
 
 
 ## In one line, something that the player should act on takes the place of the name or the task:
