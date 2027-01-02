@@ -16,14 +16,14 @@ use slagfall_sim::{
     FlareRules, FogRules, Food, GaleRules, GunEvent, GunKind, GunOrder, GunRules, HiringEvent,
     HiringOrder, HiringRules, HiveEvent, HiveOrder, HiveRules, HiveView, Land, LearningRules,
     LengthRules, LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder,
-    MachineRules, MapRules, NestRules, Order, Outcome, PeopleRules, Phase, PowderRules, PowerEvent,
-    PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules,
-    RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent, RoughRules, Rules,
-    ScoutingEvent, ScoutingRules, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot,
-    StageEvent, StageOrder, StageRules, TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent,
-    UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent, WallOrder, WallRules, WallView,
-    WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView,
-    ZoneView,
+    MachineRules, MapRules, NestRules, Order, Outcome, PeopleRules, Phase, PileView, PowderRules,
+    PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder,
+    QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent,
+    RoughRules, Rules, ScoutingEvent, ScoutingRules, ScrapEvent, ShapeEvent, ShapeRules, Sim,
+    SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules, TaskKind, TruckEvent,
+    TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent,
+    WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind,
+    WeatherRules, WorkView, ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -513,6 +513,10 @@ struct Reached {
     dusted_and_cooled: u32,
     landed_in_a_gale: u32,
     zones_exact: u32,
+    scrap_left: u32,
+    scrap_gathered: u32,
+    gathered_both: u32,
+    finished_early: u32,
     crews_in_zones: u32,
     short_in_a_flare: u32,
     stopped_by_a_flare: u32,
@@ -965,6 +969,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
         let known = before.piles.iter().any(|other| other.id == pile.id);
         let told = events.iter().any(|event| {
             matches!(event.kind, EventKind::SlagLanded { pile: id, .. }
+                | EventKind::Scrap(ScrapEvent::ScrapLeft { pile: id, .. })
                 | EventKind::Carry(CarryEvent::LoadDropped { pile: id, .. })
                 | EventKind::Hive(HiveEvent::NestBroken { pile: Some(id), .. })
                 | EventKind::Scouting(ScoutingEvent::PileFound { pile: id, .. }) if id == pile.id)
@@ -1571,6 +1576,21 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
     for event in events {
         match event.kind {
             EventKind::Rough(RoughEvent::ZoneExact(_)) => reached.zones_exact += 1,
+            EventKind::Scrap(_) => reached.scrap_left += 1,
+            EventKind::MetalGathered {
+                pile,
+                metal,
+                rare_metal,
+                ..
+            } => {
+                let is_scrap = |one: &PileView| one.id == pile && one.scrap;
+                reached.scrap_gathered += u32::from(before.piles.iter().any(is_scrap));
+                reached.gathered_both += u32::from(metal > 0 && rare_metal > 0);
+            }
+            EventKind::RunEnded {
+                outcome: Outcome::Survived,
+                ..
+            } => reached.finished_early += u32::from(event.step < before.phase_ends_at_step),
             EventKind::Rough(RoughEvent::CrewInZone { .. }) => reached.crews_in_zones += 1,
             // Healed in the shelter, or back for free as the last crew standing.
             EventKind::CrewRecovered {
@@ -1819,6 +1839,11 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
             exact_seconds: 10,
         });
     }
+    // In half of the runs shields leave scrap, and crews take metal beside rare metal.
+    if seed % 2 == 1 {
+        rules.salvage.scrap_percent = 60;
+        rules.salvage.metal_beside_rare_percent = 100;
+    }
     // In a third of the runs few can pay for treatment, so that crews also come back for free.
     if seed % 3 == 1 {
         rules.crews.treatment_cost = 200;
@@ -2007,6 +2032,10 @@ fn random_orders_never_break_a_run() {
             && reached.dusted_and_cooled > 0
             && reached.landed_in_a_gale > 0
             && reached.zones_exact > 0
+            && reached.scrap_left > 0
+            && reached.scrap_gathered > 0
+            && reached.gathered_both > 0
+            && reached.finished_early > 0
             && reached.crews_in_zones > 0
             && reached.short_in_a_flare > 0
             && reached.stopped_by_a_flare > 0

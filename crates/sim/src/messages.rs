@@ -21,6 +21,7 @@ use crate::people::{PeopleEvent, PersonView};
 use crate::power::{PowerEvent, PowerView};
 use crate::questions::{QuestionEvent, QuestionOrder, QuestionsView};
 use crate::roads::{RoadEvent, RoadOrder, RoadsView};
+use crate::salvage::ScrapEvent;
 use crate::scouting::{ScoutingEvent, ScoutingView};
 use crate::stages::{StageEvent, StageOrder, StagesView};
 use crate::trucks::{TruckEvent, TruckOrder, TrucksView};
@@ -342,6 +343,8 @@ pub enum EventKind {
     Hiring(HiringEvent),
     #[serde(untagged)]
     Rough(RoughEvent),
+    #[serde(untagged)]
+    Scrap(ScrapEvent),
 }
 
 /// Why a shield did not save something.
@@ -768,4 +771,7 @@ pub struct PileView {
     /// piles.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub dusted: bool,
+    /// Whether it is what a shield left of slag. Left out for all other piles.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub scrap: bool,
 }

@@ -21,9 +21,13 @@ fn switched_on(name: &str, feature: &str) -> String {
     }
 }
 
+/// With a huge piece, which no other fall has. The numbers are its own, so that tuning the game never
+/// changes what tests expect.
 fn rules_with_shapes() -> Rules {
+    let mut shapes = shipped_with("shapes").shapes.unwrap();
+    (shapes.shower_large_size, shapes.hammer_size) = (4, 4);
     Rules {
-        shapes: shipped_with("shapes").shapes,
+        shapes: Some(shapes),
         ..rules()
     }
 }
@@ -250,8 +254,8 @@ fn ordinary_falls_are_the_same_as_without_kinds() {
 #[test]
 fn numbers_that_cannot_make_a_fall_are_refused() {
     for (from, to, named) in [
-        ("\"hammer_size\": 4", "\"hammer_size\": 1", "hammer_size"),
-        ("_large_size\": 4", "_large_size\": 9", "slag in fall 1"),
+        ("\"hammer_size\": 3", "\"hammer_size\": 1", "hammer_size"),
+        ("_large_size\": 3", "_large_size\": 9", "slag in fall 1"),
         (
             "[\"ordinary\", \"shower\", \"shower\", \"hammer\", \"hammer\"]",
             "[]",

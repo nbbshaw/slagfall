@@ -19,6 +19,10 @@ pub struct SalvageRules {
     /// it takes none until the rare metal is gone.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub metal_beside_rare_percent: u32,
+    /// How much of the ordinary metal of slag is left as scrap when a shield stops it. With 0
+    /// nothing is left of it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub scrap_percent: u32,
 }
 
 fn is_zero(number: &u32) -> bool {
@@ -40,6 +44,7 @@ impl SalvageRules {
         }
         in_range("cooling_step_seconds", self.cooling_step_seconds, 1, 3600)?;
         let beside = self.metal_beside_rare_percent;
-        in_range("metal_beside_rare_percent", beside, 0, 1000)
+        in_range("metal_beside_rare_percent", beside, 0, 1000)?;
+        in_range("scrap_percent", self.scrap_percent, 0, 100)
     }
 }

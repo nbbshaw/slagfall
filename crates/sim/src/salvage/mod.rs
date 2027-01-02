@@ -1,11 +1,13 @@
 //! Salvage: metal on the ground, how slag cools, and what the player has gathered.
 
 mod rules;
+mod scrap;
 
 use serde::{Deserialize, Serialize};
 use slagfall_planet::Region;
 
 pub use rules::SalvageRules;
+pub use scrap::ScrapEvent;
 
 use crate::falls::place_by_risk;
 use crate::paths::{PathMap, tile_of};
@@ -40,6 +42,9 @@ pub(crate) struct Pile {
     pub(crate) metal: u32,
     pub(crate) rare_metal: u32,
     pub(crate) landed_on_step: u32,
+    /// Whether it is what a shield left of slag.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) is_scrap: bool,
 }
 
 impl Salvage {
@@ -64,6 +69,7 @@ impl Salvage {
                 metal: rules.salvage.old_pile_metal,
                 rare_metal: 0,
                 landed_on_step: 0,
+                is_scrap: false,
             });
         }
         salvage
@@ -197,6 +203,7 @@ impl Sim {
             },
             cracked: self.cracked(pile.id).is_some(),
             dusted: self.dusted(pile.id).is_some(),
+            scrap: pile.is_scrap,
         }
     }
 
@@ -253,10 +260,12 @@ impl Sim {
                     && pile.id <= salvage.last_pile
                     && is_on_map(pile.at)
                     && pile.size <= self.largest_slag()
-                    && pile.landed_on_step <= self.clock.step,
+                    && pile.landed_on_step <= self.clock.step
+                    && !(pile.is_scrap && pile.size > 0),
                 "a pile",
             )?;
             let (metal, rare_metal) = match pile.size {
+                0 if pile.is_scrap => (self.most_scrap(), 0),
                 0 => {
                     let dropped = self.largest_dropped_load();
                     let (metal, rare_metal) = self.most_in_a_nest();
