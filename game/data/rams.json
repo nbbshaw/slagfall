@@ -4,8 +4,8 @@
   "health": 200,
   "reach": 512,
   "shove": 768,
-  "shove_every_seconds": 4,
+  "shove_every_seconds": 2,
   "again_after_seconds": 6,
-  "damage": 20,
+  "damage": 40,
   "zone_within": 1280
 }

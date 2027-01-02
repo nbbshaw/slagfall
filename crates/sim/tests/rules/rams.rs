@@ -80,7 +80,7 @@ fn they_need_fighters_and_numbers_that_make_sense() {
         ("\"metal_cost\": 90", "\"metal_cost\": 0", "metal_cost is 0"),
         ("\"health\": 200", "\"health\": 29", "health is 29"),
         ("\"shove\": 768", "\"shove\": 0", "shove is 0"),
-        ("every_seconds\": 4", "every_seconds\": 0", "every_seconds"),
+        ("every_seconds\": 2", "every_seconds\": 0", "every_seconds"),
         ("after_seconds\": 6", "after_seconds\": 0", "after_seconds"),
     ] {
         assert!(content("rams").contains(from), "no {from}");

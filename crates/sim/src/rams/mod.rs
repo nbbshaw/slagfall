@@ -1,7 +1,7 @@
 //! Fighters with a plow instead of a gun. Players know them as ram rigs.
 //!
-//! A ram shoves enemies towards slag that is about to land, or else back the way they came. In
-//! all other things it is a fighter: it has an id among them, takes the same orders and counts
+//! A ram hits harder than a guard rig, but only what is close to it. Each hit shoves the enemy back
+//! the way it came, or towards slag that is about to land. In all other things it is a fighter: it has an id among them, takes the same orders and counts
 //! towards the same limit. So [`crate::fighters`] holds where it is and its health, and this
 //! folder only what makes it a ram.
 
