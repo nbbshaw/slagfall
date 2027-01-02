@@ -35,6 +35,9 @@ fn main() {
         ("gun+rig+line", 1, true, 2, 0, true), ("2 guns+rig+line", 2, true, 2, 0, true),
         // Guns out of the outpost's reach: how many, and whether powder gets to them.
         ("far gun", 0, false, 1, 1, false), ("far gun+line", 0, true, 1, 1, true), ("far gun+line (no belt to it)", 0, true, 1, 1, false),
+        ("far gun at wall", 0, false, 1, 1, false), ("far gun at wall+line", 0, true, 1, 1, true),
+        ("2 guns+wall", 2, false, 1, 0, true), ("2 guns+wall+line", 2, true, 1, 0, true),
+        ("gun+far gun at wall+wall", 1, false, 1, 1, false), ("gun+far gun at wall+wall+line", 1, true, 1, 1, true),
         ("far gun (stays)", 0, false, 1, 1, false),
         ("gun+far gun", 1, false, 1, 1, false), ("gun+far gun+line", 1, true, 1, 1, true), ("gun+far gun+line (no belt to it)", 1, true, 1, 1, false),
     ];
@@ -52,7 +55,7 @@ fn main() {
             let land = setup.land(seed);
             let mut out = String::new();
             for (style, walls, plan) in bases { for &(spend, guns, charges, fighters, far, far_powder) in &spends {
-                let plan = Plan { charges, fighters: if rigs { fighters } else { 0 }, defends: Defend { guns, walls, routine: false, far, far_powder, far_stays: spend.contains("stays") }, ..plan };
+                let plan = Plan { charges, fighters: if rigs { fighters } else { 0 }, defends: Defend { guns, walls, routine: false, far, far_powder, far_stays: spend.contains("stays"), far_at_wall: spend.contains("at wall"), keeps_wall: spend.contains("+wall") }, ..plan };
                 let r = play(plan, seed, &rules, land.clone());
                 out += &format!("{seed},{style},{spend},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
                     u32::from(r.survived), r.haul, r.metal, r.pad_lost_to_enemies, r.pad_lost_in_fall, r.downs(), r.waves,

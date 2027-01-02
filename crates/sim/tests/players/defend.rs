@@ -23,6 +23,10 @@ pub struct Defend {
     pub far_powder: bool,
     /// Leaves those where they are, instead of moving them for each wave.
     pub far_stays: bool,
+    /// Puts those where they reach the machines that stop at the wall.
+    pub far_at_wall: bool,
+    /// Raises the wall with two guns too.
+    pub keeps_wall: bool,
 }
 
 impl Defend {
@@ -33,6 +37,8 @@ impl Defend {
         far: 0,
         far_powder: true,
         far_stays: false,
+        far_at_wall: false,
+        keeps_wall: false,
     };
     pub const BOTH: Self = Self {
         guns: 2,
@@ -41,6 +47,8 @@ impl Defend {
         far: 0,
         far_powder: true,
         far_stays: false,
+        far_at_wall: false,
+        keeps_wall: false,
     };
 }
 
@@ -48,6 +56,12 @@ type At = (i32, i32);
 
 /// How far the outpost's powder reaches, in the plan for guns further out.
 const NEAR: i32 = 2_048;
+
+/// The wall that a gun far out should reach past.
+fn held(plan: Defend, now: &Snapshot, next: &WaveView) -> Option<At> {
+    let wall = wall(now, next).filter(|_| plan.far_at_wall)?;
+    Some((wall.x, wall.y))
+}
 
 fn is_out(now: &Snapshot, one: &BuildingView) -> bool {
     !within(NEAR, (one.x, one.y), (now.pad.x, now.pad.y))
@@ -106,12 +120,13 @@ fn worth(now: &Snapshot, way: &[At], reach: i32, at: At) -> Option<usize> {
 }
 
 /// The best place near the pad, where its shield covers a gun.
-fn best(now: &Snapshot, way: &[At], reach: i32, out: bool, free: impl Fn(At) -> bool) -> Option<(usize, At)> {
-    if out {
+fn best(now: &Snapshot, way: &[At], reach: i32, out: Option<Option<At>>, free: impl Fn(At) -> bool) -> Option<(usize, At)> {
+    if let Some(holds) = out {
         let pad = (now.pad.x, now.pad.y);
         let spots = (-14..=14).flat_map(|x| (-14..=14).map(move |y| (pad.0 + x * 256, pad.1 + y * 256)));
         let mut all: Vec<(usize, i64, At)> = spots
             .filter(|&at| !within(NEAR, at, pad) && within(3_600, at, pad))
+            .filter(|&at| holds.is_none_or(|wall| within(reach - 400, at, wall)))
             .filter(|at| (0..MAP_SIZE).contains(&at.0) && (0..MAP_SIZE).contains(&at.1))
             .filter_map(|at| Some((worth(now, way, reach, at)?, -far(at, pad), at)))
             .collect();
@@ -154,7 +169,7 @@ pub fn buy(plan: Defend, sim: &Sim, now: &Snapshot) -> Result<Option<Order>, ()>
         let spot = sim.building_spot(&kind.kind, x, y);
         spot.is_some_and(|spot| spot.refused.is_none())
     };
-    let Some((_, (x, y))) = best(now, &way(now, wave), gun.reach, out, free) else {
+    let Some((_, (x, y))) = best(now, &way(now, wave), gun.reach, out.then(|| held(plan, now, wave)), free) else {
         return Ok(None);
     };
     Ok(Some(Order::Buildings(BuildingOrder::PlaceBuilding {
@@ -254,7 +269,7 @@ pub fn work(
                     let spot = sim.move_spot(building, x, y);
                     spot.is_some_and(|spot| spot.refused.is_none())
                 };
-                let there = best(now, &way, reach, is_out(now, one), free).filter(|(there, _)| here * 10 < there * 7);
+                let there = best(now, &way, reach, is_out(now, one).then(|| held(plan, now, wave)), free).filter(|(there, _)| here * 10 < there * 7 || is_out(now, one) && held(plan, now, wave).is_some_and(|wall| !within(reach - 400, (one.x, one.y), wall)));
                 let Some((_, (x, y))) = there else {
                     continue;
                 };
@@ -277,7 +292,7 @@ pub fn work(
     let buildings = now.buildings.iter().flat_map(|all| &all.placed);
     let guns = buildings.filter(|one| one.gun.is_some()).count();
     if plan.walls
-        && (guns < 2 || plan.routine)
+        && (guns < 2 || plan.routine || plan.keeps_wall)
         && first
         && matches!(now.phase, Phase::Calm | Phase::Salvage)
         && now.metal > 0
