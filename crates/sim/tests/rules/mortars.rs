@@ -7,7 +7,8 @@ use super::guns::{beside_the_way, finished, move_gun, rules_with_powder, set_pow
 use super::waves::{on_show, until, waves, with_fog_of_war};
 use super::*;
 use slagfall_sim::{
-    ChainEvent, GunEvent, Land, MortarEvent, MortarRules, MortarView, WallOrder, WaveEvent,
+    ChainEvent, EnemyKind, EnemyKindsRules, GunEvent, Land, MortarEvent, MortarRules, MortarView,
+    WallOrder, WaveEvent,
 };
 
 fn shipped() -> MortarRules {
@@ -184,6 +185,57 @@ fn a_shell_lands_where_a_walking_machine_is_by_then() {
     // They walk 576 apart, so only a shell between two hits both.
     assert!(landed > 2 && pairs > 0);
     assert!(fired.windows(2).all(|two| two[1].0 - two[0].0 >= 60));
+}
+
+#[test]
+fn it_aims_at_a_faster_kind_by_that_ones_own_speed() {
+    let mut rules = rules_with_mortars();
+    let on = content("enemies").replace("\"on\": false,", "");
+    let mut kinds: EnemyKindsRules = serde_json::from_str(&on).unwrap();
+    (kinds.roofback, kinds.lobber) = (None, None);
+    kinds.points_percent = 100;
+    let marcher = &mut rules.waves.as_mut().unwrap().marcher;
+    // The first wave is all marchers, and the mortar has to be done with them.
+    marcher.health = 1;
+    let climber = kinds.climber.as_mut().unwrap();
+    climber.numbers.speed_per_second = 2 * marcher.speed_per_second;
+    // Too far apart for one shell to hit two that walk.
+    climber.gap_seconds = 2;
+    rules.enemies = Some(kinds);
+    let mut sim = calm_with_line(rules);
+    let at = beside_the_way(&sim, 100, -1500.0);
+    let id = mortar_on_a_belt(&mut sim, at);
+    until(&mut sim, |now| {
+        let here = &now.waves.as_ref().unwrap().here;
+        let mut kinds = here.iter().flat_map(|wave| &wave.kinds);
+        kinds.any(|one| one.kind == EnemyKind::Climber)
+    });
+    let mut in_the_middle = 0;
+    while !wave_is_over(&sim.snapshot()) {
+        let before = waves(&sim).enemies;
+        let events = sim.advance();
+        for (_, said) in told(&events) {
+            let MortarEvent::ShellLanded { x, y, .. } = said else {
+                continue;
+            };
+            let hits = events.iter().filter_map(|event| match event.kind {
+                EventKind::Waves(WaveEvent::EnemyHurt {
+                    building,
+                    enemy,
+                    x: enemy_x,
+                    y: enemy_y,
+                    ..
+                }) if building == Some(id) => Some((enemy, (enemy_x, enemy_y))),
+                _ => None,
+            });
+            for (enemy, _) in hits.filter(|(_, place)| *place == (x, y)) {
+                let enemy = before.iter().find(|one| one.id == enemy).unwrap();
+                let walks = !enemy.at_pad && enemy.at_wall.is_none();
+                in_the_middle += u32::from(walks && enemy.kind == EnemyKind::Climber);
+            }
+        }
+    }
+    assert!(in_the_middle > 0);
 }
 
 #[test]
