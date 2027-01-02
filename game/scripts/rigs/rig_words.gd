@@ -4,6 +4,11 @@ class_name RigWords
 const STATES: Array[String] = ["guards", "drives", "fights", "goes_home", "mending", "safe"]
 
 
+## Its full health, with its upgrade if it has one.
+static func full_health(rig: Dictionary, rigs: Dictionary) -> int:
+	return rig.get("max_health", rigs.max_health)
+
+
 ## What it does now, as the end of a key.
 static func state(rig: Dictionary, max_health: int) -> String:
 	if rig.sheltered:
@@ -16,8 +21,9 @@ static func state(rig: Dictionary, max_health: int) -> String:
 
 
 ## Whole sentences for the list of the map.
-static func about(rig: Dictionary, max_health: int) -> String:
-	return _tr("rigs.about." + state(rig, max_health)).format({"number": rig.id, "health": rig.health, "max_health": max_health})
+static func about(rig: Dictionary, max_health: int, in_zone := false) -> String:
+	var words := _tr("rigs.about." + state(rig, max_health)).format({"number": rig.id, "health": rig.health, "max_health": max_health})
+	return words + " " + _tr("rigs.about.in_zone") if in_zone else words
 
 
 ## "Rig 2", "Rigs 1 and 2", or how many they are.
