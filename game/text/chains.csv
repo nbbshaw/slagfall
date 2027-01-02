@@ -24,7 +24,7 @@ chains.nobody_takes,,Nothing here uses {goods} yet.,Shown when a belt has nowher
 chains.belt,,Belt with {goods} from {from} to {to}.,"{from} and {to} are names of buildings, or the outpost."
 chains.belt.short,,Belt with {goods}.,For the chosen belt.
 chains.belt.carries,,Carries {count} a minute.,Follows the sentence about a belt.
-chains.belt.brings,,Brings {count} a fall.,"Follows the sentence about a belt that ends at the outpost. It is what comes from one calm to the next, if it goes on like that."
+chains.belt.brings,,Brings about {count} a fall.,"Follows the sentence about a belt that ends at the outpost. It is what comes from one calm to the next, if it goes on like that."
 chains.belt.not_ready,,Ready in about {seconds} seconds.,Follows the sentence about a belt.
 chains.belt.cut,chains.belt.cut.many,Cut in {count} place.,Follows the sentence about a belt. Nothing moves until a crew mends it.
 ,,Cut in {count} places.,

@@ -149,13 +149,13 @@ func test_rough_areas() -> void:
 	var maybe := {"x": 14000, "y": 8192, "reach": 1500, "takes": [], "may_take": [1], "may_take_percent": 51, "size": 0, "largest_size": 3,
 			"largest_blast_radius": 1500, "would_hurt_pad": false}
 	_check("Likely calls 1 piece of slag here, up to size 3" in BeaconWords.about(maybe, now), "a good chance: " + BeaconWords.about(maybe, now))
-	_check("Likely calls 2 pieces" in BeaconWords.about(maybe.merged({"may_take_percent": 160}, true), now), "a better one")
+	_check("Likely calls about 2 pieces" in BeaconWords.about(maybe.merged({"may_take_percent": 160}, true), now), "a better one")
 	var poor := maybe.merged({"may_take_percent": 49}, true)
-	_check("Small chance" in BeaconWords.about(poor, now) and BeaconWords.on_map(poor) == "Small chance", "a poor one: " + BeaconWords.about(poor, now))
+	_check("Unlikely" in BeaconWords.about(poor, now) and BeaconWords.on_map(poor) == "Unlikely", "a poor one: " + BeaconWords.about(poor, now))
 	_check(BeaconWords.on_map(maybe) == "Up to size 3", "on the map too: " + BeaconWords.on_map(maybe))
 	_check(BeaconWords.about(maybe.merged({"would_hurt_pad": true}, true), now).begins_with(tr("beacon.would_hurt_pad")), "a danger comes first")
 	var some := BeaconWords.about(maybe.merged({"takes": [2], "size": 2}, true), now)
-	_check(some == "Calls 1 piece of slag for sure. Likely 1 more, up to size 3.", "what is sure comes first: " + some)
+	_check(some == "Calls 1 piece of slag for sure. Likely 1 more. Together up to size 3.", "what is sure comes first: " + some)
 	_check(BeaconWords.why_nothing(maybe, now) == tr("beacon.just_missed"), "and when none came, it says why")
 	maybe.erase("may_take")
 	_check("about 4 metres" in BeaconWords.about(maybe, now), "one far off is about so far: " + BeaconWords.about(maybe, now))
@@ -174,7 +174,7 @@ func test_a_beacon_that_may_call_some() -> void:
 	_check(_feature()._shape.label.text == "Up to size 3" and _feature()._shape._blast_ring != null, "the map shows how much it can be")
 	_check(_zone_words() == [true, true], "the areas keep their own words: %s" % [_zone_words()])
 	_sim.event_received.emit({"type": "beacon_unanswered", "step": 1, "x": EMPTY.x, "y": EMPTY.y})
-	_check("just out of reach" in _text("Notice"), "if it called none, it says why: " + _text("Notice"))
+	_check("landed out of reach" in _text("Notice"), "if it called none, it says why: " + _text("Notice"))
 
 
 func test_a_gale_can_carry_its_slag_to_the_pad() -> void:
