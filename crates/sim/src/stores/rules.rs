@@ -35,9 +35,9 @@ pub struct ExplosionRules {
     pub goods: String,
     /// From the middle of the building, however much there was.
     pub radius: i32,
-    /// What each piece of these goods takes off every crew outside a shelter, every enemy and
-    /// shield, and every other building but storehouses, so that one never sets off the next. The
-    /// pad takes no harm.
+    /// What each piece of these goods takes off every crew and fighter outside a shelter, every enemy
+    /// and shield, and every other building but storehouses, so that one never sets off the next.
+    /// The pad takes no harm.
     pub damage_each: u32,
 }
 

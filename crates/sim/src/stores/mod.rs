@@ -117,6 +117,7 @@ impl Sim {
         });
         let stood: Vec<bool> = self.crews.iter().map(|crew| crew.health > 0).collect();
         self.explosion_hurts_crews(building, at, blast.radius, damage);
+        self.explosion_hurts_fighters(building, at, blast.radius, damage);
         for (enemy, place) in self.enemies_at() {
             if place.within(blast.radius, at) {
                 self.hurt_enemy(enemy, damage, By::Building(building));

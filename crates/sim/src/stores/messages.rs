@@ -43,6 +43,15 @@ pub enum StoreEvent {
         health: u32,
     },
     /// It breaks if `health` is 0.
+    /// A fighter outside the shelter.
+    ExplosionHurtFighter {
+        building: u32,
+        fighter: u32,
+        x: i32,
+        y: i32,
+        damage: u32,
+        health: u32,
+    },
     ExplosionHurtShield {
         building: u32,
         shield: u32,

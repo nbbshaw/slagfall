@@ -109,6 +109,7 @@ pub(crate) enum By {
     Slag(u32),
     /// A gun, or a storehouse that blew up.
     Building(u32),
+    Fighter(u32),
 }
 
 /// A wave of this run, whether or not it has started.
@@ -474,6 +475,7 @@ impl Sim {
             }
             if self.clock.outcome.is_none() {
                 self.crews_hit_enemies();
+                self.fighters_fire();
                 self.guns_fire();
             }
         }
@@ -540,6 +542,25 @@ impl Sim {
         self.wall_ahead(enemy.at(route), next.at(route))
     }
 
+    /// The fighter that an enemy at this place stops for, to hit it.
+    fn held_by_fighter(&self, at: Point) -> Option<u32> {
+        let rules = self.rules.waves.as_ref()?;
+        self.fighter_holding(at, rules.marcher.reach)
+    }
+
+    /// What a crew takes off an enemy in a second. Less once there are fighters.
+    fn crew_hits_for(&self, rules: &WaveRules) -> u32 {
+        let fighters = self.rules.fighters.as_ref();
+        fighters.map_or(rules.crew_hits_for_per_second, |fighters| {
+            fighters.crew_hits_for_per_second
+        })
+    }
+
+    /// Every enemy of this run that has set off so far.
+    pub(crate) fn enemies_sent(&self) -> u32 {
+        self.waves.as_ref().map_or(0, |waves| waves.last_id)
+    }
+
     /// Every kind of enemy there is so far is a machine. In the step that ends the fall they go on.
     fn are_stopped(&self) -> bool {
         self.clock.phase == Phase::Fall
@@ -564,6 +585,7 @@ impl Sim {
         let moved: Vec<(u32, Point)> = walking
             .filter(|enemy| !self.at_pad(enemy.at(route)))
             .filter(|enemy| self.held_by_wall(enemy, route).is_none())
+            .filter(|enemy| self.held_by_fighter(enemy.at(route)).is_none())
             .map(|enemy| {
                 let further = Enemy {
                     walked: enemy.walked + speed,
@@ -640,6 +662,8 @@ impl Sim {
             || self.crews.iter().any(near)
             || self.building_within(reach, at).is_some()
             || self.is_in_reach_of_a_gun(at)
+            || self.is_in_reach_of_a_fighter(at)
+            || self.held_by_fighter(at).is_some()
             || self.held_by_wall(enemy, route).is_some()
     }
 
@@ -694,8 +718,9 @@ impl Sim {
         enemies.map(|enemy| (enemy.id, enemy.at(route))).collect()
     }
 
-    /// Each hits one thing: the pad if it is there, or the wall that holds it up, or else the
-    /// nearest crew outside, or else the nearest building.
+    /// Each hits one thing: the wall that holds it up, or else the nearest fighter, or else the pad
+    /// if it is there, or else the nearest crew outside, or else the nearest building. None at the
+    /// pad has a wall ahead.
     fn enemies_hit(&mut self) {
         let Some(rules) = &self.rules.waves else {
             return;
@@ -703,7 +728,22 @@ impl Sim {
         let (rules, are_stopped) = (rules.marcher.clone(), self.are_stopped());
         for (enemy, at) in self.enemies_at() {
             let Point { x, y } = at;
-            if self.at_pad(at) {
+            let at_pad = self.at_pad(at);
+            if are_stopped && !at_pad {
+                continue;
+            }
+            // Asked again for each, because the one before may have brought the wall down, or the
+            // fighter.
+            let wall = self.held_by_wall(self.enemy(enemy), self.wave_route());
+            if let Some(side) = wall.filter(|_| !at_pad) {
+                self.strike_wall(side, enemy, rules.wall_damage_per_second);
+                continue;
+            }
+            if let Some(fighter) = self.held_by_fighter(at) {
+                self.enemy_hits_fighter(enemy, fighter, rules.crew_damage_per_second);
+                continue;
+            }
+            if at_pad {
                 let damage = rules.pad_damage_per_second.min(self.pad.health);
                 self.pad.health -= damage;
                 let health = self.pad.health;
@@ -718,15 +758,6 @@ impl Sim {
                     self.end(Outcome::PadLost);
                     return;
                 }
-                continue;
-            }
-            if are_stopped {
-                continue;
-            }
-            // Asked again for each, because the one before may have brought the wall down.
-            let held = self.held_by_wall(self.enemy(enemy), self.wave_route());
-            if let Some(side) = held {
-                self.strike_wall(side, enemy, rules.wall_damage_per_second);
                 continue;
             }
             let near = self.crews.iter_mut().filter(|crew| {
@@ -788,7 +819,7 @@ impl Sim {
         let Some(rules) = &self.rules.waves else {
             return;
         };
-        let (reach, damage) = (rules.marcher.reach, rules.crew_hits_for_per_second);
+        let (reach, damage) = (rules.marcher.reach, self.crew_hits_for(rules));
         if damage == 0 {
             return;
         }
@@ -823,17 +854,20 @@ impl Sim {
         let damage = most.min(enemy.health);
         let health = enemy.health - damage;
         self.enemy_mut(id).health = health;
-        let (crew, zone, building) = match by {
-            By::Crew(crew) => (Some(crew), None, None),
-            By::Slag(zone) => (None, Some(zone), None),
-            By::Building(building) => (None, None, Some(building)),
-        };
+        let (mut crew, mut zone, mut building, mut fighter) = (None, None, None, None);
+        match by {
+            By::Crew(id) => crew = Some(id),
+            By::Slag(id) => zone = Some(id),
+            By::Building(id) => building = Some(id),
+            By::Fighter(id) => fighter = Some(id),
+        }
         if shown {
             self.tell_of_wave(WaveEvent::EnemyHurt {
                 enemy: id,
                 crew,
                 zone,
                 building,
+                fighter,
                 x,
                 y,
                 damage,
@@ -856,10 +890,12 @@ impl Sim {
                 crew,
                 zone,
                 building,
+                fighter,
                 x,
                 y,
             });
         }
+        self.leave_enemy_wreck(Point { x, y });
         self.end_wave_if_beaten();
     }
 
@@ -999,7 +1035,7 @@ impl Sim {
             wall_damage_per_second: rules.marcher.wall_damage_per_second,
             building_damage_per_second: rules.marcher.building_damage_per_second,
             damage_per_size: rules.marcher.damage_per_size,
-            crew_hits_for_per_second: rules.crew_hits_for_per_second,
+            crew_hits_for_per_second: self.crew_hits_for(rules),
         })
     }
 

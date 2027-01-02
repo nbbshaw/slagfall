@@ -23,9 +23,9 @@ use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
     Rules, Sim, beacon, blueprints, buildings, carry, chains, charges, clock, crews, falls,
-    fetching, guns, hiring, lengths, loss, machines, opponents, pad, people, power, questions,
-    roads, salvage, scouting, settled, shields, stages, stores, trucks, upgrades, walls, waves,
-    weather,
+    fetching, fighters, guns, hiring, lengths, loss, machines, opponents, pad, people, power,
+    questions, roads, salvage, scouting, settled, shields, stages, stores, trucks, upgrades, walls,
+    waves, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -167,6 +167,7 @@ impl Sim {
             loads,
             hiring,
             guns,
+            fighters: fighters_state,
             events: _,
         } = self;
         let mut out = Map::new();
@@ -309,6 +310,10 @@ impl Sim {
         if let Some(state) = hiring {
             write(&mut out, "hiring", hiring::VERSION, &rules.hiring, state);
         }
+        if let Some(state) = fighters_state {
+            let rules = &rules.fighters;
+            write(&mut out, "fighters", fighters::VERSION, rules, state);
+        }
         if let Some(lengths) = &rules.lengths {
             write(&mut out, "lengths", lengths::VERSION, lengths, &());
         }
@@ -385,6 +390,8 @@ impl Sim {
         let (hiring_rules, hiring) = read_if_there(&mut saved, "hiring", hiring::VERSION)?.unzip();
         let (store_rules, _) =
             read_if_there::<_, ()>(&mut saved, "stores", stores::VERSION)?.unzip();
+        let (fighter_rules, fighters) =
+            read_if_there(&mut saved, "fighters", fighters::VERSION)?.unzip();
         nothing_left(&saved)?;
         let region = core.region()?;
         let mut sim = Self {
@@ -425,6 +432,7 @@ impl Sim {
                 hiring: hiring_rules,
                 lengths,
                 stores: store_rules,
+                fighters: fighter_rules,
             },
             region,
             region_checksum: core.region_checksum,
@@ -458,6 +466,7 @@ impl Sim {
             loads,
             hiring,
             guns,
+            fighters,
             events: Vec::new(),
         };
         sim.check_saved().map_err(LoadError::Damaged)?;
@@ -468,6 +477,7 @@ impl Sim {
         sim.to_scout = scouting::ground_to_scout(home);
         sim.find_ways_home();
         sim.find_saved_routes().map_err(LoadError::Damaged)?;
+        sim.find_saved_drives().map_err(LoadError::Damaged)?;
         sim.find_wave_routes();
         sim.check_saved_waves().map_err(LoadError::Damaged)?;
         Ok((sim, core.land))
@@ -507,7 +517,8 @@ impl Sim {
         self.check_saved_walls()?;
         self.check_saved_weather()?;
         self.check_saved_loss()?;
-        self.check_saved_hiring()
+        self.check_saved_hiring()?;
+        self.check_saved_fighters()
     }
 }
 
@@ -617,6 +628,7 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "blueprints" => blueprints::VERSION,
         "lengths" => lengths::VERSION,
         "stores" => stores::VERSION,
+        "fighters" => fighters::VERSION,
         _ => panic!("{file} needs a version here"),
     }
 }

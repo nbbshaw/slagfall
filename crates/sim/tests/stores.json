@@ -2,7 +2,7 @@
   "seed": 79,
   "land": "flat",
   "steps": 1100,
-  "checksum": "72e692e71a34a541",
+  "checksum": "f30a84b38b68eaf5",
   "rules": {
     "phases": {
       "calm_seconds": [
@@ -298,6 +298,24 @@
         "radius": 2048,
         "damage_each": 1
       }
+    },
+    "fighters": {
+      "at_start": 1,
+      "metal_cost": 20,
+      "ready_seconds": 2,
+      "most_by_level": [
+        2
+      ],
+      "health": 60,
+      "speed_per_second": 1200,
+      "reach": 512,
+      "damage_per_second": 15,
+      "damage_per_size": 20,
+      "mends_per_second": 10,
+      "goes_home_under": 30,
+      "wreck_metal": 10,
+      "enemy_wreck_metal": 5,
+      "crew_hits_for_per_second": 5
     }
   },
   "commands": [
@@ -405,6 +423,15 @@
       "type": "set_gun_powder",
       "building": 6,
       "on": true
+    },
+    {
+      "step": 960,
+      "type": "send_fighters",
+      "fighters": [
+        1
+      ],
+      "x": 9400,
+      "y": 6700
     }
   ]
 }
