@@ -242,6 +242,37 @@ fn what_was_announced_sets_off_with_another_kind_in_the_middle() {
 }
 
 #[test]
+fn a_pair_walks_together_with_a_gap_of_its_own() {
+    let (mut sim, kinds) = calm_with(only(EnemyKind::Climber, |climber| {
+        (climber.gap_seconds, climber.numbers.speed_per_second) = (1, 64);
+    }));
+    assert_eq!(
+        kinds.iter().map(|one| one.count).collect::<Vec<_>>(),
+        [4, 2]
+    );
+    let mut set_off = Vec::new();
+    while waves(&sim).here.unwrap().to_come > 0 {
+        let step = sim.step();
+        for event in sim.advance() {
+            if let EventKind::Waves(WaveEvent::EnemyAppeared { kind, .. }) = event.kind {
+                set_off.push((kind, step));
+            }
+        }
+    }
+    let gaps: Vec<(EnemyKind, u32)> = (set_off.windows(2))
+        .map(|two| (two[1].0, two[1].1 - two[0].1))
+        .collect();
+    let (marcher, climber) = (EnemyKind::Marcher, EnemyKind::Climber);
+    let usual = rules_with_kinds().waves.unwrap().gap_seconds * 10;
+    assert_ne!(usual, 10);
+    let order = [marcher, climber, climber, marcher, marcher];
+    assert_eq!(
+        gaps,
+        order.map(|kind| (kind, if kind == climber { 10 } else { usual }))
+    );
+}
+
+#[test]
 fn each_kind_has_numbers_of_its_own() {
     let rules = only(EnemyKind::Lobber, |lobber| {
         let numbers = &mut lobber.numbers;
@@ -379,10 +410,14 @@ fn rules_that_make_no_sense_are_refused() {
         ("most_in_a_run", &|rules| kinds_of(rules).most_in_a_run = 0),
         ("Climber: points", &|rules| climber(rules, 0)),
         ("Climber: points", &|rules| climber(rules, 3)),
+        ("Climber: points", &|rules| climber(rules, u32::MAX)),
+        ("Climber: gap_seconds", &|rules| {
+            kinds_of(rules).climber.as_mut().unwrap().gap_seconds = 0;
+        }),
         ("Lobber: health", &|rules| {
             kinds_of(rules).lobber.as_mut().unwrap().numbers.health = 0;
         }),
-    ] as [(&str, &dyn Fn(&mut Rules)); 6]
+    ] as [(&str, &dyn Fn(&mut Rules)); 8]
     {
         let why = refused(change);
         assert!(
@@ -390,4 +425,7 @@ fn rules_that_make_no_sense_are_refused() {
             "{why}"
         );
     }
+    // What is wrong with the waves is told first.
+    let why = refused(&|rules| rules.waves.as_mut().unwrap().first_count = u32::MAX);
+    assert!(why.starts_with("waves.json: first_count"), "{why}");
 }

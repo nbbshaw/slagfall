@@ -289,11 +289,12 @@ impl Rules {
                 self.hiring.as_ref().map_or(Ok(()), HiringRules::check),
             ),
             ("fighters", self.check_fighters()),
-            ("enemies", self.check_enemies()),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;
         }
         // Only once the others are fine, because its sums count on their limits.
+        let enemies = self.check_enemies();
+        enemies.map_err(|why| format!("enemies.json: {why}"))?;
         if let Some(questions) = &self.questions {
             let result = questions.check(self);
             result.map_err(|why| format!("questions.json: {why}"))?;

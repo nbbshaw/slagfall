@@ -5,6 +5,7 @@
   "climber": {
     "on": false,
     "points": 1,
+    "gap_seconds": 1,
     "ignores": ["wall"],
     "numbers": {
       "health": 60,
@@ -20,6 +21,7 @@
   "roofback": {
     "on": false,
     "points": 4,
+    "gap_seconds": 2,
     "ignores": [],
     "numbers": {
       "health": 200,
@@ -35,6 +37,7 @@
   "lobber": {
     "on": false,
     "points": 2,
+    "gap_seconds": 2,
     "ignores": [],
     "numbers": {
       "health": 80,

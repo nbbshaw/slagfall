@@ -31,8 +31,8 @@ pub struct WaveRules {
     pub sets_off_after_seconds: u32,
     /// Between one enemy and the next.
     pub gap_seconds: u32,
-    /// When the first enemy of a wave that marches through a fall gets to the pad, if the way is
-    /// not too long for that. 0 is the start of the fall and 100 its end.
+    /// When the enemy that leads a wave through a fall gets to the pad, if the way is not too long
+    /// for that. 0 is the start of the fall and 100 its end. A faster kind can get there before it.
     pub reaches_pad_at_fall_percent: u32,
     /// The least that is left of a calm once its wave is beaten.
     pub rest_seconds: u32,

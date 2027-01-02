@@ -687,7 +687,9 @@ impl Sim {
         let place = (wave.count - wave.to_come) as usize;
         let kind = wave.line_up.get(place).copied().unwrap_or_default();
         wave.to_come -= 1;
-        wave.next_on_step = step + rules.gap_seconds * STEPS_PER_SECOND;
+        let next = wave.line_up.get(place + 1).copied().unwrap_or_default();
+        let gap = kinds::gap_seconds(rules, self.rules.enemies.as_ref(), next);
+        wave.next_on_step = step + gap * STEPS_PER_SECOND;
         waves.last_id += 1;
         let id = waves.last_id;
         let numbers = self.rules.enemies.as_ref().and_then(|all| all.of(kind));
@@ -1197,7 +1199,10 @@ impl Sim {
             && (wave.fall, wave.last_stand, plan.timing) == (clock.fall, false, WaveTiming::InCalm);
         let soonest = clock.step + 1;
         let phases = &self.rules.phases;
-        let wait = (rules.sets_off_after_seconds.max(rules.gap_seconds))
+        let place = wave.count.saturating_sub(wave.to_come) as usize;
+        let next = wave.line_up.get(place).copied().unwrap_or_default();
+        let gap = kinds::gap_seconds(rules, self.rules.enemies.as_ref(), next);
+        let wait = (rules.sets_off_after_seconds.max(gap))
             .max(phases.warning_seconds + phases.fall_seconds)
             * STEPS_PER_SECOND;
         let known = wave.to_come.saturating_add(waves.enemies.len() as u32);

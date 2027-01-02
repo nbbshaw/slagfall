@@ -49,6 +49,8 @@ pub struct EnemyKindsRules {
 pub struct EnemyKindRules {
     /// What it costs. A marcher costs 2. A kind with an odd price comes in pairs.
     pub points: u32,
+    /// How long after the one before it one sets off. The first of a wave sets off on time.
+    pub gap_seconds: u32,
     /// What it neither stops for nor hits.
     pub ignores: Vec<EnemyTarget>,
     pub numbers: EnemyRules,
@@ -89,7 +91,9 @@ impl EnemyKindsRules {
         let least = halved(waves.count(1)) * MARCHER;
         for (kind, rules) in self.all() {
             let named = |why| format!("{kind:?}: {why}");
-            in_range("points", rules.price_of_group(), 1, least).map_err(named)?;
+            in_range("points", rules.points, 1, least).map_err(named)?;
+            in_range("points of a pair", rules.price_of_group(), 1, least).map_err(named)?;
+            in_range("gap_seconds", rules.gap_seconds, 1, 60).map_err(named)?;
             rules.numbers.check().map_err(named)?;
         }
         Ok(())
@@ -121,24 +125,27 @@ impl EnemyKindsRules {
         let all = worth * MARCHER;
         let share = all * self.points_percent / 100;
         let mut random = Random::for_kinds(seed, fall);
+        // Each of these is a group, which stays together.
         let (mut picked, mut spent) = (Vec::new(), 0);
+        let mut free = waves.most_enemies;
         loop {
             let most = if spent == 0 { all } else { share };
-            let fits =
-                |(_, rules): &&(EnemyKind, &EnemyKindRules)| spent + rules.price_of_group() <= most;
+            let fits = |(_, rules): &&(EnemyKind, &EnemyKindRules)| {
+                spent + rules.price_of_group() <= most && rules.group() <= free
+            };
             let fitting: Vec<_> = can_come.iter().filter(fits).collect();
             if fitting.is_empty() {
                 break;
             }
             let (kind, rules) = fitting[random.below(fitting.len() as u32) as usize];
-            picked.extend((0..rules.group()).map(|_| *kind));
+            picked.push(vec![*kind; rules.group() as usize]);
             spent += rules.price_of_group();
+            free -= rules.group();
         }
         if picked.is_empty() {
-            return picked;
+            return Vec::new();
         }
-        picked.truncate(waves.most_enemies as usize);
-        let marchers = ((all - spent) / MARCHER).min(waves.most_enemies - picked.len() as u32);
+        let marchers = ((all - spent) / MARCHER).min(free);
         spread(&picked, marchers as usize)
     }
 
@@ -160,17 +167,28 @@ impl EnemyKindsRules {
     }
 }
 
-/// These among marchers, as evenly as that goes. A marcher leads, if there is one.
-fn spread(others: &[EnemyKind], marchers: usize) -> Vec<EnemyKind> {
-    let mut all = Vec::new();
-    for (index, &kind) in others.iter().enumerate() {
+/// These groups among marchers, as evenly as that goes. A marcher leads, if there is one.
+fn spread(groups: &[Vec<EnemyKind>], marchers: usize) -> Vec<EnemyKind> {
+    let (mut all, mut sent) = (Vec::new(), 0);
+    for (index, group) in groups.iter().enumerate() {
         // How many marchers go ahead of this one.
-        let ahead = (marchers * (2 * index + 1)).div_ceil(2 * others.len());
-        all.resize(ahead + index, EnemyKind::Marcher);
-        all.push(kind);
+        let ahead = (marchers * (2 * index + 1)).div_ceil(2 * groups.len());
+        all.resize(all.len() + ahead - sent, EnemyKind::Marcher);
+        all.extend(group);
+        sent = ahead;
     }
-    all.resize(marchers + others.len(), EnemyKind::Marcher);
+    all.resize(all.len() + marchers - sent, EnemyKind::Marcher);
     all
+}
+
+/// How long after the one before it one of this kind sets off.
+pub(super) fn gap_seconds(
+    waves: &WaveRules,
+    kinds: Option<&EnemyKindsRules>,
+    kind: EnemyKind,
+) -> u32 {
+    let other = kinds.and_then(|all| all.of(kind));
+    other.map_or(waves.gap_seconds, |rules| rules.gap_seconds)
 }
 
 /// How many of each there are. Empty if they are all marchers.
