@@ -241,12 +241,35 @@ func test_loading_with_powder() -> void:
 	_check(sim.command.on, "and a key turns it on again: %s" % sim.command)
 	sim.add({"powder": {"on": true, "loaded": false}})
 	_show(sim)
-	_check(_shown("SetUpGun") and not _shown("LoadGun") and "Loads" not in _text("PlacingWords"), "one that is not set up cannot load")
+	_check(_shown("SetUpGun") and _shown("LoadGun") and "Loads" not in _text("PlacingWords"), "one that is not set up says nothing of loading")
+	orders.look_closer(true)
 	_feature().show_event({"type": "gun_powder_set", "step": 1, "building": 9, "on": false})
 	_check(_text("Notice") == "Powder: off", "the key answers without the switch too: " + _text("Notice"))
 	orders.clear()
 	await _press_key(KEY_SLASH)
 	_check("Choose a gun first" in _text("Notice"), "and asks for a gun: " + _text("Notice"))
+
+
+func test_buttons_stay_where_they_are() -> void:
+	var sim := _new_gun_run()
+	sim.use_powder()
+	var places := {}
+	for state: Dictionary in [{"health": 20, "setup_steps_left": 0}, {"setup_steps_left": 0}, {"setup_steps_left": 100}, {"health": 0}]:
+		sim.add(state.merged({"powder": {"on": true, "loaded": false}}))
+		_show(sim)
+		if places.is_empty():
+			await _tap(_at(FREE))
+		await _frames(6)
+		for part: String in ["MoveGun", "LoadGun", "RemoveBuilding"]:
+			var place := _control(part).get_global_rect()
+			var was: Rect2 = places.get_or_add(part, place)
+			_check(place.get_center().distance_to(was.get_center()) <= 1.0, "%s stays: %s, %s, %s" % [part, state, was, place])
+	sim.add({"setup_steps_left": 0, "powder": {"on": true, "loaded": false}})
+	_show(sim)
+	await _frames()
+	sim.command = {}
+	await _tap(_centre("RepairBuilding"))
+	_check(sim.command.is_empty() and "not damaged" in _text("Notice"), "the grey one says why: " + _text("Notice"))
 
 
 func test_too_little_powder() -> void:
@@ -335,7 +358,7 @@ func test_fits_every_phone() -> void:
 				if "damaged" in what:
 					parts[0] = "RepairBuilding"
 				elif "powder" in what:
-					parts.remove_at(0)
+					parts[0] = "RepairBuilding"
 				elif what == "move":
 					_feature()._press_move()
 					orders.pick({"kind": "place", "id": 0, "x": OTHER.x, "y": OTHER.y})

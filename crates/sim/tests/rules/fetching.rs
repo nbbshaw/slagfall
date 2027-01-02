@@ -58,7 +58,7 @@ fn shipped_people() -> Option<PeopleRules> {
     })
 }
 
-fn fetch(crew: u32, other: u32) -> Order {
+pub(super) fn fetch(crew: u32, other: u32) -> Order {
     Order::Fetching(FetchingOrder::FetchCrew { crew, other })
 }
 

@@ -43,6 +43,7 @@ use crate::settled::SettledRules;
 use crate::shields::ShieldRules;
 use crate::stages::StageRules;
 use crate::stores::StoreRules;
+use crate::trainings::TrainingRules;
 use crate::trucks::TruckRules;
 use crate::upgrades::UpgradeRules;
 use crate::walls::WallRules;
@@ -126,6 +127,8 @@ pub struct Rules {
     pub mortars: Option<MortarRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub splits: Option<SplitRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trainings: Option<TrainingRules>,
     /// Kinds of enemies besides the marcher. Needs waves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enemies: Option<EnemyKindsRules>,
@@ -144,9 +147,21 @@ pub struct Rules {
 /// even gathering everything from the heaviest falls gives about 1.1 billion metal.
 pub(crate) const MOST: u32 = 10_000;
 
+/// How much danger may add to a number, in percent of it. The sums above have room for that.
+pub(crate) const MOST_FROM_DANGER: u32 = 200;
+
+/// This many percent more, to the nearest whole number. Half a one counts as one.
+pub(crate) fn more_by(percent: u32, number: u32) -> u32 {
+    number + (number * percent + 50) / 100
+}
+
+pub(crate) fn is_zero(number: &u32) -> bool {
+    *number == 0
+}
+
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 42] = [
+    pub const FILES: [&str; 43] = [
         "phases",
         "falls",
         "pad",
@@ -184,6 +199,7 @@ impl Rules {
         "fighters",
         "mortars",
         "splits",
+        "trainings",
         "enemies",
         "lasting",
         "masts",
@@ -233,6 +249,7 @@ impl Rules {
             fighters: from_file("fighters", &read)?,
             mortars: from_file("mortars", &read)?,
             splits: from_file("splits", &read)?,
+            trainings: from_file("trainings", &read)?,
             enemies: from_file("enemies", &read)?,
             lasting: from_file("lasting", &read)?,
             masts: from_file("masts", &read)?,
@@ -349,6 +366,12 @@ impl Rules {
                 (self.splits.as_ref()).map_or(Ok(()), |all| all.check(self.chains.is_some())),
             ),
             (
+                "trainings",
+                (self.trainings.as_ref()).map_or(Ok(()), |all| {
+                    all.check(self.chains.as_ref(), self.falls.rough.as_ref())
+                }),
+            ),
+            (
                 "lasting",
                 self.lasting.as_ref().map_or(Ok(()), LastingRules::check),
             ),
@@ -383,6 +406,10 @@ impl Rules {
         if let Some(lengths) = &self.lengths {
             let result = lengths.check(self);
             result.map_err(|why| format!("lengths.json: {why}"))?;
+        }
+        if let Some(lasting) = &self.lasting {
+            let result = lasting.check_danger(self);
+            result.map_err(|why| format!("lasting.json: {why}"))?;
         }
         Ok(())
     }

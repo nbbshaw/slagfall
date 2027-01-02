@@ -13,7 +13,10 @@ const MOST_FIGHTERS: u32 = 20;
 pub struct FighterRules {
     /// How many stand at the outpost as a run starts, for free.
     pub at_start: u32,
+    /// What the first and the second one cost.
     pub metal_cost: u32,
+    /// How much more each one after the second costs.
+    pub metal_cost_rise: u32,
     /// From paying for one until it is there.
     pub ready_seconds: u32,
     /// The most there can be at each level of the command center, those on order and the free
@@ -55,6 +58,7 @@ impl FighterRules {
         }
         in_range("at_start", self.at_start, 0, self.most(first_level))?;
         in_range("metal_cost", self.metal_cost, 1, MOST)?;
+        in_range("metal_cost_rise", self.metal_cost_rise, 0, MOST)?;
         in_range("ready_seconds", self.ready_seconds, 1, 3600)?;
         in_range("health", self.health, 1, MOST)?;
         in_range("speed_per_second", self.speed_per_second, 10, MOST)?;

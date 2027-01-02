@@ -437,7 +437,7 @@ impl Sim {
 
     pub(crate) fn move_crews(&mut self) {
         for index in 0..self.crews.len() {
-            let speed = self.loaded_speed(index);
+            let speed = self.speed_now(index);
             let crew = &mut self.crews[index];
             if crew.arrived_on_step.is_none() {
                 let travelled = crew.travelled(speed, self.clock.step);
@@ -446,6 +446,17 @@ impl Sim {
         }
         self.move_trucks();
         self.arrivals();
+    }
+
+    /// Where this crew will be after so many steps if nobody tells it anything else.
+    pub(crate) fn place_after(&self, index: usize, steps: u32) -> Point {
+        let crew = &self.crews[index];
+        if crew.arrived_on_step.is_some() {
+            return crew.at;
+        }
+        let travelled = crew.travelled(self.speed_now(index), self.clock.step);
+        let more = self.length_in(index, steps);
+        crew.along_route(travelled + more).0
     }
 
     pub(crate) fn arrivals(&mut self) {
@@ -872,7 +883,7 @@ impl Sim {
             if self.ways.is_none() || crew.arrived_on_step.is_some() {
                 return Vec::new();
             }
-            let speed = self.loaded_speed(index);
+            let speed = self.speed_now(index);
             let (_, line) = crew.along_route(crew.travelled(speed, self.clock.step));
             let ahead = crew.route[line..].iter();
             ahead

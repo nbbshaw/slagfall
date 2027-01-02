@@ -11,6 +11,14 @@ const LEAST_LINE := 120.0
 @onready var _words: Label = %PlacingWords
 @onready var _words_panel: PanelContainer = %WordsPanel
 
+## Whether it is open without the player having asked for it. Then the crews on a phone stay.
+var leaves_crews := false:
+	set(on):
+		if leaves_crews != on:
+			# The bar looks at this whenever the panel opens.
+			hide()
+			leaves_crews = on
+
 var _width := WIDTH
 ## Whether the words are about a place, and the player may want to tap another one.
 var _wants_map := false:

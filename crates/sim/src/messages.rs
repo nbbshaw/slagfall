@@ -32,6 +32,7 @@ use crate::salvage::{ScrapEvent, UncoveredEvent};
 use crate::scouting::{ScoutingEvent, ScoutingView};
 use crate::stages::{StageEvent, StageOrder, StagesView};
 use crate::stores::StoreEvent;
+use crate::trainings::{TrainingEvent, TrainingOrder, TrainingsView};
 use crate::trucks::{TruckEvent, TruckOrder, TrucksView};
 use crate::upgrades::{UpgradeEvent, UpgradeOrder, UpgradesView};
 use crate::walls::{WallEvent, WallOrder, WallsView};
@@ -125,6 +126,8 @@ pub enum Order {
     Levels(LevelOrder),
     #[serde(untagged)]
     Fighters(FighterOrder),
+    #[serde(untagged)]
+    Trainings(TrainingOrder),
     #[serde(untagged)]
     Menders(MenderOrder),
     #[serde(untagged)]
@@ -365,6 +368,8 @@ pub enum EventKind {
     #[serde(untagged)]
     Fighters(FighterEvent),
     #[serde(untagged)]
+    Trainings(TrainingEvent),
+    #[serde(untagged)]
     Menders(MenderEvent),
     #[serde(untagged)]
     Mortars(MortarEvent),
@@ -546,6 +551,19 @@ pub enum RefusedReason {
     NoSuchFighter,
     /// The command center has as many as it can lead, with those on order.
     TooManyFighters,
+    /// This training is not one the player can choose now.
+    NotOnCard,
+    /// The governor has as many trainings as fit in one run.
+    TooManyTrainings,
+    /// It takes a training that the governor does not have.
+    NotTrained,
+    /// Crews rally once a fall.
+    AlreadyRallied,
+    /// Nobody is left to do it.
+    AllCrewsDown,
+    /// A rally is for the warning, the fall and the salvage.
+    NoRallyInCalm,
+    NotEnoughGoods,
     NoSuchMender,
     /// Those on order and those that are down count too.
     TooManyMenders,
@@ -557,7 +575,6 @@ pub enum RefusedReason {
     /// As many lie ready, or are being buried, as there can be.
     TooManyMines,
     EnemyNear,
-    NotEnoughGoods,
     NoSuchMine,
 }
 
@@ -720,6 +737,9 @@ pub struct Snapshot {
     /// `None` while mortars are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mortars: Option<MortarsView>,
+    /// `None` while trainings are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trainings: Option<TrainingsView>,
     /// `None` while lasting upgrades are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lasting: Option<LastingView>,

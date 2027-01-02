@@ -256,7 +256,7 @@ impl Sim {
             at: zone.lands_at,
             size,
             metal: size * self.rules.salvage.metal_per_size,
-            rare_metal: size * self.rules.salvage.rare_metal_per_size[0],
+            rare_metal: self.rules.salvage.rare_metal_in(size, 0),
             landed_on_step: self.clock.step,
             is_scrap: false,
             is_uncovered: false,
