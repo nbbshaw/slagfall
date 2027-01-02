@@ -19,7 +19,7 @@ pub(super) fn rules_with_fighters() -> Rules {
     rules.fighters = Rules::from_files(on).unwrap().fighters;
     let fighters = rules.fighters.as_mut().unwrap();
     fighters.at_start = 1;
-    fighters.metal_cost = 20;
+    (fighters.metal_cost, fighters.metal_cost_rise) = (20, 0);
     fighters.ready_seconds = 5;
     fighters.most_by_level = vec![1, 3];
     fighters.health = 100;
@@ -208,6 +208,44 @@ fn there_is_a_most_and_a_price() {
 }
 
 /// The levels add one to what the start allows, then nothing, as the list ends.
+#[test]
+fn each_one_after_the_second_costs_more_until_one_is_lost() {
+    let mut rules = rules_with_fighters();
+    let fighter_rules = rules.fighters.as_mut().unwrap();
+    (fighter_rules.metal_cost_rise, fighter_rules.at_start) = (7, 0);
+    fighter_rules.most_by_level = vec![4];
+    (fighter_rules.health, fighter_rules.goes_home_under) = (1, 0);
+    let mut sim = with_metal(rules);
+    // Each of them counts from the moment it is paid for.
+    for (price, left) in [(20, 80), (20, 60), (27, 33)] {
+        assert_eq!(fighters(&sim).metal_cost, price);
+        let told = buy(&mut sim);
+        assert!(
+            matches!(told[..], [EventKind::Fighters(FighterEvent::FighterBought { metal, .. })] if metal == price),
+            "{told:?}"
+        );
+        assert_eq!(sim.snapshot().metal, left);
+    }
+    assert_eq!(fighters(&sim).metal_cost, 34);
+    assert_eq!(buy(&mut sim), refused(RefusedReason::NotEnoughMetal));
+    until(&mut sim, |now| {
+        now.fighters.as_ref().is_some_and(|all| all.all.len() == 3)
+    });
+    assert_eq!(fighters(&sim).metal_cost, 34);
+    // The first wave wrecks the one in its way.
+    until(&mut sim, |now| {
+        now.waves
+            .as_ref()
+            .is_some_and(|waves| !waves.enemies.is_empty())
+    });
+    let enemy = enemies(&sim)[0].clone();
+    send(&mut sim, &[1], enemy.x, enemy.y);
+    until(&mut sim, |now| {
+        now.fighters.as_ref().is_some_and(|all| all.all.len() == 2)
+    });
+    assert_eq!(fighters(&sim).metal_cost, 27);
+}
+
 #[test]
 fn each_level_of_the_command_center_allows_more() {
     let mut rules = rules_with_fighters();

@@ -124,6 +124,21 @@ impl Sim {
         is_told.then_some(zone.lands_on_step)
     }
 
+    /// What the map shows as dangerous, so no more than the forecast says: these places, and all
+    /// that is this near to one of them.
+    fn danger_circles(&self, zone: &Zone) -> (Vec<Point>, i32) {
+        let (middles, radius) = self.landing_circles(&self.known_area(zone));
+        (middles, radius + self.blast_radius(zone.likely_size))
+    }
+
+    /// Whether that reaches this place, or comes nearer to it than `margin`.
+    pub(crate) fn reaches(&self, zone: &Zone, at: Point, margin: i32) -> bool {
+        let (middles, reach) = self.danger_circles(zone);
+        middles
+            .iter()
+            .any(|middle| middle.within(reach + margin, at))
+    }
+
     /// Goes before crews look around, so that a zone they find in this step is told only once.
     pub(crate) fn zones_become_exact(&mut self) {
         let Some(exact_steps) = self
@@ -163,10 +178,8 @@ impl Sim {
         let Some(lands_at_step) = self.known_landing(zone) else {
             return;
         };
-        let (id, area) = (zone.id, self.known_area(zone));
-        // What the map shows as dangerous, so no more than the forecast says.
-        let (middles, radius) = self.landing_circles(&area);
-        let reach = radius + self.blast_radius(zone.likely_size);
+        let id = zone.id;
+        let (middles, reach) = self.danger_circles(zone);
         let crews = self.crews.iter().filter(|crew| {
             crew.health > 0
                 && !crew.is_sheltered()

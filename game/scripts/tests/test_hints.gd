@@ -501,7 +501,7 @@ func test_supply_line() -> void:
 	await tree.process_frame
 	_check(_words() == "Press Belt, then drag from the drill to the workshop.", "the first belt: " + _words())
 	chains.belts.append({"id": 1, "from": 2, "to": 1, "goods": "sulphur", "route": [{"x": 1, "y": 1}, {"x": 999, "y": 1}],
-			"tiles": 1, "goods_an_hour": 0, "cuts": [], "ready_at_step": 0, "refund": 0})
+			"tiles": 1, "goods_an_hour": 0, "goods_a_fall": 0, "cuts": [], "ready_at_step": 0, "refund": 0})
 	_say_event("belt_laid", {"belt": 1, "from": 2, "to": 1, "goods": "sulphur", "x": 1, "y": 1, "metal": 1, "ready_at_step": 0})
 	_look()
 	await tree.process_frame

@@ -4,6 +4,7 @@
   "giving_up_counts_from_fall": 3,
   "most_choices": 3,
   "wins_before_harder": 2,
+  "danger": { "waves_percent": 10, "rare_metal_percent": 10, "steps_for_slag": 3 },
   "causes": {
     "crews_down": 2,
     "no_metal_seconds": 20,

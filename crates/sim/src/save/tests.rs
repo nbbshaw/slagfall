@@ -14,8 +14,8 @@ use crate::stages::{StageOrder, StageRules};
 use crate::{
     BeaconOrder, BuildingOrder, ChainOrder, ChargeOrder, Command, FetchingOrder, FighterOrder,
     GunOrder, HiringOrder, HiveOrder, LossOrder, MAP_SIZE, MachineOrder, MenderJob, MenderOrder,
-    MineOrder, Order, Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim,
-    TaskKind, TruckOrder, UpgradeOrder, WallOrder,
+    MineOrder, Order, Pay, Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules,
+    Sim, TaskKind, Training, TrainingOrder, TruckOrder, UpgradeOrder, WallOrder,
 };
 
 const BUILD: &str = "test";
@@ -1668,9 +1668,9 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let pick = if sim.rules.blueprints.is_some() && random.below(3) == 0 {
             30
         } else if sim.rules.splits.is_some() && random.below(3) == 0 {
-            50 + random.below(2)
+            52 + random.below(2)
         } else {
-            random.below(50)
+            random.below(52)
         };
         let order = match pick {
             0 => Order::MoveCrew { crew, x, y },
@@ -1785,10 +1785,15 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
                 x,
                 y,
             }),
-            45 => Order::Menders(MenderOrder::BuyMender {
+            45 => Order::Trainings(TrainingOrder::Train {
+                training: [Training::Rally, Training::EvacuationDrill][random.below(2) as usize],
+                pay: Pay::Metal,
+            }),
+            46 => Order::Trainings(TrainingOrder::Rally),
+            47 => Order::Menders(MenderOrder::BuyMender {
                 job: MenderJob::Belts,
             }),
-            46 => Order::Menders(MenderOrder::SetMenderJob {
+            48 => Order::Menders(MenderOrder::SetMenderJob {
                 mender: truck,
                 job: [
                     None,
@@ -1797,17 +1802,17 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
                     Some(MenderJob::Walls),
                 ][random.below(4) as usize],
             }),
-            47 => Order::Menders(MenderOrder::RepairMender {
+            49 => Order::Menders(MenderOrder::RepairMender {
                 crew,
                 mender: truck,
             }),
-            48 => Order::Mines(MineOrder::LayMine { crew, x, y }),
-            49 => Order::Mines(MineOrder::DigUpMine { crew, mine: truck }),
-            51 => Order::Chains(ChainOrder::SetBeltFirst {
+            50 => Order::Mines(MineOrder::LayMine { crew, x, y }),
+            51 => Order::Mines(MineOrder::DigUpMine { crew, mine: truck }),
+            53 => Order::Chains(ChainOrder::SetBeltFirst {
                 belt,
                 on: random.below(4) > 0,
             }),
-            50 => Order::Chains(ChainOrder::SplitBelt {
+            52 => Order::Chains(ChainOrder::SplitBelt {
                 belt,
                 x,
                 y,
@@ -2363,6 +2368,103 @@ fn a_save_with_impossible_mortars_is_refused() {
     }
 }
 
+/// Each change makes a good save say something about trainings that no run can.
+#[test]
+fn a_save_with_impossible_trainings_is_refused() {
+    let replay = recordings().find(|r| r.rules.trainings.is_some()).unwrap();
+    // One save while there is a card with both, and one during the rally.
+    let (mut choosing, mut rallying) = (None, None);
+    replay
+        .watch(|sim, _| {
+            let view = sim.snapshot().trainings.unwrap();
+            if choosing.is_none() && view.card.len() == 2 {
+                choosing = Some(body(sim));
+            }
+            let is_fast = |rally: crate::RallyView| rally.ends_at_step.is_some();
+            if rallying.is_none() && view.rally.is_some_and(is_fast) {
+                rallying = Some(body(sim));
+            }
+        })
+        .unwrap();
+    // The card is gone again in the step after it came, because the recording takes one at once.
+    let (choosing, rallying) = (choosing.unwrap(), rallying.unwrap());
+    let loads = |save: &Value| load(&with_header(&save.to_string(), BUILD)).is_ok();
+    assert!(loads(&choosing) && loads(&rallying));
+    let with = |save: &Value, path: &str, value: Value| {
+        let mut save = save.clone();
+        let path = format!("/trainings/state{path}");
+        *save.pointer_mut(&path).expect(&path) = value;
+        loads(&save)
+    };
+    assert!(with(&choosing, "/card", serde_json::json!(["rally"])));
+    let step = rallying["clock"]["state"]["step"].as_u64().unwrap();
+    for (what, save, path, value) in [
+        (
+            "one twice",
+            &choosing,
+            "/card",
+            serde_json::json!(["rally", "rally"]),
+        ),
+        (
+            "has one on offer",
+            &choosing,
+            "/taken",
+            serde_json::json!(["rally"]),
+        ),
+        (
+            "a card in the fall",
+            &rallying,
+            "/card",
+            serde_json::json!(["rally"]),
+        ),
+        (
+            "rallies untrained",
+            &rallying,
+            "/taken",
+            serde_json::json!([]),
+        ),
+        (
+            "the drill took one twice",
+            &rallying,
+            "/drilled",
+            serde_json::json!([{"crew": 2, "to": {"x": 1, "y": 1}}, {"crew": 2, "to": {"x": 1, "y": 1}}]),
+        ),
+        (
+            "the drill took nobody we know",
+            &rallying,
+            "/drilled",
+            serde_json::json!([{"crew": 99, "to": {"x": 1, "y": 1}}]),
+        ),
+        (
+            "used the drill untrained",
+            &rallying,
+            "/taken",
+            serde_json::json!(["rally"]),
+        ),
+        (
+            "used in calm",
+            &choosing,
+            "/rally_used",
+            serde_json::json!(true),
+        ),
+        (
+            "rested already",
+            &rallying,
+            "/rally/rested_on_step",
+            serde_json::json!(step),
+        ),
+        (
+            "ends too late",
+            &rallying,
+            "/rally/rested_on_step",
+            serde_json::json!(step + 99_999),
+        ),
+        ("trainings are off", &rallying, "", Value::Null),
+    ] {
+        assert!(!with(save, path, value), "{what}");
+    }
+}
+
 /// The recording has every lasting upgrade, and its pad is spared once before it is lost.
 #[test]
 fn impossible_lasting_upgrades_are_refused() {
@@ -2373,7 +2475,27 @@ fn impossible_lasting_upgrades_are_refused() {
         is_refused(good, |save| change(&mut save["lasting"]["state"]))
     };
     let step = spared["clock"]["state"]["step"].as_u64().unwrap();
-    assert!(!edit(&spared, &|all| all["carried"]["danger"] = 3.into()));
+    // The danger is in the rules of the run too, and both must fit.
+    for danger in [0, 2, 4, u32::MAX] {
+        assert!(edit(&spared, &|all| all["carried"]["danger"] = danger.into()));
+    }
+    for (rules, number) in [
+        ("falls", "danger_slag"),
+        ("salvage", "danger_rare_metal_percent"),
+    ] {
+        for wrong in [0, 2, u32::MAX] {
+            assert!(is_refused(&spared, |save| {
+                save[rules]["rules"][number] = wrong.into();
+            }));
+        }
+    }
+    // The same without danger, so that the upgrades alone are wrong below.
+    let mut spared = spared;
+    spared["lasting"]["state"]["carried"]["danger"] = 0.into();
+    spared["falls"]["rules"]["danger_slag"] = 0.into();
+    spared["salvage"]["rules"]["danger_rare_metal_percent"] = 0.into();
+    spared["salvage"]["state"]["piles"] = Value::Array(Vec::new());
+    assert!(!edit(&spared, &|all| all["property"]["found"] = false.into()));
     assert!(!edit(&spared, &|all| all["spared_until"] = step.into()));
     for change in [
         (|all| all["carried"]["danger"] = 4.into()) as fn(&mut Value),

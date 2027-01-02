@@ -233,8 +233,38 @@ impl Sim {
         let ids = |zones: &[&Zone]| zones.iter().map(|zone| zone.id).collect();
         BeaconCall {
             may_take: ids(maybe),
+            may_take_percent: Some(self.likely_count(at, likely(sure), maybe)),
             ..self.call(at, ids(sure), size, least.max(1)..=most)
         }
+    }
+
+    /// How many of `maybe` a beacon here calls on average, in hundredths, when pieces of `taken`
+    /// together are sure to come. The nearest come first, as long as there is room.
+    fn likely_count(&self, at: Point, taken: u32, maybe: &[&Zone]) -> u32 {
+        const WHOLE: u64 = 1 << 20;
+        let Some(rules) = &self.rules.beacon else {
+            return 0;
+        };
+        let reach = self.beacon_reach(at, rules);
+        let room = self.upgraded_beacon_hold(rules.hold).saturating_sub(taken) as usize;
+        // How likely it is that so much is taken.
+        let mut filled = vec![0; room + 1];
+        filled[0] = WHOLE;
+        let mut count = 0;
+        for zone in maybe {
+            let size = zone.likely_size as usize;
+            let area = self.known_area(zone);
+            let offset = if area.is_rough { self.most_offset() } else { 0 };
+            let (inside, all) = share_within(at, reach, area.centre, offset);
+            // From the fullest down, so that no piece counts twice.
+            for before in (0..(room + 1).saturating_sub(size)).rev() {
+                let comes = filled[before] * inside / all;
+                filled[before] -= comes;
+                filled[before + size] += comes;
+                count += comes;
+            }
+        }
+        ((count * 100 + WHOLE / 2) / WHOLE) as u32
     }
 
     /// What a beacon here would call as the fall begins. Once slag is falling, it calls nothing
@@ -318,6 +348,7 @@ impl Sim {
         let furthest = self.furthest_downwind(&Area::spot(at));
         BeaconCall {
             may_take: Vec::new(),
+            may_take_percent: None,
             drifts_to: furthest
                 .filter(|_| largest_size > 0)
                 .map(|Point { x, y }| Corner { x, y }),
@@ -453,4 +484,25 @@ impl Sim {
         let pieces = self.rules.beacon.as_ref().map_or(1, hold);
         self.rules.largest_piece() * pieces
     }
+}
+
+/// Of a fixed grid of places within `offset` of `centre`, how many lie within `reach` of `at`, and how
+/// many there are.
+fn share_within(at: Point, reach: i32, centre: Point, offset: i32) -> (u64, u64) {
+    const STEPS: i32 = 8;
+    let (mut inside, mut all) = (0, 0);
+    for across in -STEPS..=STEPS {
+        for along in -STEPS..=STEPS {
+            if across * across + along * along > STEPS * STEPS {
+                continue;
+            }
+            let place = Point {
+                x: centre.x + offset * across / STEPS,
+                y: centre.y + offset * along / STEPS,
+            };
+            all += 1;
+            inside += u64::from(at.within(reach, place));
+        }
+    }
+    (inside, all)
 }

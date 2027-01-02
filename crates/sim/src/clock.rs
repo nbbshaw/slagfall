@@ -187,9 +187,12 @@ impl Sim {
                 self.tell_side();
                 self.feed_crews();
                 self.ask_question();
+                // After the question, which comes first if both are due.
+                self.offer_training();
             }
             Phase::Warning => {
                 self.drop_question();
+                self.drop_training_card();
                 self.crumble_walls();
                 self.forecast_fall();
                 self.watcher_leaves();
@@ -237,6 +240,15 @@ impl Sim {
 
     pub(crate) fn calm_view(&self) -> Option<CalmView> {
         (self.clock.phase == Phase::Calm).then(|| self.calm())
+    }
+
+    /// From one calm to the next, if nothing makes the calm before this fall longer than usual.
+    pub(crate) fn seconds_a_fall(&self) -> u32 {
+        let rules = &self.rules.phases;
+        rules.calm(&self.region, self.clock.fall, false).seconds
+            + rules.warning_seconds
+            + rules.fall_seconds
+            + rules.salvage_seconds
     }
 
     /// Remembers what makes the next calm longer. Fog does not, because going home avoids it, and nor do
