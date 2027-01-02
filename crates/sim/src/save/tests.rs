@@ -21,7 +21,7 @@ use crate::{
 const BUILD: &str = "test";
 
 fn with_header(body: &str, build: &str) -> String {
-    super::with_header(FORMAT, body, build)
+    super::with_header(FORMAT, super::VERSION, body, build)
 }
 
 /// The version of each file of rules is the one that the save of a run gives its section.
@@ -1977,6 +1977,8 @@ fn impossible_lasting_upgrades_are_refused() {
     for change in [
         (|all| all["carried"]["danger"] = 4.into()) as fn(&mut Value),
         |all| all["carried"]["upgrades"]["grace_period"] = 2.into(),
+        |all| all["carried"]["upgrades"]["grace_period"] = 0.into(),
+        |all| all["carried"]["upgrades"]["lost_property"] = 0.into(),
         |all| all["spared_until"] = 9_000.into(),
         |all| all["spared_until"] = 1.into(),
         |all| all["property"]["pile"] = 10.into(),

@@ -16,6 +16,10 @@ use crate::{LoadError, Rules, Sim};
 
 const FORMAT: &str = "slagfall-progress";
 
+/// The form of the file around the record: the header and the section. Its own number, so that
+/// raising the one of run saves does not void what the player has.
+const FILE_VERSION: u32 = 1;
+
 /// Raise this when the record changes shape or meaning, and then add a step that reads the one
 /// before. A new upgrade does not need it.
 const VERSION: u32 = 1;
@@ -53,11 +57,11 @@ impl Record {
     pub fn save(&self, build: &str) -> String {
         let mut out = Map::new();
         write(&mut out, "progress", VERSION, &(), self);
-        with_header(FORMAT, &Value::Object(out).to_string(), build)
+        with_header(FORMAT, FILE_VERSION, &Value::Object(out).to_string(), build)
     }
 
     pub fn load(text: &str) -> Result<Self, LoadError> {
-        let (build, mut saved) = sections(FORMAT, text)?;
+        let (build, mut saved) = sections(FORMAT, FILE_VERSION, text)?;
         let result = read::<(), Self>(&mut saved, "progress", VERSION);
         let ((), record) = result.map_err(|why| why.naming_build(&build))?;
         nothing_left(&saved).map_err(|why| why.naming_build(&build))?;
@@ -117,8 +121,9 @@ impl Record {
 
     /// Counts a run that is over, or one that the player gives up now, and returns whether that
     /// changed anything. The same run never counts twice, also when it is played again from a
-    /// save.
-    pub fn count(&mut self, sim: &Sim) -> bool {
+    /// save. `rules` are those of the game now, because an update may have brought something new to
+    /// pick since the run began.
+    pub fn count(&mut self, rules: &Rules, sim: &Sim) -> bool {
         let Some((run, cause)) = sim.run_that_counts() else {
             return false;
         };
@@ -131,7 +136,7 @@ impl Record {
             Cause::Won => self.wins_in_a_row + 1,
             _ => 0,
         };
-        let left = sim.rules().lasting.as_ref().map_or(0, |rules| {
+        let left = rules.lasting.as_ref().map_or(0, |rules| {
             let all = self.open(rules).into_iter();
             all.map(|upgrade| rules.versions(upgrade) - self.version(upgrade))
                 .sum()

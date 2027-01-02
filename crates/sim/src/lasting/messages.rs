@@ -27,6 +27,7 @@ pub enum LastingEvent {
     },
     /// Slag came down on it.
     LostPropertyDestroyed {
+        zone: u32,
         pile: u32,
         x: i32,
         y: i32,

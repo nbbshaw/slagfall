@@ -210,7 +210,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":536,"type":"outpost_spared","x":8320,"y":8320,"health":10,"until_step":566}
 {"step":61,"type":"lost_property_found","crew":1,"pile":11,"x":14981,"y":6638}
 {"step":1400,"type":"lost_property_expired","pile":11,"x":14981,"y":6638,"metal":60}
-{"step":365,"type":"lost_property_destroyed","pile":11,"x":14981,"y":6638,"metal":43}
+{"step":365,"type":"lost_property_destroyed","zone":1,"pile":11,"x":14981,"y":6638,"metal":43}
 {"step":8550,"type":"run_ended","outcome":"survived","fall":3,"rare_metal":7,"rare_metal_gathered":22}
 {"step":120,"type":"building_placed","building":1,"kind":"shed","x":6784,"y":7808,"ready_at_step":170}
 {"step":170,"type":"building_ready","building":1,"x":6784,"y":7808}
@@ -338,7 +338,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | --- | --- |
 | `phase_started` | `phase` is `calm`, `warning`, `fall` or `salvage`. `fall` counts from 1 and goes up when calm begins. The first calm has no event, because the game starts in it. When `phase` is `calm`, the event also has `calm`, which says how long it is and why. |
 | `fall_announced` | Only when falls come in kinds. As calm begins, what is known about the coming fall. The first calm has no event, because the game starts in it, but the snapshot says the same. See "Kinds of fall". |
-| `zone_forecast` | One for each landing zone, as the warning starts. With scouting, a hidden zone has none until it comes into view or could harm something of the player's or a site they have found, which can be later in the warning or during the fall. `x` and `y` are the centre. The slag lands within `radius` of it, and hurts crews within `blast_radius` of where it lands if it is the likely size. So a crew is out of reach beyond the two added together, unless the slag turns out larger. In a gale it also has `drifts_to`, and slag lands within `radius` of some place on the straight line from the centre to there. Then measure both from the nearest place on that line. |
+| `zone_forecast` | One for each landing zone, as the warning starts. With scouting, a hidden zone has none until it comes into view or could harm something of the player's, their lost property or a site they have found, which can be later in the warning or during the fall. `x` and `y` are the centre. The slag lands within `radius` of it, and hurts crews within `blast_radius` of where it lands if it is the likely size. So a crew is out of reach beyond the two added together, unless the slag turns out larger. In a gale it also has `drifts_to`, and slag lands within `radius` of some place on the straight line from the centre to there. Then measure both from the nearest place on that line. |
 | `zone_exact` | Only when zones start out rough. A zone that the player knows as a rough area now shows exactly where it is. It has the fields of `zone_forecast`, and takes the place of the area. See "Rough landing zones". |
 | `crew_in_zone` | Only when zones start out rough. Right after an exact zone shows, one for each crew that slag of the likely size could hurt where it is now. Crews in the shelter, in a machine site or under a working shield have none. `x` and `y` are the crew's place. |
 | `slag_landed` | Slag reached the ground and became `pile`. It lands somewhere inside its zone, or downwind of it in a gale, and may be one size away from the forecast. The sizes always add up to the forecast total. In a dust storm neither holds: the forecast is then only the most it can be. |
@@ -449,7 +449,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `order_refused` | `reason` is one of those below. |
 | `outpost_spared` | Grace period kept the pad, right after the hit that would have taken the last of its health. `health` is what it has now, and nothing harms it until `until_step`. |
 | `lost_property_found` | A crew begins to gather the lost property, before the first `metal_gathered` from it. Only once. |
-| `lost_property_destroyed` | Slag destroyed the lost property. `metal` is what was still in it. |
+| `lost_property_destroyed` | Slag from `zone` destroyed the lost property. `metal` is what was still in it. |
 | `lost_property_expired` | The lost property went away, because nobody fetched all of it in time. `metal` is what was still in it. It comes right after the `phase_started` of calm. |
 | `run_ended` | `outcome` is `survived` or `pad_lost`, or `not_secured` with region stages. `rare_metal` is what is left, which is the score, and `rare_metal_gathered` is everything gathered since the start. Nothing happens after it. With lasting upgrades on, a lost pad also has `lost_to`, which says what cost the run: see "Between runs". |
 | `question_asked` | As calm begins, after any `crew_awaits_treatment`. It can be answered until `ends_at_step`, when calm ends. |
@@ -879,7 +879,7 @@ A save is written beside the old one and then takes its place, so being closed h
 
 `Record` holds what a player keeps from run to run: which version of each upgrade they have, the number and danger of the last run that counted, how many in a row were won, and the picks they have not made yet. It holds names and never effects, so changed rules and new builds do not void it. `Record::save` and `Record::load` turn it into text like that of a saved run.
 
-- **Each run that counts gives one pick.** A win always counts, a loss from the fall `losses_count_from_fall` on, and a run the player gives up from `giving_up_counts_from_fall` on. `Record::carry` gives the next run its number, and a run counts only if its number is higher than the last. So the same run never counts twice.
+- **Each run that counts gives one pick,** as long as there is something left to pick. A win always counts, a loss from the fall `losses_count_from_fall` on, and a run the player gives up from `giving_up_counts_from_fall` on. A saved run that the player replaces with a new one is given up too. `Record::carry` gives the next run its number, and a run counts only if its number is higher than the last. So the same run never counts twice.
 - **A pick waits until the player makes it,** and its choices stay the same. There are up to `most_choices`. The one that `fits` what cost the run comes first. An upgrade that the player has in every version is not offered.
 - **The danger** of a run goes from 0 up to one step for each pick the player has made. After `wins_before_harder` wins in a row, `suggested_danger` is one step more than last time, if the player may choose that. The game only suggests it, and never sets it. Runs that do not count neither add to the wins nor end them.
 
@@ -899,8 +899,8 @@ In Godot, `SlagfallProgress` keeps the record in a file. Keep a single one for t
 
 | Function | What it does |
 | --- | --- |
-| `open(path)` | Reads the file, such as `user://progress.save`. Call it first. Gives an empty text, also when there is no file yet. Gives `damaged` if it could not be read: the game put it aside as `progress.save.damaged`, and the player starts again with nothing. Gives `other_version` if a newer build wrote it, or `unreadable` if the disk refuses, perhaps only for now. Then the file stays as it is, and runs give no picks until the game can read it. |
-| `view()` | A `Dictionary` such as `{"upgrades":{"grace_period":1},"most_danger":1,"suggested_danger":null,"offer":{"cause":"big_hit","choices":[{"upgrade":"lost_property","version":1,"fits":false}]},"picks_waiting":1}`. `offer` is `null` when no pick waits, and `suggested_danger` when the game suggests nothing. Empty while lasting upgrades are off. |
+| `open(path)` | Reads the file, such as `user://progress.save`. Call it first. Gives an empty text, also when there is no file yet. Gives `restored` if the file was damaged and the one before it counts again, so the last change may be missing, or `damaged` if that was no use either and the player starts again with nothing. Tell the player of both. The damaged file is kept as `progress.save.damaged`, or with a number after that if there is one already. Gives `other_version` if a newer build wrote it, or `unreadable` if the disk refuses, perhaps only for now. Then the file stays as it is, and runs give no picks until the game can read it. |
+| `view()` | A `Dictionary` such as `{"upgrades":{"grace_period":1},"most_danger":1,"suggested_danger":null,"offer":{"cause":"big_hit","choices":[{"upgrade":"lost_property","version":1,"fits":false},{"upgrade":"longer_form","version":1,"fits":false}]},"picks_waiting":1}`. `offer` is `null` when no pick waits, and `suggested_danger` when the game suggests nothing. Empty while lasting upgrades are off. |
 | `count_run(sim)` | Counts the run of this `SlagfallSim`, which is over or which the player gives up now. Does nothing for one that gives no pick. Gives an empty text, or what went wrong, for a log. Call it before `remove_run`, so that a crash between the two loses nothing. |
 | `pick(upgrade)` | Takes one of the choices. Gives an empty text, `no_pick_waiting`, `not_offered`, or what went wrong with the file, and then nothing is picked. |
 

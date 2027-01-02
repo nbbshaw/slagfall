@@ -20,6 +20,7 @@ pub use rules::{CauseRules, GraceRules, LastingRules, LongerFormRules, PropertyR
 
 use crate::falls::{Zone, place_by_risk_if_any};
 use crate::paths::{HomeWays, tile_of};
+use crate::point::Point;
 use crate::random::Random;
 use crate::salvage::Pile;
 use crate::save::ensure;
@@ -161,7 +162,8 @@ impl Lasting {
 /// The numbers of the version that this run has.
 fn version_of<'a, T>(of: &'a [T], upgrade: LastingUpgrade, carried: &Carried) -> Option<&'a T> {
     let version = *carried.upgrades.get(&upgrade)?;
-    of.get(version as usize - 1)
+    // A damaged save may say 0, and is read this far before that is refused.
+    of.get((version as usize).checked_sub(1)?)
 }
 
 impl Sim {
@@ -269,6 +271,7 @@ impl Sim {
         }
         let pile = self.salvage.piles.remove(place);
         self.say(EventKind::Lasting(LastingEvent::LostPropertyDestroyed {
+            zone: blast.id,
             pile: pile.id,
             x: at.x,
             y: at.y,
@@ -299,6 +302,11 @@ impl Sim {
         let id = self.lasting.as_ref()?.property.as_ref()?.pile;
         let mut piles = self.salvage.piles.iter();
         piles.position(|pile| pile.id == id)
+    }
+
+    pub(crate) fn could_destroy_property(&self, middle: Point, blast: i32) -> bool {
+        let place = self.lost_property();
+        place.is_some_and(|place| middle.within(blast, self.salvage.piles[place].at))
     }
 
     /// Whether nothing harms the pad for the moment.

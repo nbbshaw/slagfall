@@ -326,13 +326,13 @@ impl Sim {
         if let Some(lengths) = &rules.lengths {
             write(&mut out, "lengths", lengths::VERSION, lengths, &());
         }
-        with_header(FORMAT, &Value::Object(out).to_string(), build)
+        with_header(FORMAT, VERSION, &Value::Object(out).to_string(), build)
     }
 
     /// Reads a run back, and makes the land it was played on again. The run keeps the rules it
     /// started with, which may not be the ones that ship with this build.
     pub fn load(text: &str) -> Result<(Self, Land), LoadError> {
-        let (build, saved) = sections(FORMAT, text)?;
+        let (build, saved) = sections(FORMAT, VERSION, text)?;
         Self::from_sections(saved).map_err(|why| why.naming_build(&build))
     }
 
@@ -648,6 +648,7 @@ pub(crate) fn version_of(file: &str) -> u32 {
 /// Checks everything outside the sections, and gives them with the build that made the save.
 pub(crate) fn sections(
     format: &str,
+    version: u32,
     text: &str,
 ) -> Result<(String, Map<String, Value>), LoadError> {
     let damaged = |why: &str| LoadError::Damaged(why.to_owned());
@@ -661,18 +662,18 @@ pub(crate) fn sections(
     if header.checksum != checksum(body) {
         return Err(damaged("the save does not match its checksum"));
     }
-    if header.version != VERSION {
-        let why = format!("the save as a whole has another version than {VERSION}");
+    if header.version != version {
+        let why = format!("the save as a whole has another version than {version}");
         return Err(LoadError::OtherVersion(why));
     }
     let saved = serde_json::from_str(body).map_err(|why| damaged(&why.to_string()))?;
     Ok((header.build, saved))
 }
 
-pub(crate) fn with_header(format: &str, body: &str, build: &str) -> String {
+pub(crate) fn with_header(format: &str, version: u32, body: &str, build: &str) -> String {
     let header = Header {
         format: format.into(),
-        version: VERSION,
+        version,
         build: build.into(),
         checksum: checksum(body),
     };

@@ -1709,6 +1709,7 @@ fn check_fall(falling: &mut Falling, events: &[Event], seed: u64) {
                         | EventKind::ShieldFailed { zone: id, .. }
                         | EventKind::ShieldTookBlast { zone: id, .. }
                         | EventKind::Roads(RoadEvent::RoadCut { zone: id, .. })
+                        | EventKind::Lasting(LastingEvent::LostPropertyDestroyed { zone: id, .. })
                         | EventKind::Buildings(BuildingEvent::BuildingDamaged { zone: id, .. }
                             | BuildingEvent::BuildingSaved { zone: id, .. })
                         | EventKind::Machines(MachineEvent::SiteDamaged { zone: id, .. }

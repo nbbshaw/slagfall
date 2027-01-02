@@ -67,7 +67,7 @@ fn body(region: &Settled) -> Value {
 }
 
 fn load(body: &Value) -> Result<Settled, LoadError> {
-    let text = save::with_header(FORMAT, &body.to_string(), "test");
+    let text = save::with_header(FORMAT, save::VERSION, &body.to_string(), "test");
     Settled::load(&text).map(|(region, land)| {
         assert_eq!(land, Land::Flat);
         region

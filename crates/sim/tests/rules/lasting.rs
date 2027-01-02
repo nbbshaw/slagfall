@@ -3,7 +3,8 @@ use std::collections::BTreeMap;
 use super::*;
 use slagfall_sim::{
     Carried, Cause, CauseRules, Land, LastingEvent, LastingRules, LastingUpgrade, LastingView,
-    LoadError, PickRefused, PropertyRules, Record, UNITS_PER_TILE, WaveEvent, WaveRules,
+    LoadError, PickRefused, PropertyRules, Record, ScoutingEvent, UNITS_PER_TILE, WaveEvent,
+    WaveRules,
 };
 
 use LastingUpgrade::{GracePeriod, LongerForm, LostProperty};
@@ -71,7 +72,7 @@ fn record_of(runs: &[fn(&Record) -> Sim]) -> Record {
     let mut record = Record::default();
     for run in runs {
         let sim = run(&record);
-        assert!(record.count(&sim));
+        assert!(record.count(&harmless(), &sim));
     }
     record
 }
@@ -96,12 +97,15 @@ fn while_it_is_off_nothing_of_it_shows_and_nothing_is_carried() {
     let record = Record::default();
     assert_eq!(record.view(&rules), None);
     assert_eq!(record.carry(&rules, 9), Ok(Carried::default()));
-    assert!(!Record::default().count(&carrying));
 
     // Nor in how a run ends.
     let mut rules = deadly();
     rules.lasting = None;
-    let events = to_the_end(&mut sim_with(4, rules));
+    let mut over = start(4, rules.clone(), having(&[GracePeriod]));
+    let events = to_the_end(&mut over);
+    for rules in [&rules, &harmless()] {
+        assert!(!Record::default().count(rules, &over));
+    }
     assert!(
         !serde_json::to_string(&events.last())
             .unwrap()
@@ -199,6 +203,13 @@ fn grace_period_also_holds_against_enemies_and_their_harm_is_named() {
         .filter(|(at, _)| (step + 1..=until).contains(at))
         .collect();
     assert!(!hits.is_empty() && hits.iter().all(|&(_, damage)| damage == 0));
+    assert_eq!(lost_to(&events), Some(Cause::Machines));
+
+    // It comes first, also when there was too little metal.
+    let mut rules = with_waves(harmless());
+    let causes = &mut rules.lasting.as_mut().unwrap().causes;
+    causes.no_metal_seconds = 1;
+    let events = to_the_end(&mut sim_with(4, rules));
     assert_eq!(lost_to(&events), Some(Cause::Machines));
 }
 
@@ -391,41 +402,85 @@ fn what_cost_the_run_is_the_first_that_is_true() {
 }
 
 #[test]
-fn harm_from_long_ago_is_no_longer_what_cost_the_run() {
-    // Machines harm the pad in the second fall alone, and much later slag takes the rest.
-    let mut rules = with_waves(with_lasting(rules_with_small_slag(4)));
-    let waves = rules.waves.as_mut().unwrap();
-    waves.marcher.pad_damage_per_second = 1;
-    waves.falls_between = 50;
-    waves.first_count = 1;
-    waves.extra_count = 0;
-    waves.last_stand_extra = 0;
-    rules.falls.count = 9;
-    rules.pad.health = 1_000;
-    rules.pad.damage_per_size = 50;
-    let mut sim = sim_with(4, rules);
-    let events = to_the_end(&mut sim);
-    let machines = |event: &&Event| {
-        matches!(
-            event.kind,
-            EventKind::Waves(WaveEvent::EnemyHitPad { damage: 1.., .. })
-        )
+fn a_hidden_zone_that_could_reach_lost_property_is_shown() {
+    let (mut destroyed, mut unseen) = (0, 0);
+    for seed in 0..60 {
+        let mut rules = with_lasting(super::scouting::hiding_rules());
+        rules.pad.damage_per_size = 0;
+        rules.falls.near_pad_percent = 0;
+        let mut sim = start(seed, rules, having(&[LostProperty]));
+        let mut shown = Vec::new();
+        for event in run(&mut sim, 2 * CYCLE) {
+            match event.kind {
+                EventKind::PhaseStarted {
+                    phase: Phase::Warning,
+                    ..
+                } => shown.clear(),
+                EventKind::ZoneForecast(zone) => shown.push(zone.zone),
+                EventKind::Scouting(ScoutingEvent::SlagLandedUnseen { .. }) => unseen += 1,
+                EventKind::Lasting(LastingEvent::LostPropertyDestroyed { zone, .. }) => {
+                    assert!(shown.contains(&zone), "seed {seed}");
+                    destroyed += 1;
+                }
+                _ => {}
+            }
+        }
+    }
+    assert!(destroyed > 2 && unseen > 100, "{destroyed} and {unseen}");
+}
+
+#[test]
+fn only_harm_from_the_last_two_falls_is_what_cost_the_run() {
+    // Enemies do most of the harm, all of it in the second fall, and slag takes the rest.
+    let lost_with = |health: u32| {
+        let mut rules = with_waves(with_lasting(rules_with_small_slag(4)));
+        let waves = rules.waves.as_mut().unwrap();
+        waves.marcher.pad_damage_per_second = 1;
+        waves.falls_between = 50;
+        waves.first_count = 1;
+        waves.extra_count = 0;
+        waves.last_stand_extra = 0;
+        rules.falls.count = 9;
+        rules.pad.health = health;
+        rules.pad.damage_per_size = 4;
+        let mut sim = sim_with(4, rules);
+        let events = to_the_end(&mut sim);
+        let (mut fall, mut by_enemies, mut by_slag) = (1, Vec::new(), 0);
+        for event in &events {
+            match event.kind {
+                EventKind::PhaseStarted { fall: now, .. } => fall = now,
+                EventKind::Waves(WaveEvent::EnemyHitPad { damage, .. }) => {
+                    by_enemies.push((fall, damage));
+                }
+                EventKind::PadDamaged { damage, .. } => by_slag += damage,
+                _ => {}
+            }
+        }
+        let all: u32 = by_enemies.iter().map(|(_, damage)| damage).sum();
+        assert!(all > by_slag, "{all} and {by_slag}");
+        assert!(by_enemies.iter().all(|&(fall, _)| fall == 2));
+        (fall, lost_to(&events))
     };
-    assert!(events.iter().any(|event| machines(&event)));
-    assert_eq!(sim.outcome(), Some(Outcome::PadLost));
-    assert_ne!(lost_to(&events), Some(Cause::Machines));
+    assert_eq!(
+        lost_with(260),
+        (3, Some(Cause::Machines)),
+        "the fall before counts"
+    );
+    let (fall, cause) = lost_with(280);
+    assert_eq!(fall, 4);
+    assert_ne!(cause, Some(Cause::Machines), "it is too long ago");
 }
 
 #[test]
 fn a_run_gives_one_pick_however_often_it_is_counted() {
     let mut record = Record::default();
     let sim = won(&record);
-    assert!(record.count(&sim));
+    assert!(record.count(&harmless(), &sim));
     let once = record.clone();
-    assert!(!record.count(&sim));
+    assert!(!record.count(&harmless(), &sim));
     assert_eq!(record, once);
     // The next run has the next number, also if it began while the pick still waits.
-    assert!(record.count(&won(&once)));
+    assert!(record.count(&harmless(), &won(&once)));
     assert_eq!(record.view(&harmless()).unwrap().picks_waiting, 2);
 }
 
@@ -436,15 +491,18 @@ fn only_runs_that_got_somewhere_count() {
     let mut early = start(4, deadly(), record.carry(&deadly(), 0).unwrap());
     to_the_end(&mut early);
     assert_eq!(early.snapshot().fall, 1);
-    assert!(!Record::default().count(&early));
+    assert!(!Record::default().count(&harmless(), &early));
 
     let mut sim = start(4, harmless(), record.carry(&harmless(), 0).unwrap());
     run(&mut sim, 2 * CYCLE - 1);
     assert_eq!(sim.snapshot().fall, 2);
-    assert!(!Record::default().count(&sim), "given up too early");
+    assert!(
+        !Record::default().count(&harmless(), &sim),
+        "given up too early"
+    );
     sim.advance();
     let mut record = Record::default();
-    assert!(record.count(&sim));
+    assert!(record.count(&harmless(), &sim));
     let offer = record.view(&harmless()).unwrap().offer.unwrap();
     assert_eq!(offer.cause, Some(Cause::GivenUp));
 
@@ -457,12 +515,12 @@ fn only_runs_that_got_somewhere_count() {
         (late.snapshot().fall, late.outcome()),
         (2, Some(Outcome::PadLost))
     );
-    assert!(Record::default().count(&late));
+    assert!(Record::default().count(&harmless(), &late));
 
     // A run that was started without the record never does.
     let mut unnumbered = start(5, harmless(), Carried::default());
     to_the_end(&mut unnumbered);
-    assert!(!Record::default().count(&unnumbered));
+    assert!(!Record::default().count(&harmless(), &unnumbered));
 }
 
 #[test]
@@ -470,7 +528,7 @@ fn a_pick_stays_for_every_later_run_until_nothing_is_left() {
     let rules = harmless();
     let mut record = Record::default();
     for picked in 1..=3 {
-        record.count(&won(&record));
+        record.count(&harmless(), &won(&record));
         let offer = record.view(&rules).unwrap().offer.unwrap();
         assert_eq!(offer.cause, Some(Cause::Won));
         assert_eq!(offer.choices.len(), 4 - picked);
@@ -485,7 +543,10 @@ fn a_pick_stays_for_every_later_run_until_nothing_is_left() {
         assert_eq!(now.upgrades[&upgrade], 1);
         assert_eq!((now.most_danger, now.picks_waiting), (picked as u32, 0));
     }
-    assert!(record.count(&won(&record)), "the run still counts");
+    assert!(
+        record.count(&harmless(), &won(&record)),
+        "the run still counts"
+    );
     assert_eq!(record.view(&rules).unwrap().offer, None);
 }
 
@@ -498,11 +559,12 @@ fn one_choice_fits_what_cost_the_run_and_comes_first() {
     let causes = &mut rules.lasting.as_mut().unwrap().causes;
     causes.no_metal_seconds = 3600;
     causes.big_hit_size = 1;
+    let mut counted = 0;
     for seed in 0..20 {
         let mut record = Record::default();
         let mut sim = start(seed, rules.clone(), record.carry(&rules, 0).unwrap());
         to_the_end(&mut sim);
-        if !record.count(&sim) {
+        if !record.count(&harmless(), &sim) {
             continue;
         }
         let offer = record.view(&rules).unwrap().offer.unwrap();
@@ -511,7 +573,46 @@ fn one_choice_fits_what_cost_the_run_and_comes_first() {
         assert_eq!(fits, [true, false, false]);
         assert_eq!(offer.choices[0].upgrade, GracePeriod);
         assert_eq!(record.view(&rules).unwrap().offer, Some(offer), "it stays");
+        counted += 1;
     }
+    assert!(counted > 5, "{counted}");
+}
+
+#[test]
+fn too_little_metal_offers_lost_property_first() {
+    let mut rules = deadly();
+    rules.pad.health = 130;
+    rules.crews.damage_per_size = 0;
+    rules.lasting.as_mut().unwrap().causes.no_metal_seconds = 1;
+    let mut record = Record::default();
+    let mut sim = start(4, rules.clone(), record.carry(&rules, 0).unwrap());
+    to_the_end(&mut sim);
+    assert!(record.count(&rules, &sim));
+    let offer = record.view(&rules).unwrap().offer.unwrap();
+    assert_eq!(offer.cause, Some(Cause::NoMetal));
+    assert_eq!(offer.choices[0].upgrade, LostProperty);
+    assert!(offer.choices[0].fits);
+}
+
+#[test]
+fn no_more_picks_wait_than_there_are_upgrades_left() {
+    let mut record = record_of(&[won, won, won, won, won]);
+    let waiting = |record: &Record| record.view(&harmless()).unwrap().picks_waiting;
+    assert_eq!(waiting(&record), 3);
+    for upgrade in LastingUpgrade::ALL {
+        record.pick(&harmless(), upgrade).unwrap();
+    }
+    assert_eq!(waiting(&record), 0);
+
+    // The run began before an update that brought something new.
+    let old_run = won(&record);
+    let mut updated = harmless();
+    let versions = &mut updated.lasting.as_mut().unwrap().longer_form;
+    versions.push(versions[0].clone());
+    assert!(record.count(&updated, &old_run));
+    let now = record.view(&updated).unwrap();
+    assert_eq!(now.picks_waiting, 1);
+    assert_eq!(now.offer.unwrap().choices[0].version, 2);
 }
 
 #[test]
@@ -577,13 +678,13 @@ fn after_two_wins_in_a_row_one_step_more_is_suggested() {
     let suggested = |record: &Record| record.view(&rules).unwrap().suggested_danger;
     record.pick(&rules, LongerForm).unwrap();
     assert_eq!(suggested(&record), None, "one win is not enough");
-    record.count(&won(&record));
+    record.count(&harmless(), &won(&record));
     assert_eq!(suggested(&record), Some(1));
 
     // It waits until the player may choose that much.
     let mut harder = start(5, harmless(), record.carry(&rules, 1).unwrap());
     to_the_end(&mut harder);
-    assert!(record.count(&harder));
+    assert!(record.count(&harmless(), &harder));
     assert_eq!(suggested(&record), None);
     record.pick(&rules, GracePeriod).unwrap();
     assert_eq!(suggested(&record), Some(2));
@@ -591,12 +692,12 @@ fn after_two_wins_in_a_row_one_step_more_is_suggested() {
 
     // A run that does not count changes nothing. One that is not won begins again from none.
     let mut given_up = start(5, harmless(), record.carry(&rules, 0).unwrap());
-    assert!(!record.count(&given_up));
+    assert!(!record.count(&harmless(), &given_up));
     assert_eq!(suggested(&record), Some(2));
     run(&mut given_up, 2 * CYCLE);
-    assert!(record.count(&given_up));
+    assert!(record.count(&harmless(), &given_up));
     assert_eq!(suggested(&record), None);
-    record.count(&won(&record));
+    record.count(&harmless(), &won(&record));
     assert_eq!(suggested(&record), None);
 }
 

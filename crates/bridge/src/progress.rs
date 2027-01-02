@@ -1,11 +1,11 @@
 //! `SlagfallProgress`, which keeps what lasts from one run to the next in a file. "Between runs"
 //! in `FORMATS.md` of `crates/sim` describes it.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use godot::prelude::*;
 use serde_json::Value;
-use slagfall_sim::{Carried, LoadError, Record, Rules, Sim};
+use slagfall_sim::{Carried, Record, Rules, Sim};
 
 use crate::save_file;
 use crate::sim::{BUILD, SlagfallSim, on_disk, problem, read_rules};
@@ -27,16 +27,21 @@ struct Kept {
 impl Kept {
     /// Gives the record in the file, or a new one, and the word for what was wrong if anything was.
     fn open(path: PathBuf) -> (Option<Self>, &'static str) {
-        let (record, word) = match save_file::read_carefully(&path, Record::load) {
+        let opened = match save_file::open_carefully(&path, Record::load) {
             Err(_) => return (None, "unreadable"),
-            Ok(None) => (Record::default(), ""),
-            Ok(Some(Ok(record))) => (record, ""),
-            Ok(Some(Err(LoadError::OtherVersion(_)))) => return (None, "other_version"),
-            Ok(Some(Err(LoadError::Damaged(_)))) => match start_again(&path) {
-                Ok(record) => (record, "damaged"),
-                Err(_) => return (None, "unreadable"),
-            },
+            Ok(Err(_)) => return (None, "other_version"),
+            Ok(Ok(opened)) => opened,
         };
+        let word = match (&opened.found, opened.was_damaged) {
+            (_, false) => "",
+            (Some(_), true) => "restored",
+            (None, true) => "damaged",
+        };
+        let record = opened.found.unwrap_or_default();
+        // At once, or the damaged file would be found again the next time.
+        if opened.was_damaged && save_file::write(&path, &record.save(BUILD)).is_err() {
+            return (None, "unreadable");
+        }
         (Some(Self { path, record }), word)
     }
 
@@ -47,22 +52,14 @@ impl Kept {
         Ok(())
     }
 
-    fn count(&mut self, sim: &Sim) -> std::io::Result<()> {
+    fn count(&mut self, rules: &Rules, sim: &Sim) -> std::io::Result<()> {
         let mut record = self.record.clone();
-        if record.count(sim) {
+        if record.count(rules, sim) {
             self.change(record)
         } else {
             Ok(())
         }
     }
-}
-
-/// Written at once, or the damaged file would be found again the next time.
-fn start_again(path: &Path) -> std::io::Result<Record> {
-    save_file::put_aside(path)?;
-    let record = Record::default();
-    save_file::write(path, &record.save(BUILD))?;
-    Ok(record)
 }
 
 impl SlagfallProgress {
@@ -77,7 +74,7 @@ impl SlagfallProgress {
 
 #[godot_api]
 impl SlagfallProgress {
-    /// Returns an empty text, or `damaged`, `other_version` or `unreadable`.
+    /// Returns an empty text, or `restored`, `damaged`, `other_version` or `unreadable`.
     #[func]
     fn open(&mut self, path: GString) -> GString {
         self.kept = None;
@@ -107,8 +104,8 @@ impl SlagfallProgress {
     #[func]
     fn count_run(&mut self, sim: Gd<SlagfallSim>) -> GString {
         let sim = sim.bind();
-        match (&mut self.kept, sim.sim()) {
-            (Some(kept), Some(sim)) => problem(kept.count(sim)),
+        match (&mut self.kept, sim.sim(), read_rules()) {
+            (Some(kept), Some(sim), Ok(rules)) => problem(kept.count(&rules, sim)),
             _ => GString::new(),
         }
     }
@@ -137,7 +134,7 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
-    use slagfall_sim::Record;
+    use slagfall_sim::{Record, Region, Rules, Sim};
 
     use super::Kept;
     use crate::save_file;
@@ -149,18 +146,84 @@ mod tests {
         folder.join("progress.save")
     }
 
+    /// The rules the game ships with, with lasting upgrades on and a pad that nothing harms.
+    fn rules() -> Rules {
+        let mut rules = Rules::from_files(|name| {
+            let folder = env!("CARGO_MANIFEST_DIR");
+            let text = fs::read_to_string(format!("{folder}/../../game/data/{name}.json"));
+            let text = text.unwrap();
+            match name {
+                "lasting" => text.replacen("\"on\": false", "\"on\": true", 1),
+                _ => text,
+            }
+        })
+        .unwrap();
+        rules.pad.damage_per_size = 0;
+        (rules.waves, rules.guns) = (None, None);
+        rules
+    }
+
+    /// A run that is far enough to count when it is given up.
+    fn long_run(kept: &Kept) -> Sim {
+        let carried = kept.record.carry(&rules(), 0).unwrap();
+        let mut sim = Sim::start_with(1, rules(), Region::flat(), carried).unwrap();
+        while sim.snapshot().fall < 3 {
+            sim.advance();
+        }
+        sim
+    }
+
     #[test]
-    fn a_damaged_record_is_put_aside_once_and_a_new_one_begun() {
+    fn what_changes_is_in_the_file_or_does_not_change() {
+        let path = place("progress-changes");
+        let mut kept = Kept::open(path.clone()).0.unwrap();
+        let run = long_run(&kept);
+        kept.count(&rules(), &run).unwrap();
+        assert_ne!(kept.record, Record::default());
+        assert_eq!(Kept::open(path.clone()).0.unwrap().record, kept.record);
+        // Counted again, it changes nothing and writes nothing.
+        let written = fs::read(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+        kept.count(&rules(), &run).unwrap();
+        assert!(!path.exists());
+
+        // While the disk refuses, a run stays uncounted and can be counted later.
+        fs::write(&path, &written).unwrap();
+        let before = kept.record.clone();
+        let blocked = path.with_extension("save.new");
+        fs::create_dir(&blocked).unwrap();
+        let next = long_run(&kept);
+        assert!(kept.count(&rules(), &next).is_err());
+        assert_eq!(kept.record, before);
+        assert_eq!(fs::read(&path).unwrap(), written);
+        fs::remove_dir(&blocked).unwrap();
+        kept.count(&rules(), &next).unwrap();
+        assert_ne!(kept.record, before);
+    }
+
+    #[test]
+    fn a_damaged_record_is_put_aside_once_and_the_player_hears_what_is_left() {
         let path = place("progress-damaged");
+        let mut kept = Kept::open(path.clone()).0.unwrap();
+        let run = long_run(&kept);
+        kept.count(&rules(), &run).unwrap();
+        let good = kept.record.clone();
+        fs::rename(&path, path.with_extension("save.old")).unwrap();
         fs::write(&path, "x").unwrap();
-        fs::write(path.with_extension("save.old"), "y").unwrap();
-        let (kept, word) = Kept::open(path.clone());
-        assert!(kept.is_some());
-        assert_eq!(word, "damaged");
+        for word in ["restored", ""] {
+            let (kept, said) = Kept::open(path.clone());
+            assert_eq!(said, word);
+            assert_eq!(kept.unwrap().record, good);
+        }
         assert_eq!(fs::read(path.with_extension("save.damaged")).unwrap(), b"x");
-        let (kept, word) = Kept::open(path);
-        assert!(kept.is_some());
-        assert_eq!(word, "");
+
+        fs::write(&path, "y").unwrap();
+        fs::write(path.with_extension("save.old"), "z").unwrap();
+        for word in ["damaged", ""] {
+            let (kept, said) = Kept::open(path.clone());
+            assert_eq!(said, word);
+            assert_eq!(kept.unwrap().record, Record::default());
+        }
     }
 
     #[test]

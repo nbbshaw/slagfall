@@ -40,7 +40,9 @@ const SILENT: Array[String] = [
 	"wreck_left",  # Comes with "enemy_wrecked" or "fighter_lost", which are heard.
 	"zone_exact",  # Up to fifteen in a fall. "crew_in_zone" is heard when one matters to a crew.
 	"fighter_in_zone",  # A mark on the rig shows it. The bell is for crews.
-	# No sounds of their own yet. All are off for now, and come with something that is heard.
+	# No sounds of their own yet. All are off for now. The first and third come with slag or a hit that
+	# is heard, and the last with the start of calm. Nothing is heard with the second while crews
+	# carry metal home, so it needs a sound before the switch.
 	"outpost_spared", "lost_property_found", "lost_property_destroyed", "lost_property_expired",
 	"fall_announced",  # Comes with the start of calm, which has its own sound.
 ]
