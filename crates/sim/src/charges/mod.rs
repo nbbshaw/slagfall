@@ -70,10 +70,15 @@ impl Sim {
     pub(crate) fn place_of_charges(&self, building: Option<u32>) -> Result<Point, RefusedReason> {
         let rules = self.rules.charges.as_ref();
         let rules = rules.ok_or(RefusedReason::SwitchedOff)?;
-        let made = building.map(|id| self.goods_made_by(id)).transpose()?;
         match building {
             None => Ok(self.pad.at),
-            Some(_) if made.flatten() != Some(&rules.goods) => Err(RefusedReason::WrongGoods),
+            Some(id)
+                if self.goods_made_by(id)? != Some(&rules.goods)
+                    && !(self.storehouse(id)?)
+                        .is_some_and(|all| all.goods.contains(&rules.goods)) =>
+            {
+                Err(RefusedReason::WrongGoods)
+            }
             Some(id) => {
                 let tiles = self.tiles_of(id).ok_or(RefusedReason::NoSuchBuilding)?;
                 Ok(tiles.middle())
@@ -107,13 +112,23 @@ impl Sim {
                 Task::FetchCharge { building } => building,
                 _ => continue,
             };
-            let spared = crew.task == Task::Shelter
-                && self.goods_at_pad(&goods) < kept.saturating_add(count);
-            if crew.arrived_on_step.is_none()
-                || self.has_charge(index)
-                || spared
-                || !self.take_goods(building, &goods, count)
+            if crew.arrived_on_step.is_none() || self.has_charge(index) {
+                continue;
+            }
+            // A crew that only shelters leaves what guns need at the pad. When that has nothing to
+            // spare, it looks on the shelves nearby, from which no gun loads.
+            let building = if crew.task == Task::Shelter
+                && self.goods_at_pad(&goods) < kept.saturating_add(count)
             {
+                let store = self.shelves(&goods).take_near(crew.at, count);
+                if store.is_none() {
+                    continue;
+                }
+                store
+            } else {
+                building
+            };
+            if !self.take_goods(building, &goods, count) {
                 continue;
             }
             if let Some(charges) = &mut self.charges {

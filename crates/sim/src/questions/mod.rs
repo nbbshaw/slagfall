@@ -13,6 +13,7 @@ pub use rules::{AuditRules, QuestionRules};
 use crate::crews::Task;
 use crate::save::ensure;
 use crate::sim::Sim;
+use crate::stores::StoreEvent;
 use crate::waves::WaveEvent;
 use crate::{Event, EventKind, Phase, RefusedReason, Rules};
 
@@ -171,7 +172,10 @@ impl Sim {
             EventKind::ShieldFailed { shield, .. }
             | EventKind::ShieldTookBlast {
                 shield, health: 0, ..
-            } => Some(shield),
+            }
+            | EventKind::Stores(StoreEvent::ExplosionHurtShield {
+                shield, health: 0, ..
+            }) => Some(shield),
             _ => None,
         });
         // A shield that breaks is why the pad or a crew under it is hurt, so it comes first.

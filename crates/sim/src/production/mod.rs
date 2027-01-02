@@ -480,6 +480,13 @@ impl Production {
         self.has(site, goods, false)
     }
 
+    /// Whether this building has room for exactly this many of everything it keeps.
+    pub fn has_room_for(&self, site: SiteId, holds: u32) -> bool {
+        let room = u64::from(holds) * GRAINS;
+        self.site(site)
+            .is_ok_and(|site| site.stocks.iter().all(|stock| stock.room == room))
+    }
+
     fn has(&self, site: SiteId, goods: &[Good], works: bool) -> bool {
         self.site(site).is_ok_and(|site| {
             let stocks = site.stocks.iter().map(|stock| &stock.good);

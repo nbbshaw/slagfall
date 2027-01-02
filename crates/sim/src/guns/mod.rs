@@ -440,7 +440,7 @@ impl Sim {
                 damage: most.min(health),
                 loaded,
             }));
-            self.hurt_enemy(enemy, most, By::Gun(building));
+            self.hurt_enemy(enemy, most, By::Building(building));
         }
     }
 
