@@ -9,6 +9,7 @@ chains.choose_end,,Now choose where the {goods} should go.,Shown after choosing 
 chains.planned,,Takes {goods} to {to}. Drag its middle to bend it.,Shown while a belt is planned. {to} is a building or the outpost.
 chains.bend_here,,"Press once to lead the belt through here, for {metal} metal. Press again to lay it.",In the list of the map. Added to a place on open ground.
 chains.lay,,Lay belt,"Button. Lays the planned belt, or starts to plan one from the chosen building."
+chains.not_now,,"Belts are laid in the calm and the warning, and need metal.",Shown when the grey button Lay belt is pressed.
 chains.price,,{metal} metal,The price of a belt. On a button and on the map.
 chains.mend,,Mend,Button. Sends the nearest crew that has nothing to do to a cut belt.
 chains.cut,chains.cut.many,A belt with {goods} is cut.,"Beside the button Mend, until a crew is on its way. Keep it short."

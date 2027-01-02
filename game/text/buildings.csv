@@ -12,6 +12,7 @@ buildings.choose_place,,Choose a place on the map.,Shown after choosing what to 
 buildings.fits,,{name} fits here. Ready in {seconds} seconds.,Shown while choosing a place. Keep it short.
 buildings.room_here,,"There is room for {name} here. Press once to mark the place, and again to build.",In the list of the map. Added to a place on open ground.
 buildings.build_here,,Build here,Button.
+buildings.whole,,It is not damaged.,Shown when the grey button Repair is pressed.
 buildings.repair,,Repair,Button. Repairs the chosen building.
 buildings.remove,,Remove,Button. Takes the chosen building down.
 buildings.remove_for,,"Remove it?\n+{metal} metal",Button. Takes the place of Remove until it is pressed again. {metal} is what comes back.

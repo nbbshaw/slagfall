@@ -47,6 +47,7 @@ func _ready() -> void:
 	_panel.move_pressed.connect(_press_move)
 	_panel.remove_pressed.connect(_press_remove)
 	_panel.powder_toggled.connect(_let_load)
+	_panel.refused.connect(notice_wanted.emit)
 	_panel.belt_pressed.connect(func() -> void: orders.belt_layer.start_from(_chosen))
 
 
