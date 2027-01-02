@@ -28,7 +28,7 @@ impl Chains {
 
     /// The pad and every building that has to do with goods.
     pub(super) fn count_sites(&self) -> usize {
-        1 + self.works.len() + self.stores.len()
+        1 + self.works.len() + self.stores.len() + self.magazines.len()
     }
 
     /// Whether no two storehouses share a building or their goods, and none shares the pad's.

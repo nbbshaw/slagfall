@@ -19,15 +19,7 @@ use slagfall_sim::{
     Land, LastingEvent, LastingUpgrade, LearningRules, LengthRules, LevelEvent, LevelOrder,
     LevelPrice, LevelRules, LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder,
     MachineRules, MapRules, MastRules, MenderEvent, MenderHomeReason, MenderJob, MenderOrder,
-    MenderRules, MenderView, Mends, NestRules, Order, Outcome, PeopleRules, Phase, PileView,
-    PowderRules, PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent,
-    QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules,
-    RoughEvent, RoughRules, Rules, ScoutingEvent, ScoutingRules, ScrapEvent, ShapeEvent,
-    ShapeRules, Sim, SiteRules, SiteView, Snapshot, Specialist, SpecialistRules, StageEvent,
-    StageOrder, StageRules, StoreEvent, StoreRules, StoreView, TaskKind, TruckEvent, TruckOrder,
-    TruckRules, UncoveredEvent, UncoveredRules, UpgradeEvent, UpgradeOrder, UpgradeRules,
-    UpgradeTarget, WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules,
-    WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView,
+    MenderRules, MenderView, Mends, NestRules, Order, Outcome, PeopleRules, Phase, PileView, PowderRules, PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent, RoughRules, Rules, ScoutingEvent, ScoutingRules, ScrapEvent, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot, Specialist, SpecialistRules, StageEvent, StageOrder, StageRules, StoreEvent, StoreRules, StoreView, TaskKind, TruckEvent, TruckOrder, TruckRules, UncoveredEvent, UncoveredRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView, MortarEvent, MortarRules,
 };
 
 const RUNS: u64 = 48;
@@ -99,7 +91,10 @@ impl Random {
         let is_drill = works().any(|work| work.building == from && work.makes == "sulphur");
         let any = self.one_in(4);
         let shops = works().filter(|work| any || work.makes == "powder");
-        let to = self.id(shops.map(|work| work.building));
+        let placed = now.buildings.iter().flat_map(|all| &all.placed);
+        let mortars = placed.filter(|building| building.mortar.is_some());
+        let ends = shops.map(|work| work.building);
+        let to = self.id(ends.chain(mortars.map(|mortar| mortar.id)));
         let to_pad = self.one_in(if is_drill && now.menders.is_none() {
             8
         } else {
@@ -154,6 +149,7 @@ impl Random {
             let mut kinds = now.buildings.iter().flat_map(|all| &all.kinds);
             kinds.any(|one| one.kind == "ground_gun")
         };
+        let has_mortars = now.mortars.is_some();
         let has_masts = {
             let mut kinds = now.buildings.iter().flat_map(|all| &all.kinds);
             kinds.any(|one| one.mast.is_some())
@@ -177,6 +173,7 @@ impl Random {
             Some(_) if !has("sulphur") && self.one_in(2) => "sulphur_drill",
             Some(_) if !has("powder") && self.one_in(2) => "powder_workshop",
             _ if now.menders.is_some() && !has("sulphur") && self.one_in(2) => "sulphur_drill",
+            _ if has_mortars && self.one_in(3) => "mortar",
             _ if stores(now).is_some() && self.one_in(3) => "storehouse",
             _ if has_guns && self.one_in(2) => "ground_gun",
             _ if has_masts && self.one_in(3) => "watch_mast",
@@ -672,6 +669,9 @@ struct Reached {
     guns_moved: u32,
     guns_loaded: u32,
     guns_not_loaded: u32,
+    shells: u32,
+    shells_landed: u32,
+    mortars_empty: u32,
     charges_from_stores: u32,
     stores_lost: u32,
     belts_cut_by_explosions: u32,
@@ -1069,6 +1069,9 @@ fn with_stores(mut rules: Rules) -> Rules {
     // It must outlast every explosion.
     for gun in rules.guns.iter_mut().flat_map(|all| &mut all.guns) {
         gun.building.health = 400;
+    }
+    if let Some(mortar) = &mut rules.mortars {
+        mortar.building.health = 400;
     }
     // Long belts are cheap and everything is quick, so that there is something in those that break.
     let chains = rules.chains.as_mut().unwrap();
@@ -1811,6 +1814,10 @@ fn check_chains(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64
         })
     };
     let works = |id: u32| is.works.iter().any(|work| work.building == id);
+    let is_mortar = |id: u32| {
+        let mut placed = after.buildings.iter().flat_map(|all| &all.placed);
+        placed.any(|one| one.id == id && one.mortar.is_some())
+    };
     let keeps = |id: u32| stores(after).is_some_and(|all| all.iter().any(|one| one.building == id));
     for belt in &is.belts {
         let same = was.belts.iter().find(|other| other.id == belt.id);
@@ -1819,7 +1826,10 @@ fn check_chains(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64
             "seed {seed}: {belt:?}"
         );
         assert!(
-            works(belt.from) && belt.to.is_none_or(|id| works(id) || keeps(id)),
+            works(belt.from)
+                && belt
+                    .to
+                    .is_none_or(|id| works(id) || keeps(id) || is_mortar(id)),
             "{belt:?}"
         );
         let stands_still = !belt.cuts.is_empty() || belt.ready_at_step > after.step;
@@ -2133,6 +2143,11 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 BeaconEvent::BeaconUnanswered { .. } => reached.beacons_unanswered += 1,
                 BeaconEvent::BeaconDestroyed { .. } => reached.beacons_destroyed += 1,
             },
+            EventKind::Mortars(ref event) => match event {
+                MortarEvent::MortarFired { .. } => reached.shells += 1,
+                MortarEvent::ShellLanded { .. } => reached.shells_landed += 1,
+                MortarEvent::MortarEmpty { .. } => reached.mortars_empty += 1,
+            },
             EventKind::Guns(ref event) => match event {
                 GunEvent::BuildingSetUp { .. } => reached.guns_set_up += 1,
                 GunEvent::BuildingPacked { .. } => reached.guns_moved += 1,
@@ -2308,6 +2323,14 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
             goods_each: 1,
             damage_percent: 200,
         });
+        // The shipped one, but easy to pay, and it shoots more often.
+        let text = content("mortars").replacen("\"on\": false,", "", 1);
+        let mut mortars: MortarRules = serde_json::from_str(&text).unwrap();
+        (mortars.building.price.metal, mortars.setup_seconds) = (5, 3);
+        (mortars.nearest, mortars.reach) = (500, MAP_SIZE);
+        (mortars.shot_every_seconds, mortars.goods_each) = (2, 1);
+        mortars.goods = "sulphur".into();
+        rules.mortars = Some(mortars);
         if has_stores {
             rules = with_stores(rules);
             if seed % 4 == 1 {
@@ -2623,6 +2646,9 @@ fn random_orders_never_break_a_run() {
             && reached.guns_moved > 0
             && reached.guns_loaded > 0
             && reached.guns_not_loaded > 0
+            && reached.shells > 0
+            && reached.shells_landed > 0
+            && reached.mortars_empty > 0
             && reached.charges_from_stores > 0
             && reached.stores_lost > 0
             && reached.belts_cut_by_explosions > 0

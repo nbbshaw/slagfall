@@ -38,6 +38,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `waves/` | Waves of enemies that march on the pad: when they come, their way, and fighting them. `kinds.rs` says what else comes than marchers, off for now |
 | `guns/` | Guns against enemies: setting them up, moving them and shooting. New ones are just entries in `guns.json` |
 | `fighters/` | Machines the player buys to fight enemies, called guard rigs in the game: sending them, sheltering, mending and wrecks. Off for now |
+| `mortars/` | Mortars that throw shells at groups of enemies and take goods for each from a store that a belt fills. A crew sets them up by the code in `guns/`. Off for now |
 | `lasting/` | The upgrades that last from run to run. `record.rs` is what is kept between runs, and a run never looks at it: it is started with a `Carried`, as with a seed. Off for now |
 | `menders/` | Small drones that mend belts, guns or walls by themselves: looking for work, paying for it, sheltering and falling. Off for now |
 | `weather/` | Which falls have weather, and what it does. Only the cold snap comes today, because every run is on canyon land |

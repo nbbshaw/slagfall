@@ -15,7 +15,7 @@ const STORE: &str = "storehouse";
 const FAR: (i32, i32) = (44 * 256, 37 * 256);
 
 /// The shipped storehouse, but cheap, and full at 10 powder.
-fn with_stores(mut rules: Rules) -> Rules {
+pub(super) fn with_stores(mut rules: Rules) -> Rules {
     let shipped = content("stores").replace("\"on\": false,", "");
     let mut stores: StoreRules = serde_json::from_str(&shipped).unwrap();
     let kind = &mut stores.kinds[0];
@@ -24,7 +24,7 @@ fn with_stores(mut rules: Rules) -> Rules {
     rules
 }
 
-fn store_rules(rules: &mut Rules) -> &mut StoreRules {
+pub(super) fn store_rules(rules: &mut Rules) -> &mut StoreRules {
     rules.stores.as_mut().unwrap()
 }
 

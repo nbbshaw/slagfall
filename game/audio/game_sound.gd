@@ -267,6 +267,12 @@ static func sound_for(event: Dictionary) -> String:
 			return "building_broken" if event.crew == null else "building_removed"
 		"gun_fired":
 			return "gun_fired_loaded" if event.get("loaded", false) else "gun_fired"
+		"mortar_fired":
+			return "gun_fired_loaded"
+		"shell_landed":
+			return "charge_used"  # Powder that goes off on the ground.
+		"mortar_empty":
+			return "gun_not_loaded"
 		"hive_hurt_crew":
 			return "" if event.health > 0 else "crew_down"
 		"person_joined", "level_bought":

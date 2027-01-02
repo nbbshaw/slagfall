@@ -24,8 +24,8 @@ use crate::weather::Weather;
 use crate::{
     Rules, Sim, beacon, blueprints, buildings, carry, chains, charges, clock, crews, falls,
     fetching, fighters, guns, hiring, lasting, lengths, levels, loss, machines, masts, menders,
-    opponents, pad, people, power, questions, roads, salvage, scouting, settled, shields, stages,
-    stores, trucks, upgrades, walls, waves, weather,
+    mortars, opponents, pad, people, power, questions, roads, salvage, scouting, settled, shields,
+    stages, stores, trucks, upgrades, walls, waves, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -169,6 +169,7 @@ impl Sim {
             levels,
             guns,
             fighters: fighters_state,
+            mortars: mortars_state,
             lasting: lasting_state,
             masts,
             menders: menders_state,
@@ -324,6 +325,9 @@ impl Sim {
             let rules = &rules.fighters;
             write(&mut out, "fighters", fighters::VERSION, rules, state);
         }
+        if let Some(state) = mortars_state {
+            write(&mut out, "mortars", mortars::VERSION, &rules.mortars, state);
+        }
         if let Some(kinds) = &rules.enemies {
             write(&mut out, "enemies", waves::KINDS_VERSION, kinds, &());
         }
@@ -417,6 +421,8 @@ impl Sim {
         let (level_rules, levels) = read_if_there(&mut saved, "levels", levels::VERSION)?.unzip();
         let (fighter_rules, fighters) =
             read_if_there(&mut saved, "fighters", fighters::VERSION)?.unzip();
+        let (mortar_rules, mortars) =
+            read_if_there(&mut saved, "mortars", mortars::VERSION)?.unzip();
         let (lasting_rules, lasting) =
             read_if_there(&mut saved, "lasting", lasting::VERSION)?.unzip();
         let (mender_rules, menders) =
@@ -463,6 +469,7 @@ impl Sim {
                 lengths,
                 stores: store_rules,
                 fighters: fighter_rules,
+                mortars: mortar_rules,
                 enemies: kinds,
                 lasting: lasting_rules,
                 masts: mast_rules,
@@ -502,6 +509,7 @@ impl Sim {
             levels,
             guns,
             fighters,
+            mortars,
             lasting,
             masts,
             menders,
@@ -543,6 +551,7 @@ impl Sim {
         self.check_saved_roads()?;
         self.check_saved_trucks()?;
         self.check_saved_guns()?;
+        self.check_saved_mortars()?;
         self.check_saved_masts()?;
         self.check_saved_charges()?;
         self.check_saved_loads()?;
@@ -673,6 +682,7 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "lengths" => lengths::VERSION,
         "stores" => stores::VERSION,
         "fighters" => fighters::VERSION,
+        "mortars" => mortars::VERSION,
         "enemies" => waves::KINDS_VERSION,
         "lasting" => lasting::VERSION,
         "menders" => menders::VERSION,

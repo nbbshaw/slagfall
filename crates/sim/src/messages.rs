@@ -21,6 +21,7 @@ use crate::loss::{LossEvent, LossOrder, MemorialView};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
 use crate::masts::MastSight;
 use crate::menders::{MenderEvent, MenderOrder, MendersView};
+use crate::mortars::{MortarEvent, MortarsView};
 use crate::opponents::{HiveEvent, HiveOrder, HiveView};
 use crate::people::{PeopleEvent, PersonView};
 use crate::power::{PowerEvent, PowerView};
@@ -363,6 +364,8 @@ pub enum EventKind {
     #[serde(untagged)]
     Menders(MenderEvent),
     #[serde(untagged)]
+    Mortars(MortarEvent),
+    #[serde(untagged)]
     Rough(RoughEvent),
     #[serde(untagged)]
     Stores(StoreEvent),
@@ -689,6 +692,9 @@ pub struct Snapshot {
     /// `None` while fighters are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fighters: Option<FightersView>,
+    /// `None` while mortars are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mortars: Option<MortarsView>,
     /// `None` while lasting upgrades are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lasting: Option<LastingView>,

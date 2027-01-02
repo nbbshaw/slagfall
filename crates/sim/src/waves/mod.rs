@@ -393,6 +393,7 @@ impl Sim {
                     told_to_stay: None,
                 });
             }
+            self.mortars_meet_wave();
             self.tell_of_wave(WaveEvent::WaveStarted {
                 fall,
                 timing: starts,
@@ -466,6 +467,11 @@ impl Sim {
     fn numbers(&self, kind: EnemyKind) -> Option<&EnemyRules> {
         let marcher = self.rules.waves.as_ref().map(|rules| &rules.marcher);
         self.kind(kind).map(|rules| &rules.numbers).or(marcher)
+    }
+
+    fn speed(&self, kind: EnemyKind) -> u32 {
+        let numbers = self.numbers(kind);
+        numbers.map_or(0, |numbers| numbers.speed_per_second)
     }
 
     fn ignores(&self, kind: EnemyKind, target: EnemyTarget) -> bool {
@@ -641,19 +647,13 @@ impl Sim {
         if self.are_stopped() {
             return;
         }
-        let speed = |enemy: &Enemy| {
-            let numbers = self.numbers(enemy.kind);
-            numbers.map_or(0, |numbers| numbers.speed_per_second)
-        };
         let route = self.wave_route();
         let walking = self.waves.iter().flat_map(|waves| &waves.enemies);
         let moved: Vec<(u32, u32, Point)> = walking
-            .filter(|enemy| !self.at_pad(enemy.at(route)))
-            .filter(|enemy| self.held_by_wall(enemy, route).is_none())
-            .filter(|enemy| self.held_by_fighter(enemy.kind, enemy.at(route)).is_none())
+            .filter(|enemy| !self.stands(enemy, route))
             .map(|enemy| {
                 let further = Enemy {
-                    walked: enemy.walked + speed(enemy),
+                    walked: enemy.walked + self.speed(enemy.kind),
                     ..enemy.clone()
                 };
                 (enemy.id, further.walked, further.at(route))
@@ -791,6 +791,40 @@ impl Sim {
         let route = self.wave_route();
         let enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
         enemies.map(|enemy| (enemy.id, enemy.at(route))).collect()
+    }
+
+    /// Where each enemy that the player sees will be after so many steps, if nothing changes.
+    pub(crate) fn seen_enemies_after(&self, steps: u32) -> Vec<Point> {
+        let (route, are_stopped) = (self.wave_route(), self.are_stopped());
+        let enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
+        let seen = enemies.filter(|enemy| enemy.sight == Sight::Shown);
+        seen.map(|enemy| {
+            let mut enemy = enemy.clone();
+            let speed = self.speed(enemy.kind);
+            for _ in 0..steps {
+                if are_stopped || self.stands(&enemy, route) {
+                    break;
+                }
+                enemy.walked += speed;
+            }
+            enemy.at(route)
+        })
+        .collect()
+    }
+
+    /// Whether it is where it stays for now: at the pad, or at a wall or a fighter that holds
+    /// it up.
+    fn stands(&self, enemy: &Enemy, route: &[Point]) -> bool {
+        let at = enemy.at(route);
+        self.at_pad(at)
+            || self.held_by_wall(enemy, route).is_some()
+            || self.held_by_fighter(enemy.kind, at).is_some()
+    }
+
+    pub(crate) fn enemies_within(&self, reach: i32, at: Point) -> Vec<u32> {
+        let enemies = self.enemies_at().into_iter();
+        let near = enemies.filter(|(_, enemy)| at.within(reach, *enemy));
+        near.map(|(id, _)| id).collect()
     }
 
     /// Each hits one thing: the wall that holds it up, or else the nearest fighter, or else the pad
@@ -1023,11 +1057,9 @@ impl Sim {
     /// Those that this slag hurts.
     fn enemies_under(&self, zone: &Zone) -> Vec<u32> {
         let blast = zone.size as i32 * self.rules.falls.blast_radius_per_size;
-        let enemies = self.enemies_at().into_iter();
-        let near = enemies.filter(|&(id, at)| {
-            at.within(blast, zone.lands_at) && self.slag_damage(zone, self.enemy(id).kind) > 0
-        });
-        near.map(|(id, _)| id).collect()
+        let mut near = self.enemies_within(blast, zone.lands_at);
+        near.retain(|&id| self.slag_damage(zone, self.enemy(id).kind) > 0);
+        near
     }
 
     /// Until when this phase goes on if a wave is not beaten earlier. Calm waits for that, and so

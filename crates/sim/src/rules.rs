@@ -29,6 +29,7 @@ use crate::loss::LossRules;
 use crate::machines::MachineRules;
 use crate::masts::MastRules;
 use crate::menders::MenderRules;
+use crate::mortars::MortarRules;
 use crate::opponents::HiveRules;
 use crate::pad::PadRules;
 use crate::people::PeopleRules;
@@ -119,6 +120,9 @@ pub struct Rules {
     /// Needs waves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fighters: Option<FighterRules>,
+    /// Needs buildings, waves and chains.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mortars: Option<MortarRules>,
     /// Kinds of enemies besides the marcher. Needs waves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enemies: Option<EnemyKindsRules>,
@@ -173,6 +177,7 @@ impl Rules {
         "lengths",
         "stores",
         "fighters",
+        "mortars",
         "enemies",
         "lasting",
         "masts",
@@ -219,6 +224,7 @@ impl Rules {
             lengths: from_file("lengths", &read)?,
             stores: from_file("stores", &read)?,
             fighters: from_file("fighters", &read)?,
+            mortars: from_file("mortars", &read)?,
             enemies: from_file("enemies", &read)?,
             lasting: from_file("lasting", &read)?,
             masts: from_file("masts", &read)?,
@@ -307,6 +313,7 @@ impl Rules {
                 self.waves.as_ref().map_or(Ok(()), WaveRules::check),
             ),
             ("guns", self.check_guns()),
+            ("mortars", self.check_mortars()),
             ("stores", self.check_stores()),
             ("masts", self.check_masts()),
             (
@@ -399,21 +406,36 @@ impl Rules {
         )
     }
 
+    fn check_mortars(&self) -> Result<(), String> {
+        let Some(mortars) = &self.mortars else {
+            return Ok(());
+        };
+        let mut others = self.names_with_guns_and_stores();
+        if let (Some(others), Some(masts)) = (&mut others, &self.masts) {
+            others.extend(masts.masts.iter().map(|kind| kind.building.name.as_str()));
+        }
+        mortars.check(others, self.waves.is_some(), self.chains.as_ref())
+    }
+
     fn check_masts(&self) -> Result<(), String> {
         let Some(masts) = &self.masts else {
             return Ok(());
         };
-        let mut others = self.names_with_generators();
-        if let (Some(others), Some(guns)) = (&mut others, &self.guns) {
-            others.extend(guns.guns.iter().map(|kind| kind.building.name.as_str()));
-        }
-        if let (Some(others), Some(stores)) = (&mut others, &self.stores) {
-            others.extend(stores.kinds.iter().map(|kind| kind.building.name.as_str()));
-        }
-        masts.check(others, self.falls.rough.as_ref())
+        masts.check(self.names_with_guns_and_stores(), self.falls.rough.as_ref())
     }
 
-    /// Every kind of building but the guns, storehouses and masts. `None` while buildings are off.
+    /// Every kind of building but the masts and the mortar. `None` while buildings are off.
+    fn names_with_guns_and_stores(&self) -> Option<Vec<&str>> {
+        let mut names = self.names_with_generators()?;
+        let guns = self.guns.iter().flat_map(|all| &all.guns);
+        names.extend(guns.map(|kind| kind.building.name.as_str()));
+        let stores = self.stores.iter().flat_map(|all| &all.kinds);
+        names.extend(stores.map(|kind| kind.building.name.as_str()));
+        Some(names)
+    }
+
+    /// Every kind of building but the guns, storehouses, masts and the mortar. `None` while
+    /// buildings are off.
     fn names_with_generators(&self) -> Option<Vec<&str>> {
         let mut names = self.building_names()?;
         let generators = self.power.iter().flat_map(|all| &all.generators);
@@ -421,7 +443,7 @@ impl Rules {
         Some(names)
     }
 
-    /// Every kind of building but the generators, guns, storehouses and masts. `None`
+    /// Every kind of building but the generators, guns, storehouses, masts and the mortar. `None`
     /// while buildings are off.
     pub(crate) fn building_names(&self) -> Option<Vec<&str>> {
         let plain = self.buildings.as_ref()?.kinds.iter();

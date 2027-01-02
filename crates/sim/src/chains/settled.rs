@@ -17,6 +17,10 @@ impl Chains {
             let trickle = self.flows.set_trickle(work.flow, trickle_percent);
             trickle.expect("the rules are checked");
         }
+        for magazine in &self.magazines {
+            let done = self.flows.set_stopped(magazine.flow, false);
+            done.expect(KNOWN);
+        }
         for store in &self.stores {
             self.flows.set_stopped(store.flow, false).expect(KNOWN);
         }
@@ -157,6 +161,23 @@ impl Chains {
                     })
                     && flows.working(place.flow) != Ok(Working::Stopped),
                 "a drill or workshop",
+            )?;
+        }
+        for (index, place) in self.magazines.iter().enumerate() {
+            let mut others = self.magazines[..index].iter();
+            let mut works = self.works.iter();
+            let mut stores = self.stores.iter();
+            let mut goods = rules.goods.iter().map(|name| rules.good(name));
+            ensure(
+                place.flow != self.pad
+                    && !others
+                        .any(|other| other.building >= place.building || other.flow == place.flow)
+                    && !works.any(|work| work.building == place.building)
+                    && !stores
+                        .any(|store| store.building == place.building || store.flow == place.flow)
+                    && goods.any(|good| flows.is_store(place.flow, &[good]))
+                    && flows.working(place.flow) != Ok(Working::Stopped),
+                "a magazine",
             )?;
         }
         ensure(self.stores_are_apart(), "two storehouses")?;

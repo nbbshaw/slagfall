@@ -46,11 +46,11 @@ fn calm_with_metal(rules: Rules) -> Sim {
     sim
 }
 
-fn set_up(crew: u32, building: u32) -> Order {
+pub(super) fn set_up(crew: u32, building: u32) -> Order {
     Order::Guns(GunOrder::SetUpBuilding { crew, building })
 }
 
-fn move_gun(crew: u32, building: u32, (x, y): (i32, i32)) -> Order {
+pub(super) fn move_gun(crew: u32, building: u32, (x, y): (i32, i32)) -> Order {
     Order::Guns(GunOrder::MoveBuilding {
         crew,
         building,
@@ -76,7 +76,7 @@ fn told(events: &[Event]) -> Vec<(u32, GunEvent)> {
     only.collect()
 }
 
-fn finished(events: &[Event]) -> Vec<(u32, FinishedReason)> {
+pub(super) fn finished(events: &[Event]) -> Vec<(u32, FinishedReason)> {
     let only = events.iter().filter_map(|event| match event.kind {
         EventKind::CrewFinished { crew, reason, .. } => Some((crew, reason)),
         _ => None,
@@ -90,7 +90,7 @@ fn refused(reason: RefusedReason) -> Vec<EventKind> {
 
 /// This part of the way along the last straight line to the pad, in percent, and moved aside by
 /// so many units.
-fn beside_the_way(sim: &Sim, percent: i32, aside: f64) -> (i32, i32) {
+pub(super) fn beside_the_way(sim: &Sim, percent: i32, aside: f64) -> (i32, i32) {
     let route = waves(sim).here.unwrap().route;
     let (from, to) = (&route[route.len() - 2], &route[route.len() - 1]);
     let (dx, dy) = (f64::from(to.x - from.x), f64::from(to.y - from.y));
@@ -581,14 +581,14 @@ fn removing_or_moving_a_gun_ends_the_work_on_it() {
 }
 
 /// Crews see far enough to place a gun, but the gun sees hardly further than its own walls.
-fn rules_with_guns_in_fog() -> Rules {
+pub(super) fn rules_with_guns_in_fog() -> Rules {
     let mut rules = with_fog_of_war(rules_with_guns(), 3);
     rules.scouting.as_mut().unwrap().building_sight = 1;
     rules
 }
 
 /// Sends a crew there and home again, because nothing can be placed on ground nobody has seen.
-fn look_at(sim: &mut Sim, (x, y): (i32, i32)) {
+pub(super) fn look_at(sim: &mut Sim, (x, y): (i32, i32)) {
     give(sim, Order::MoveCrew { crew: 1, x, y });
     run(sim, STEPS_PER_SECOND);
     give(sim, Order::ShelterCrew { crew: 1 });
@@ -694,7 +694,7 @@ fn powder_rules(rules: &mut Rules) -> &mut PowderRules {
 }
 
 /// The calm of the first wave begins, and the pad is full of powder. Buildings 1 and 2 make it.
-fn calm_with_powder(rules: Rules) -> Sim {
+pub(super) fn calm_with_powder(rules: Rules) -> Sim {
     let mut sim = whole_line(rules);
     until(&mut sim, |now| now.fall == 3);
     assert_eq!(in_store(&sim), 20);
@@ -712,11 +712,11 @@ fn calm_with_powder(rules: Rules) -> Sim {
     sim
 }
 
-fn in_store(sim: &Sim) -> u32 {
+pub(super) fn in_store(sim: &Sim) -> u32 {
     chains(sim).pad[0].count
 }
 
-fn set_powder(building: u32, on: bool) -> Order {
+pub(super) fn set_powder(building: u32, on: bool) -> Order {
     Order::Guns(GunOrder::SetGunPowder { building, on })
 }
 
@@ -736,7 +736,7 @@ fn loads(events: &[Event]) -> Vec<(u32, u32, bool)> {
     only.collect()
 }
 
-fn sets_off(sim: &Sim) -> u32 {
+pub(super) fn sets_off(sim: &Sim) -> u32 {
     let wave = waves(sim).here.unwrap();
     assert_eq!(wave.to_come, wave.count, "nobody has set off");
     let after = sim.snapshot().waves.unwrap();

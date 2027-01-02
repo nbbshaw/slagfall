@@ -1548,6 +1548,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             "powder_workshop",
             "power_generator",
             "ground_gun",
+            "mortar",
             "watch_mast",
         ];
         let kind = kinds[random.below(7) as usize].to_owned();
@@ -2145,6 +2146,68 @@ fn a_save_with_impossible_fighters_is_refused() {
         ("fighters are off", &driving, "", Value::Null),
     ] {
         assert!(!with(save, path, value), "{what}");
+    }
+}
+
+/// Each change makes a good save say something about mortars that no run can.
+#[test]
+fn a_save_with_impossible_mortars_is_refused() {
+    let replay = recordings().find(|r| r.rules.mortars.is_some()).unwrap();
+    let mut flying = None;
+    replay
+        .watch(|sim, _| {
+            let shells = sim.snapshot().mortars.unwrap().shells;
+            if flying.is_none() && !shells.is_empty() {
+                flying = Some(body(sim));
+            }
+        })
+        .unwrap();
+    let flying = flying.unwrap();
+    let loads = |save: &Value| load(&with_header(&save.to_string(), BUILD)).is_ok();
+    assert!(loads(&flying));
+    let step = flying["clock"]["state"]["step"].as_u64().unwrap();
+    for (what, path, value) in [
+        ("set up twice", "/mortars/0/set_up", 3.into()),
+        ("no such building", "/mortars/0/building", 9.into()),
+        (
+            "loaded too late",
+            "/mortars/0/loaded_on_step",
+            (step + 21).into(),
+        ),
+        ("a mortar is missing", "/mortars", Value::Array(vec![])),
+        ("landed already", "/shells/0/lands_on_step", step.into()),
+        (
+            "lands too late",
+            "/shells/0/lands_on_step",
+            (step + 11).into(),
+        ),
+        ("off the map", "/shells/0/at/x", (-1).into()),
+        ("mortars are off", "", Value::Null),
+    ] {
+        let mut save = flying.clone();
+        let path = format!("/mortars/state{path}");
+        *save.pointer_mut(&path).expect(&path) = value;
+        assert!(!loads(&save), "{what}");
+    }
+    let flow = flying["chains"]["state"]["magazines"][0]["flow"].clone();
+    for (what, path, value) in [
+        ("no magazine", "/magazines", Value::Array(vec![])),
+        ("of no mortar", "/magazines/0/building", 2.into()),
+        (
+            "the store of the pad",
+            "/magazines/0/flow",
+            flying["chains"]["state"]["pad"].clone(),
+        ),
+        (
+            "it takes nothing",
+            &format!("/flows/sites/{flow}/stopped"),
+            true.into(),
+        ),
+    ] {
+        let mut save = flying.clone();
+        let path = format!("/chains/state{path}");
+        *save.pointer_mut(&path).expect(&path) = value;
+        assert!(!loads(&save), "{what}");
     }
 }
 
