@@ -219,7 +219,7 @@
   {"id": "comms.crew.rations_delivered.3", "speaker": "crew", "events": ["rations_delivered"], "priority": 3, "archetype": "unbothered", "biome": null, "world_bubble": true},
   {"id": "comms.crew.wave_started.1", "speaker": "crew", "events": ["wave_started"], "priority": 3, "archetype": "any", "biome": null, "world_bubble": true},
   {"id": "comms.crew.wave_started.2", "speaker": "crew", "events": ["wave_started"], "priority": 3, "archetype": "veteran", "biome": null, "world_bubble": true},
-  {"id": "comms.crew.wave_started.3", "speaker": "crew", "events": ["wave_started"], "priority": 3, "archetype": "rookie", "biome": null, "world_bubble": true},
+  {"id": "comms.crew.wave_started.3", "speaker": "crew", "events": ["wave_started"], "priority": 3, "archetype": "rookie", "biome": null, "world_bubble": true, "waits_for": "Waves are machines. Animals come only with the hive, which is off."},
   {"id": "comms.crew.gun_loaded.1", "speaker": "crew", "events": ["gun_loaded"], "priority": 3, "archetype": "any", "biome": null, "world_bubble": true},
   {"id": "comms.crew.gun_loaded.2", "speaker": "crew", "events": ["gun_loaded"], "priority": 3, "archetype": "sarcastic", "biome": null, "world_bubble": true},
   {"id": "comms.crew.gun_not_loaded.1", "speaker": "crew", "events": ["gun_not_loaded"], "priority": 3, "archetype": "any", "biome": null, "world_bubble": true},
