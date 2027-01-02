@@ -49,6 +49,7 @@ const SILENT: Array[String] = [
 	"shoved_enemy_wrecked",  # Comes with "enemy_wrecked", which is heard.
 	"store_lost",  # The building that breaks and the powder that blows up are heard.
 	"zone_exact",  # Up to fifteen in a fall. "crew_in_zone" is heard when one matters to a crew.
+	"zone_narrowed",  # Up to three for each zone. The map shows the area move.
 	"fighter_in_zone",  # A mark on the rig shows it. The bell is for crews.
 	# No sounds of their own yet. All are off for now. The first and third come with slag or a hit that
 	# is heard, and the last with the start of calm. Nothing is heard with the second while crews

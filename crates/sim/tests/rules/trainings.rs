@@ -35,6 +35,7 @@ pub(super) fn with_trainings(mut rules: Rules) -> Rules {
         first_fall: 1,
         radius: 1536,
         exact_seconds: EXACT / STEPS_PER_SECOND,
+        narrows: None,
     });
     rules
 }

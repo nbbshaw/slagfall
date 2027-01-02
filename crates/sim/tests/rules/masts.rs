@@ -19,6 +19,7 @@ pub(super) fn mast_rules() -> Rules {
         first_fall: 1,
         radius: 1536,
         exact_seconds: USUAL / STEPS_PER_SECOND,
+        narrows: None,
     });
     let mut building = rules.buildings.as_ref().unwrap().kinds[0].clone();
     building.name = NAME.into();

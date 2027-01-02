@@ -26,17 +26,17 @@ use slagfall_sim::{
     LevelRules, LobberEvent, LobberRules, LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent,
     MachineOrder, MachineRules, MapRules, MastRules, MenderEvent, MenderHomeReason, MenderJob,
     MenderOrder, MenderRules, MenderView, Mends, MineEvent, MineOrder, MineRules, MortarEvent,
-    MortarRules, NestRules, Order, Outcome, Pay, PeopleRules, Phase, PileView, PowderRules,
-    PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder,
-    QuestionRules, RamEvent, RamOrder, RamRules, RamView, RefusedReason, RegionWeather, RoadEvent,
-    RoadOrder, RoadRules, RoughEvent, RoughRules, Rules, ScoutingEvent, ScoutingRules, ScrapEvent,
-    ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot, Specialist, SpecialistRules,
-    SplitRules, StageEvent, StageOrder, StageRules, StoreEvent, StoreRules, StoreView,
-    SupplyCommand, SupplyEvent, SupplyOrderRules, SupplyReward, TaskKind, Training, TrainingEvent,
-    TrainingOrder, TrainingRules, TruckEvent, TruckOrder, TruckRules, UncoveredEvent,
-    UncoveredRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, UpgradesView,
-    VentEvent, VentRules, WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent,
-    WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView,
+    MortarRules, NarrowRules, NestRules, Order, Outcome, Pay, PeopleRules, Phase, PileView,
+    PowderRules, PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent,
+    QuestionOrder, QuestionRules, RamEvent, RamOrder, RamRules, RamView, RefusedReason,
+    RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent, RoughRules, Rules, ScoutingEvent,
+    ScoutingRules, ScrapEvent, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot,
+    Specialist, SpecialistRules, SplitRules, StageEvent, StageOrder, StageRules, StoreEvent,
+    StoreRules, StoreView, SupplyCommand, SupplyEvent, SupplyOrderRules, SupplyReward, TaskKind,
+    Training, TrainingEvent, TrainingOrder, TrainingRules, TruckEvent, TruckOrder, TruckRules,
+    UncoveredEvent, UncoveredRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget,
+    UpgradesView, VentEvent, VentRules, WallEvent, WallOrder, WallRules, WallView, WatcherRules,
+    WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -805,6 +805,7 @@ struct Reached {
     dusted_and_cooled: u32,
     landed_in_a_gale: u32,
     zones_exact: u32,
+    zones_narrowed: u32,
     zones_exact_by_mast: u32,
     scrap_left: u32,
     metal_uncovered: u32,
@@ -2415,6 +2416,16 @@ fn check_fall(falling: &mut Falling, events: &[Event], seed: u64) {
                 waiting.insert(zone.zone, (zone.likely_size, 1));
                 *left = left.map(|left| left + i64::from(zone.likely_size));
             }
+            EventKind::Rough(RoughEvent::ZoneNarrowed(zone)) => {
+                let area = places.insert(zone.zone, zone.clone()).unwrap();
+                assert!(area.rough && zone.rough, "seed {seed}: {area:?} {event:?}");
+                let room = i64::from(area.radius - zone.radius);
+                let (dx, dy) = (i64::from(area.x - zone.x), i64::from(area.y - zone.y));
+                assert!(
+                    room > 0 && dx * dx + dy * dy <= room * room,
+                    "seed {seed}: {area:?} {event:?}"
+                );
+            }
             EventKind::Rough(RoughEvent::ZoneExact(zone)) => {
                 let area = places.insert(zone.zone, zone.clone()).unwrap();
                 assert!(area.rough && !zone.rough, "seed {seed}: {area:?} {event:?}");
@@ -2513,6 +2524,7 @@ fn check_fall(falling: &mut Falling, events: &[Event], seed: u64) {
 fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
     for event in events {
         match event.kind {
+            EventKind::Rough(RoughEvent::ZoneNarrowed(_)) => reached.zones_narrowed += 1,
             EventKind::Rough(RoughEvent::ZoneExact(ref zone)) => {
                 reached.zones_exact += 1;
                 reached.zones_exact_by_mast += u32::from(zone.by_mast.is_some());
@@ -2993,6 +3005,12 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
             first_fall: 1 + (seed % 5) as u32,
             radius: 1_536,
             exact_seconds: 10,
+            // In half of them the area also narrows.
+            narrows: (seed / 5).is_multiple_of(2).then_some(NarrowRules {
+                radius: 2_048,
+                from_seconds: 30,
+                every_seconds: 5,
+            }),
         });
         if rules.buildings.is_some() {
             rules.masts = Some(cheap_masts());
@@ -3297,6 +3315,7 @@ fn random_orders_never_break_a_run() {
             && reached.dusted_and_cooled > 0
             && reached.landed_in_a_gale > 0
             && reached.zones_exact > 0
+            && reached.zones_narrowed > 0
             && reached.zones_exact_by_mast > 0
             && reached.scrap_left > 0
             && reached.metal_uncovered > 0

@@ -218,6 +218,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":900,"type":"shelter_alone_set","on":false}
 {"step":1500,"type":"phase_started","phase":"warning","fall":1,"ends_at_step":1950}
 {"step":261,"type":"zone_exact","zone":3,"x":8292,"y":10122,"radius":768,"likely_size":2,"blast_radius":1024,"lands_at_step":361}
+{"step":111,"type":"zone_narrowed","zone":3,"x":7719,"y":10540,"radius":1728,"likely_size":2,"blast_radius":1024,"rough":true}
 {"step":261,"type":"crew_in_zone","crew":2,"zone":3,"x":8100,"y":9800,"lands_at_step":361}
 {"step":1750,"type":"fall_announced","fall":2,"kind":"hammer","total_size":10,"pieces":3,"then":"shower"}
 {"step":356,"type":"scrap_left","shield":1,"pile":11,"x":9472,"y":8320,"metal":6}
@@ -436,6 +437,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `fall_announced` | Only when falls come in kinds. As calm begins, what is known about the coming fall. The first calm has no event, because the game starts in it, but the snapshot says the same. See "Kinds of fall". |
 | `zone_forecast` | One for each landing zone, as the warning starts. With scouting, a hidden zone has none until it comes into view or could harm something of the player's, their lost property or a site they have found, which can be later in the warning or during the fall. `x` and `y` are the centre. The slag lands within `radius` of it, and hurts crews within `blast_radius` of where it lands if it is the likely size. So a crew is out of reach beyond the two added together, unless the slag turns out larger. In a gale it also has `drifts_to`, and slag lands within `radius` of some place on the straight line from the centre to there. Then measure both from the nearest place on that line. |
 | `zone_exact` | Only when zones start out rough. A zone that the player knows as a rough area now shows exactly where it is. It has the fields of `zone_forecast`, and takes the place of the area. See "Rough landing zones". |
+| `zone_narrowed` | Only when rough zones narrow. A rough area has moved and become smaller. It has the fields of `zone_forecast`, still with `"rough":true`, and takes the place of the area before, which held all of it. See "Rough landing zones". |
 | `crew_in_zone` | Only when zones start out rough. Right after an exact zone shows, one for each crew that slag of the likely size could hurt where it is now. Crews in the shelter, in a machine site or under a working shield have none. `x` and `y` are the crew's place. |
 | `slag_landed` | Slag reached the ground and became `pile`. It lands somewhere inside its zone, or downwind of it in a gale, and may be one size away from the forecast. The sizes always add up to the forecast total. In a dust storm neither holds: the forecast is then only the most it can be. |
 | `slag_landed_unseen` | Only with scouting. Slag from a hidden zone came down on ground nobody has seen. There is no `slag_landed` for it, and nothing says where it lies or how large it is. Slag that hits an enemy the player sees counts as seen when it lands, so it sends `slag_landed` instead, though its zone stayed hidden until then. |
@@ -1122,6 +1124,15 @@ From the start of calm until the last piece is down, the snapshot holds `next_fa
 From the fall `first_fall` on, a landing zone first shows as a rough area: in `zone_forecast` and in `zones` it has `"rough":true`, and `x`, `y` and `radius` are those of the area. The whole zone lies somewhere in it, and not always in the middle. Its slag then does harm up to `blast_radius` beyond that, as for any zone, and in a gale `drifts_to` counts from the middle of the area. An area may reach past the edge of the map.
 
 `exact_seconds` before its own slag lands, each zone becomes exact. `zone_exact` tells so, `rough` is gone, and `lands_at_step` says when the slag comes down. Falls before `first_fall` have neither field. Slag that a beacon called has neither too: it shows exactly as the fall begins.
+
+With `narrows` on (off for now), the area starts at its own `radius`, in place of the one above. From `from_seconds` before the zone's own slag lands, it narrows every `every_seconds`, the first time that long after, until the zone is exact. Each time `zone_narrowed` tells so, and `x`, `y`, `radius` and `drifts_to` are new, also in `zones`.
+
+- Each area lies wholly inside the one before, in a gale too. So a place that was out of reach stays out of reach, and a screen can glide from one to the next: everything on the way still holds the zone.
+- The middle moves each time. The zone is as likely in one part of the first area as in any other, except at the edge of the map.
+- Each area goes by its own slag, so of two that were forecast together, the smaller one lands first. `lands_at_step` still comes only with the exact zone.
+- One that comes into view later, or is forecast later than `from_seconds` before it lands, shows at once as it is at that moment, and its next change comes at the usual time.
+- Where the middle of the area counts for a mast, it is the one of that moment. So a zone can come into a mast's reach as it narrows, and is then exact at once, without `zone_narrowed`. It can also leave the reach before the mast would have made it exact.
+- Checked twice and a beacon's call end it, as they end the rough area.
 
 Near a watch mast, a zone becomes exact sooner, by the mast's own `exact_seconds`, and everything else is the same: one `zone_exact`, and `lands_at_step` from then on. The middle of the rough area decides which zones are near, never the real place, so a screen can mark them beforehand. If a mast is finished or repaired later than that, the zone becomes exact at once. If a mast already sees a zone as the warning starts, its `zone_forecast` is exact, and no `zone_exact` follows. A mast does not uncover zones that scouting hides, and says nothing of them. One that it has made exact comes into view by its exact place, as any exact zone does, and no longer by the larger area.
 

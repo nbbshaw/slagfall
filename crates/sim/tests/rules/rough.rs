@@ -1,5 +1,7 @@
-use slagfall_sim::{BeaconEvent, BeaconOrder, GaleRules, RoughEvent, RoughRules, WeatherKind};
-use slagfall_sim::{Snapshot, ZoneView};
+use slagfall_sim::{
+    BeaconEvent, BeaconOrder, GaleRules, NarrowRules, RoughEvent, RoughRules, WeatherKind,
+};
+use slagfall_sim::{Land, Snapshot, ZoneView};
 
 use super::*;
 
@@ -11,6 +13,7 @@ fn with_rough(mut rules: Rules, first_fall: u32) -> Rules {
         first_fall,
         radius: ROUGH,
         exact_seconds: EXACT / STEPS_PER_SECOND,
+        narrows: None,
     });
     rules
 }
@@ -140,7 +143,10 @@ fn a_rough_area_never_lies_in_a_gale_or_to_scouts() {
     assert!(most_drift > 0);
     let (mut carried, mut shown) = (0, 0);
     for seed in 0..40 {
-        let mut rules = with_rough(rules(), 1);
+        let mut rules = match seed / 2 % 2 {
+            0 => with_rough(rules(), 1),
+            _ => with_narrows(rules(), 2048, 30, 5),
+        };
         rules.weather = Some(weather.clone());
         let weather = rules.weather.as_mut().unwrap();
         weather.regions.flat = vec![WeatherKind::Gale];
@@ -206,9 +212,13 @@ fn a_rough_area_never_lies_in_a_gale_or_to_scouts() {
     assert!(carried > 100 && shown > 80, "{carried} {shown}");
 }
 
+fn offset_in(zone: &ZoneView) -> i32 {
+    if zone.rough { zone.radius - 768 } else { 0 }
+}
+
 /// How much of the area where a zone may be is in reach of a beacon at `at`.
 fn share(at: (i32, i32), zone: &ZoneView, reach: i32) -> f64 {
-    let offset = if zone.rough { ROUGH - 768 } else { 0 };
+    let offset = offset_in(zone);
     let steps = (-8..=8).flat_map(|across| (-8..=8).map(move |along| (across, along)));
     let places: Vec<_> = steps.filter(|(a, b)| a * a + b * b <= 64).collect();
     let inside = places.iter().filter(|(a, b)| {
@@ -227,30 +237,35 @@ fn a_beacon_preview_gives_no_zone_away_and_is_never_wrong() {
     let (mut expected, mut came) = (0, 0);
     let mut compared = 0;
     for seed in 0..80 {
-        let mut rules = with_rough(rules(), 1);
+        let mut rules = match seed % 2 {
+            0 => with_rough(rules(), 1),
+            _ => with_narrows(rules(), 2048, 30, 5),
+        };
         rules.pad.health = 10_000;
         let own = rules.beacon.as_mut().unwrap();
         (own.metal_cost, own.reach) = (1, 1500);
         let beacon = rules.beacon.clone().unwrap();
         let mut sim = start(seed, rules);
         give(&mut sim, Order::Gather { crew: 1, pile: 1 });
-        run(&mut sim, WARNING_AT + 10);
+        // Later the areas differ in size, if they narrow.
+        run(&mut sim, WARNING_AT + 10 + 60 * (seed as u32 / 2 % 4));
         let now = sim.snapshot();
         for probe in 0..40 {
             let (x, y) = (5_000 + 1_000 * (probe % 7), 5_000 + 1_000 * (probe / 7));
             let call = sim.beacon_spot(x, y).unwrap().call;
-            let offset = ROUGH - 768;
-            let reaches = |zone: &ZoneView, reach: i32| {
-                zone.likely_size <= beacon.hold && within((x, y), (zone.x, zone.y), reach)
+            let reaches = |zone: &ZoneView, sign: i32| {
+                let reach = beacon.reach + sign * offset_in(zone);
+                let in_reach = reach >= 0 && within((x, y), (zone.x, zone.y), reach);
+                zone.likely_size <= beacon.hold && in_reach
             };
-            let near = |reach| {
-                let near = now.zones.iter().filter(move |zone| reaches(zone, reach));
+            let near = |sign| {
+                let near = now.zones.iter().filter(move |zone| reaches(zone, sign));
                 near.map(|zone| zone.zone).collect::<Vec<_>>()
             };
             let mut all = [call.takes.clone(), call.may_take.clone()].concat();
             all.sort_unstable();
-            assert_eq!(all, near(beacon.reach + offset), "seed {seed}");
-            let certain = near(beacon.reach - offset);
+            assert_eq!(all, near(1), "seed {seed}");
+            let certain = near(-1);
             assert!(call.takes.iter().all(|zone| certain.contains(zone)));
             let size = |ids: &[u32]| -> u32 {
                 let of = |id: &u32| zone(&now, *id).unwrap().likely_size;
@@ -389,4 +404,149 @@ fn rough_areas_out_of_range_are_refused() {
     for (name, value) in [("first_fall", 0), ("radius", 768), ("exact_seconds", 0)] {
         assert!(refusal(name, value).unwrap().contains(name));
     }
+}
+
+fn with_narrows(rules: Rules, radius: i32, from_seconds: u32, every_seconds: u32) -> Rules {
+    let mut rules = with_rough(rules, 1);
+    rules.falls.rough.as_mut().unwrap().narrows = Some(NarrowRules {
+        radius,
+        from_seconds,
+        every_seconds,
+    });
+    rules
+}
+
+fn holds(outer: &ZoneView, inner: &ZoneView) -> bool {
+    let room = outer.radius - inner.radius;
+    within((outer.x, outer.y), (inner.x, inner.y), room)
+}
+
+/// Also with steps so small that rounding counts, and in a flare that makes zones smaller.
+#[test]
+fn an_area_narrows_in_steps_that_each_lie_inside_the_one_before() {
+    let mut changes = 0;
+    for (radius, from, every) in [(2048, 30, 5), (2048, 29, 1), (800, 29, 1), (8000, 20, 5)] {
+        for seed in 0..40 {
+            let mut rules = with_narrows(rules(), radius, from, every);
+            rules.pad.health = 10_000;
+            let mut sim = start(seed, rules);
+            let (mut plain, mut lands) = (Vec::new(), vec![0; 20]);
+            run(&mut sim, WARNING_AT);
+            let first = sim.snapshot().zones;
+            assert!(first.iter().all(|zone| zone.rough && zone.radius == radius));
+            let mut told: Vec<Vec<(u32, ZoneView)>> = vec![Vec::new(); first.len() + 1];
+            while sim.snapshot().phase != Phase::Salvage {
+                let before = sim.snapshot();
+                let events = sim.advance();
+                let now = sim.snapshot();
+                for event in &events {
+                    match &event.kind {
+                        EventKind::Rough(RoughEvent::ZoneNarrowed(view)) => {
+                            assert!(view.rough && view.lands_at_step.is_none());
+                            told[view.zone as usize].push((now.step, view.clone()));
+                        }
+                        EventKind::Rough(RoughEvent::ZoneExact(view)) => {
+                            lands[view.zone as usize] = view.lands_at_step.unwrap();
+                            plain.push(view.clone());
+                        }
+                        _ => continue,
+                    }
+                }
+                // The map changes only when an event says so, and always inwards.
+                for new in &now.zones {
+                    let old = zone(&before, new.zone).unwrap();
+                    let last = told[new.zone as usize].last().map_or(0, |one| one.0);
+                    if old != new && new.rough {
+                        assert_eq!(last, now.step);
+                    }
+                    assert!(holds(old, new), "seed {seed}: {old:?} {new:?}");
+                }
+            }
+            let all = (from - 10) / every;
+            for exact in &plain {
+                let told = &told[exact.zone as usize];
+                assert_eq!(told.len() as u32, all - 1);
+                for (count, (step, view)) in (1..).zip(told) {
+                    let left = lands[exact.zone as usize] - step;
+                    assert_eq!(left, 10 * (from - count * every));
+                    assert!(holds(view, exact));
+                    changes += 1;
+                }
+            }
+            assert_eq!(plain.len(), first.len());
+        }
+    }
+    assert!(changes > 2_000, "{changes}");
+}
+
+/// The zone is as likely near the edge of the first area as in its middle, and neither the first
+/// change nor the second says much about where it ends.
+#[test]
+fn the_middle_of_an_area_says_nothing_of_where_it_ends() {
+    let (mut count, mut inner, mut further) = (0, 0, 0);
+    for seed in 0..400 {
+        let mut sim = start(seed, with_narrows(rules(), 2048, 30, 5));
+        run(&mut sim, WARNING_AT);
+        let first = sim.snapshot().zones;
+        while sim.snapshot().phase != Phase::Salvage {
+            for event in sim.advance() {
+                let EventKind::Rough(RoughEvent::ZoneExact(view)) = &event.kind else {
+                    continue;
+                };
+                let was = &first[view.zone as usize - 1];
+                let off = squared((was.x, was.y), (view.x, view.y));
+                count += 1;
+                // Half of an even spread lies within 0.707 of the radius, and a quarter in half.
+                inner += u32::from(off <= 905 * 905);
+                further += u32::from(off > 640 * 640);
+            }
+        }
+    }
+    assert!(count > 1_500);
+    assert!(
+        (45..=55).contains(&(inner * 100 / count)),
+        "{inner}/{count}"
+    );
+    assert!(
+        (70..=80).contains(&(further * 100 / count)),
+        "{further}/{count}"
+    );
+}
+
+/// A run goes on from its save in the middle of the narrowing, and its areas are the same.
+#[test]
+fn a_run_goes_on_from_a_save_while_areas_narrow() {
+    let rules = with_narrows(rules(), 2048, 30, 5);
+    let mut sim = start(5, rules);
+    run(&mut sim, WARNING_AT + 120);
+    let mut again = Sim::load(&sim.save("test", Land::Flat)).unwrap().0;
+    while sim.snapshot().phase != Phase::Salvage {
+        assert_eq!(sim.snapshot(), again.snapshot());
+        assert_eq!(sim.advance(), again.advance());
+    }
+}
+
+#[test]
+fn narrowing_out_of_range_is_refused() {
+    let refused = |radius, from, every| {
+        let rules = with_narrows(rules(), radius, from, every);
+        Sim::new(1, rules, Region::flat()).is_err()
+    };
+    assert!(!refused(2048, 30, 5));
+    for (radius, from, every) in [
+        (768, 30, 5),
+        (1_000_000, 30, 5),
+        (2048, 10, 5),
+        (2048, 31, 5),
+        (2048, 30, 0),
+        (2048, 1_000, 1),
+    ] {
+        assert!(refused(radius, from, every), "{radius} {from} {every}");
+    }
+}
+
+#[test]
+fn narrowing_ships_switched_off() {
+    let rules = shipped_rules();
+    assert_eq!(rules.falls.rough.unwrap().narrows, None);
 }
