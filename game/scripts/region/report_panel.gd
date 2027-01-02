@@ -10,6 +10,8 @@ signal opened
 const LOW_SCREEN := 400.0
 ## The most of the screen's height that the words may take. They scroll beyond that.
 const MOST_HEIGHT := 0.4
+## The same once the run is over, when the map has nothing more to show.
+const MOST_HEIGHT_AT_END := 0.55
 ## The words keep at least this much height, whatever else is there.
 const LEAST_HEIGHT := 48.0
 ## Words are this wide, and wider on a screen that has room for it beside the other panel.
@@ -37,6 +39,7 @@ var _run_over := false
 @onready var _lines: Control = $Lines
 @onready var _words: Control = _scroll.get_child(0)
 @onready var button: Button = %ReportButton
+@onready var _receipt: ReceiptView = %Receipt
 
 
 func _ready() -> void:
@@ -46,8 +49,10 @@ func _ready() -> void:
 	_words.minimum_size_changed.connect(_fit_height)
 
 
-func show_report(title: String, text: String, run_over: bool) -> void:
+## `receipt` is what `AuditReceipt.make` gives, at the end of a run.
+func show_report(title: String, text: String, run_over: bool, receipt := {}) -> void:
 	_run_over = run_over
+	_receipt.show_receipt(receipt)
 	_title.text = title
 	_text.text = text
 	_fit_height()
@@ -82,7 +87,7 @@ func _fit_height() -> void:
 	var wide := get_window().get_visible_rect().size.x >= WIDE_SCREEN and TextSize.factor <= 1.0
 	var widest := SafeArea.room(self).x - get_theme_stylebox(&"panel").get_minimum_size().x
 	_lines.custom_minimum_size.x = WIDE if wide else minf(WIDTH * TextSize.factor, widest)
-	var most := 72.0 if _screen_height() < LOW_SCREEN else floorf(_screen_height() * MOST_HEIGHT)
+	var most := 72.0 if _screen_height() < LOW_SCREEN else floorf(_screen_height() * (MOST_HEIGHT_AT_END if _run_over else MOST_HEIGHT))
 	# Only a line or two of the words shows on a low screen, and those must be facts.
 	var place := story_below.get_index() - 1 if _screen_height() < LOW_SCREEN else 0
 	if story_above.get_index() != place:
