@@ -32,6 +32,7 @@ use crate::people::{Person, starting_people};
 use crate::point::Point;
 use crate::power::Power;
 use crate::questions::Questions;
+use crate::rams::Rams;
 use crate::roads::Roads;
 use crate::salvage::Salvage;
 use crate::scouting::{Scouting, ground_to_scout};
@@ -60,6 +61,9 @@ pub struct Sim {
     /// Worked out from the land. `None` while crews walk straight over everything.
     #[serde(skip)]
     pub(crate) ways: Option<Ways>,
+    /// The same for rams, while `ways` is `None`. Worked out from the land, so saves leave it out.
+    #[serde(skip)]
+    pub(crate) ram_ways: Option<Ways>,
     /// Worked out from the land too.
     #[serde(skip)]
     pub(crate) to_scout: Vec<u64>,
@@ -130,6 +134,8 @@ pub struct Sim {
     pub(crate) guns: Option<Guns>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) fighters: Option<Fighters>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) rams: Option<Rams>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) mortars: Option<Mortars>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -202,6 +208,7 @@ impl Sim {
             loads: empty_loads(&rules),
             guns: Guns::new(&rules),
             fighters: None,
+            rams: None,
             mortars: Mortars::new(&rules),
             trainings: Trainings::new(&rules),
             lobbers: Lobbers::new(&rules),
@@ -211,6 +218,7 @@ impl Sim {
             mines: Mines::new(&rules),
             pad,
             ways,
+            ram_ways: None,
             to_scout: ground_to_scout(home),
             home_ways,
             weather: Weather::default(),
@@ -226,6 +234,7 @@ impl Sim {
         sim.start_hive();
         sim.start_waves();
         sim.start_fighters();
+        sim.start_rams();
         Ok(sim)
     }
 
@@ -325,6 +334,7 @@ impl Sim {
             Order::Levels(ref order) => self.order_level(order),
             Order::Supplies(ref order) => self.order_supplies(order),
             Order::Fighters(ref order) => self.order_fighters(order),
+            Order::Rams(ref order) => self.order_ram(order),
             Order::Trainings(ref order) => self.order_training(order),
             Order::Menders(ref order) => self.order_mender(order),
             Order::Mines(order) => self.order_mine(order),
@@ -476,6 +486,7 @@ impl Sim {
             levels: self.levels_view(),
             supply_orders: self.supply_orders_view(),
             fighters: self.fighters_view(),
+            rams: self.rams_view(),
             mortars: self.mortars_view(),
             trainings: self.trainings_view(),
             lobbers: self.lobbers_view(),

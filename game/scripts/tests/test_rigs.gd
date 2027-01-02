@@ -367,6 +367,29 @@ func test_fits_every_phone() -> void:
 	area._fit_screen()
 
 
+func test_five_crews_share_a_row_in_large_text() -> void:
+	var sim := await _rig_run(4)
+	for id: int in [4, 5]:
+		sim.state.crews = sim.state.crews + [sim._crew(3, 5500 + id * 1500).merged({"id": id, "name": "Slate", "specialist": "gatherer"}, true)]
+	# These bring their button, as in the game.
+	sim.state["upgrades"] = {"parts": [], "fitted": []}
+	_show(sim)
+	TextSize.apply(tree, 2.0)
+	tree.root.size = Vector2i(640, 360)
+	hud.get_node("SafeArea")._fit_screen()
+	await _frames()
+	var first := _control("Crew1").get_global_rect()
+	_check(range(1, 6).all(func(id: int) -> bool: return _control("Crew%d" % id).get_global_rect().position.y == first.position.y), "all five stand in one row")
+	_check(_control("Crew5").size.x >= OrderBar.FINGER, "each large enough for a finger")
+	var high := hud.orders.size.y
+	await _tap(_centre("Crew1"))
+	await _frames()
+	_check(_control("Crew1").get_global_rect() == first and hud.orders.size.y == high, "nothing moves as one is chosen")
+	TextSize.apply(tree, 1.0)
+	tree.root.size = Vector2i(1280, 720)
+	hud.get_node("SafeArea")._fit_screen()
+
+
 func _rig_run(count: int) -> FakeSim:
 	var sim := _new_paused_run()
 	var all := []

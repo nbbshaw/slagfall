@@ -335,8 +335,10 @@ impl Sim {
                 Some(ReliefStage::LeavesSoon) => {
                     found.is_some() && one.before_fall == fall && self.clock.phase == Phase::Salvage
                 }
+                // One that goes down leaves at once, but nobody leaves once the run is over.
                 Some(ReliefStage::GoesHome) => {
-                    found.is_some_and(|crew| crew.health > 0) && one.before_fall < fall
+                    found.is_some_and(|crew| crew.health > 0 || self.clock.outcome.is_some())
+                        && one.before_fall < fall
                 }
             };
             stage_fits

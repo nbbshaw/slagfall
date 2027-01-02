@@ -4,14 +4,14 @@ screen.start.or_continue,,"Press Continue to go on with your saved run, or Start
 screen.start.give_order,,Give an order to begin.,The clock of a new run stands still until then.
 screen.start.no_library,,"The simulation library is not built, so nothing can run yet.",Only developers see this.
 screen.phase.calm,,Fall {fall} of {last_fall}: warning in {time},"{time} is minutes and seconds, such as 1:13."
-screen.phase.warning,,Fall {fall} of {last_fall}: slag lands in {time},
+screen.phase.warning,,Fall {fall} of {last_fall} starts in {time},The first piece may land a little later. The map says when each one lands.
 screen.phase.fall,,Slag is landing: {time} left,
 screen.phase.salvage,,Salvage before it cools: {time},
 screen.phase.salvage.last,,The last slag is down. You made it. Gather what you can: {time},"During the last salvage of a run, once nothing can hurt the outpost any more."
 screen.phase.salvage.wave,,The last slag is down. Stop the wave: {time},The same while enemies are still there or on their way.
 screen.phase.over,,The run is over,
 screen.phase.short.calm,,Warning in {time},"The five above in one line for large text on a small phone. At most 18 letters, with {time} as 1:13."
-screen.phase.short.warning,,Slag lands in {time},
+screen.phase.short.warning,,Fall in {time},
 screen.phase.short.fall,,Slag: {time} left,
 screen.phase.short.salvage,,Salvage: {time},
 screen.phase.short.salvage.last,,You made it: {time},The three salvage lines in one line for large text on a small phone. At most 18 letters.
@@ -152,6 +152,8 @@ screen.calm.land_longer,,Calms are longer on this land.,Under how long the calm 
 screen.calm.later_fall,,Each calm is shorter than the last.,Under how long the calm lasts.
 screen.crew.choose,,Choose a crew first.,
 screen.crew.none_free,,No crew is free. Choose the one to send.,After pressing an order with no crew chosen while every crew is busy.
+screen.crew.stay_in,,Crews stay in the shelter while slag lands. Choose the one to send anyway.,The same while crews wait in the shelter during a fall.
+screen.crew.stay_in.warning,,Crews stay in the shelter until the fall is over. Choose the one to send anyway.,The same after pressing Gather in the warning before a fall.
 screen.crew.sent.gather,,{crew} goes to gather metal.,After pressing Gather. {crew} may be several names.
 screen.crew.sent.gather_rare,,{crew} goes for ◆{rare}.,After pressing Gather for slag with rare metal. ◆ stands for rare metal.
 screen.crew.sent.gather_charged,,{crew} goes for ◆{rare}. The charge blows it open: {times}× as fast.,The same with a charge. Keep it short.

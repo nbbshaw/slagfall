@@ -40,6 +40,7 @@ mod point;
 mod power;
 pub mod production;
 mod questions;
+mod rams;
 mod random;
 mod replay;
 mod roads;
@@ -123,6 +124,7 @@ pub use questions::{
     AuditFailure, AuditRules, AuditView, OpenQuestion, Question, QuestionEvent, QuestionOrder,
     QuestionRules, QuestionsView,
 };
+pub use rams::{RamEvent, RamOrder, RamRules, RamView, RamsView};
 pub use replay::{RECORDINGS, Replay, platform_check};
 pub use roads::{RoadEvent, RoadOrder, RoadPlan, RoadRules, RoadsView};
 pub use rules::Rules;

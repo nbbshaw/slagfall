@@ -674,3 +674,20 @@ fn a_save_that_says_something_impossible_of_it_is_refused() {
         sim.crews.swap(3, 4);
     });
 }
+
+/// It may go down in the very step in which the pad is lost, and then it stays in the list.
+#[test]
+fn a_run_lost_while_it_goes_home_down_still_loads() {
+    let mut sim = with_relief(rules(&[]));
+    to_the_end_of_salvage(&mut sim);
+    stand(&mut sim, 4, 20);
+    while sim.relief_stage(4) != Some(ReliefStage::GoesHome) {
+        sim.advance();
+    }
+    saves_well(&sim);
+    knock_down(&mut sim, 4);
+    assert!(Sim::load(&sim.save("test", Land::Flat)).is_err());
+    sim.pad.health = 0;
+    sim.clock.outcome = Some(crate::Outcome::PadLost);
+    saves_well(&sim);
+}

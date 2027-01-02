@@ -18,12 +18,22 @@ fn shipped_mines() -> MineRules {
     serde_json::from_str(&text.replace("\"on\": false,", "")).unwrap()
 }
 
-/// The shipped mines, but free, and crews that are anywhere at once.
+/// Mines that cost only powder, and wreck a marcher at once.
+fn strong_mines() -> MineRules {
+    MineRules {
+        metal: 0,
+        goods_each: 5,
+        damage: 100,
+        ..shipped_mines()
+    }
+}
+
+/// Strong mines, but free, and crews that are anywhere at once.
 fn free_mines() -> Rules {
     let mut rules = rules_with_waves();
     rules.mines = Some(MineRules {
         goods_each: 0,
-        ..shipped_mines()
+        ..strong_mines()
     });
     rules.crews.speed_per_second = MAP_SIZE;
     rules
@@ -33,13 +43,13 @@ fn mine_rules(rules: &mut Rules) -> &mut MineRules {
     rules.mines.as_mut().unwrap()
 }
 
-/// The shipped mines at their shipped price, and a pad that is full of powder. No more comes, so
+/// Strong mines at 5 powder each, and a pad that is full of powder. No more comes, so
 /// that the tests can count.
 fn with_powder(change: fn(&mut Rules)) -> Sim {
     let mut rules = rules_with_waves();
     let goods = chain_rules();
     (rules.chains, rules.buildings) = (goods.chains, goods.buildings);
-    rules.mines = Some(shipped_mines());
+    rules.mines = Some(strong_mines());
     change(&mut rules);
     let mut sim = whole_line(rules);
     until(&mut sim, |now| now.fall == 2);
@@ -243,6 +253,20 @@ fn a_mine_goes_on_the_way_itself_and_costs_powder_once_it_lies_there() {
         panic!("there is one");
     };
     assert_eq!((mine.id, mine.x, mine.y), (1, x, y));
+}
+
+/// A change to the shipped numbers must be meant.
+#[test]
+fn shipped_mines_cost_metal_and_powder_and_two_wreck_a_marcher() {
+    let mut sim = with_powder(|rules| rules.mines = Some(shipped_mines()));
+    let metal = sim.snapshot().metal;
+    let (first, second) = (lay_at(&mut sim, 2000), lay_at(&mut sim, 1300));
+    assert_eq!(metal - sim.snapshot().metal, 2 * 15);
+    assert_eq!(powder(&sim), 20 - 2);
+    let events = until(&mut sim, |now| now.mines.as_ref().unwrap().laid.is_empty());
+    let set_off_by_first = [(first, Some(1), None), (second, Some(1), None)];
+    assert_eq!(set_off(&events), set_off_by_first);
+    assert_eq!(wrecked(&events), [(1, second), (2, second)]);
 }
 
 #[test]

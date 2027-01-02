@@ -7,7 +7,7 @@ extends Node3D
 const SHADER := preload("res://art/weather/ground_weather.gdshader")
 ## How far the marks reach beyond the map's edge, in metres.
 const BEYOND := 40.0
-## One mark to each square of this many metres.
+## One mark to each square of this many metres, unless a kind says otherwise.
 const SPACING := 13.0
 ## Above craters at 0.05 metres and below landing zones at 0.25.
 const HEIGHT := 0.17
@@ -15,6 +15,8 @@ const HEIGHT := 0.17
 const SECONDS := 4.0
 ## The most outlines that marks keep off at once. Keep it the same as in the shader.
 const MOST_OUTLINES := 16
+## The most clear circles at once. Keep it the same as in the shader.
+const MOST_CLEAR := 16
 
 ## Where every mark lies, drawn or not.
 var marks: Array[Transform3D] = []
@@ -22,11 +24,12 @@ var marks: Array[Transform3D] = []
 var _material := ShaderMaterial.new()
 var _full := 0.0
 var _tween: Tween
+var _circles: Array[Vector3] = []
 
 
 ## `size` is the map's width and depth in metres. On land that is not flat, `height_at` gives its
 ## height at an x and a z. `turn` is where the marks' x points, in radians, give or take `spread`.
-func _init(mark: Mesh, colour: Color, size: Vector2, height_at := Callable(), turn := 0.0, spread := PI) -> void:
+func _init(mark: Mesh, colour: Color, size: Vector2, height_at := Callable(), turn := 0.0, spread := PI, spacing := SPACING) -> void:
 	_full = maxf(size.x, size.y) / 2.0 + 12.0
 	_material.shader = SHADER
 	_material.set_shader_parameter("colour", colour)
@@ -45,10 +48,10 @@ func _init(mark: Mesh, colour: Color, size: Vector2, height_at := Callable(), tu
 	while x < size.x + BEYOND:
 		var z := -BEYOND
 		while z < size.y + BEYOND:
-			var at := Vector2(x + random.randf() * SPACING, z + random.randf() * SPACING * 0.6)
+			var at := Vector2(x + random.randf() * spacing, z + random.randf() * spacing * 0.6)
 			marks.append(_place(at, turn + random.randf_range(-spread, spread), random.randf_range(0.8, 1.2)))
-			z += SPACING
-		x += SPACING
+			z += spacing
+		x += spacing
 	var drawn := MultiMeshInstance3D.new()
 	drawn.multimesh = _many(marks, mark, random)
 	drawn.material_override = _material
@@ -79,6 +82,15 @@ func keep_off(outlines: Array[Vector3], ways: Array[Vector2] = []) -> void:
 		values.append(Vector4(way.x, way.y, 0.0, 0.0))
 	values.resize(MOST_OUTLINES)
 	_material.set_shader_parameter("outline_ways", values)
+
+
+## Places without marks. Each is an x, a z and a radius in metres. Returns whether they changed.
+func set_clear(circles: Array[Vector3]) -> bool:
+	if circles == _circles:
+		return false
+	_circles = circles.duplicate()
+	_set_circles("clear", circles, MOST_CLEAR)
+	return true
 
 
 func _set_circles(what: String, circles: Array[Vector3], most: int) -> void:
