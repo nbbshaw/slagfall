@@ -17,6 +17,7 @@ func _initialize() -> void:
 	_test_piles()
 	_test_friendly_colours()
 	_test_craters()
+	_test_sun()
 	await _test_nothing_lingers()
 	print("Failed checks: %d" % _failed)
 	quit(1 if _failed else 0)
@@ -153,6 +154,24 @@ func _test_craters() -> void:
 	effects.clear()
 	_check(effects._craters.multimesh.visible_instance_count == 0, "a new run starts without craters")
 	effects.free()
+
+
+## The crater's outer slopes, the only light part of it, and the puffs over hot metal.
+func _test_sun() -> void:
+	var sun := Vector2(GroundLight.SUN.x, GroundLight.SUN.z)
+	for shape: ArrayMesh in [SlagShapes.crater(), SlagShapes.heat_puffs(1)]:
+		var arrays := shape.surface_get_arrays(0)
+		var corners: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var colours: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		var middle := shape.get_aabb().get_center()
+		var light := {true: [], false: []}
+		for index in corners.size():
+			var out := Vector2(corners[index].x - middle.x, corners[index].z - middle.z)
+			if out.length() > 0.75 * shape.get_aabb().size.x / 2.0 and absf(out.normalized().dot(sun.normalized())) > 0.5:
+				light[out.dot(sun) > 0.0].append(colours[index].get_luminance())
+		var bright: float = light[true].max()
+		var dark: float = light[false].max()
+		_check(bright > dark, "the side towards the sun is lighter, %.3f against %.3f" % [bright, dark])
 
 
 func _test_nothing_lingers() -> void:
