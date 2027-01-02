@@ -99,6 +99,7 @@ fn splits_ship_switched_off() {
     let mut sim = before_the_split(rich(chain_rules()));
     let off = refused(RefusedReason::SwitchedOff);
     assert_eq!(give(&mut sim, split(1, BEND, Some(3))), off);
+    assert_eq!(give(&mut sim, first(1, true)), off);
     assert_eq!(sim.split_route(1, BEND, Some(3), None), None);
     let view = serde_json::to_string(&chains(&sim)).unwrap();
     assert!(!view.contains("split"), "{view}");
@@ -230,6 +231,67 @@ fn a_full_way_leaves_its_goods_to_the_other() {
     assert_eq!(passed, [(2, SplitStop::Full)]);
     assert_eq!(belt(&sim, 2).goods_an_hour, 0);
     assert_eq!(belt(&sim, 1).goods_an_hour, 720, "all that the drill digs");
+}
+
+fn first(belt: u32, on: bool) -> Order {
+    Order::Chains(ChainOrder::SetBeltFirst { belt, on })
+}
+
+fn hourly(sim: &Sim) -> Vec<u32> {
+    let belts = chains(sim).belts;
+    belts.iter().map(|belt| belt.goods_an_hour).collect()
+}
+
+/// The first takes all that the drill digs, until its workshop is full.
+#[test]
+fn one_way_of_a_split_can_come_first() {
+    let mut rules = with_splits(chain_rules());
+    for kind in &mut rules.chains.as_mut().unwrap().kinds {
+        kind.work.holds = 4;
+    }
+    let mut sim = split_line(rich(rules));
+    give(&mut sim, lay(2, None));
+    run(&mut sim, 150);
+    assert_eq!(hourly(&sim)[..2], [360, 360]);
+    let set = chain_events_of(give(&mut sim, first(2, true)));
+    assert_eq!(set, [ChainEvent::BeltFirstSet { belt: 2, on: true }]);
+    assert_eq!(hourly(&sim)[..2], [0, 720]);
+    assert_eq!([1, 2].map(|id| belt(&sim, id).first), [false, true]);
+    let (loaded, _) = Sim::load(&sim.save("test", Land::Flat)).unwrap();
+    assert_eq!(loaded, sim);
+    // No powder leaves the second workshop, so in the end the first gets everything.
+    let events = chain_events(run(&mut sim, 1600));
+    assert_eq!(hourly(&sim)[..2], [720, 0]);
+    let passed = |event: &(u32, ChainEvent)| match event.1 {
+        ChainEvent::BeltPassedBy { belt, why, .. } => Some((belt, why)),
+        _ => None,
+    };
+    let passed: Vec<_> = events.iter().filter_map(passed).collect();
+    assert_eq!(
+        passed,
+        [(2, SplitStop::Full)],
+        "waiting its turn is no news"
+    );
+}
+
+#[test]
+fn only_one_belt_from_a_building_comes_first() {
+    let mut sim = split_line(rich(with_splits(chain_rules())));
+    run(&mut sim, 150);
+    give(&mut sim, first(1, true));
+    give(&mut sim, first(2, true));
+    assert_eq!(hourly(&sim), [0, 720]);
+    // The other one is not first anyway.
+    give(&mut sim, first(1, false));
+    assert_eq!(hourly(&sim), [0, 720]);
+    give(&mut sim, first(2, false));
+    assert_eq!(hourly(&sim), [360, 360]);
+    let nothing = refused(RefusedReason::NoSuchBelt);
+    assert_eq!(give(&mut sim, first(9, true)), nothing);
+    give(&mut sim, first(1, true));
+    give(&mut sim, remove(1));
+    assert!(!belt(&sim, 2).first);
+    assert_eq!(hourly(&sim), [720]);
 }
 
 #[test]

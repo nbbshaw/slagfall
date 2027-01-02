@@ -1,7 +1,7 @@
 {
   "seed": 79,
   "steps": 1400,
-  "checksum": "abf861d4d0bb601f",
+  "checksum": "716f515455284d31",
   "rules": {
     "phases": {
       "calm_seconds": [10],
@@ -251,6 +251,12 @@
       "x": 10100,
       "y": 9700,
       "to": 3
+    },
+    {
+      "step": 300,
+      "type": "set_belt_first",
+      "belt": 2,
+      "on": true
     },
     {
       "step": 400,

@@ -339,13 +339,18 @@ impl Random {
                 let ChainOrder::LayBelt { to, .. } = self.belt(now, (x, y)) else {
                     unreachable!("it lays a belt");
                 };
-                Order::Chains(ChainOrder::SplitBelt {
-                    belt,
-                    x,
-                    y,
-                    to,
-                    bend_x: None,
-                    bend_y: None,
+                Order::Chains(if self.one_in(4) {
+                    let on = !self.one_in(4);
+                    ChainOrder::SetBeltFirst { belt, on }
+                } else {
+                    ChainOrder::SplitBelt {
+                        belt,
+                        x,
+                        y,
+                        to,
+                        bend_x: None,
+                        bend_y: None,
+                    }
                 })
             }
             _ if now.chains.is_some() && self.one_in(4) => {
@@ -576,6 +581,7 @@ struct Reached {
     belts_cut: u32,
     belts_mended: u32,
     belts_split: u32,
+    belts_first: u32,
     belts_passed: u32,
     powder_at_pad: u32,
     audits_taken: u32,
@@ -1898,6 +1904,7 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 ChainEvent::BeltLaid { .. } => reached.belts_laid += 1,
                 ChainEvent::BeltCut { .. } => reached.belts_cut += 1,
                 ChainEvent::BeltMended { .. } => reached.belts_mended += 1,
+                ChainEvent::BeltFirstSet { on, .. } => reached.belts_first += u32::from(*on),
                 ChainEvent::BeltPassedBy { .. } => reached.belts_passed += 1,
                 _ => {}
             },
@@ -2233,6 +2240,7 @@ fn random_orders_never_break_a_run() {
             && reached.belts_cut > 0
             && reached.belts_mended > 0
             && reached.belts_split > 0
+            && reached.belts_first > 0
             && reached.belts_passed > 0
             && reached.powder_at_pad > 0
             && reached.audits_taken > 0

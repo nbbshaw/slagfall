@@ -1520,7 +1520,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let pick = if sim.rules.blueprints.is_some() && random.below(3) == 0 {
             30
         } else if sim.rules.splits.is_some() && random.below(3) == 0 {
-            50
+            50 + random.below(2)
         } else {
             random.below(45)
         };
@@ -1636,6 +1636,10 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
                 fighters: sim.fighter_ids(),
                 x,
                 y,
+            }),
+            51 => Order::Chains(ChainOrder::SetBeltFirst {
+                belt,
+                on: random.below(4) > 0,
             }),
             50 => Order::Chains(ChainOrder::SplitBelt {
                 belt,
