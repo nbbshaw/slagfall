@@ -44,6 +44,7 @@ func _ready() -> void:
 	_panel.move_pressed.connect(_press_move)
 	_panel.remove_pressed.connect(_press_remove)
 	_panel.powder_toggled.connect(_let_load)
+	_panel.belt_pressed.connect(func() -> void: orders.belt_layer.start_from(_chosen))
 
 
 func is_on(snapshot: Dictionary) -> bool:
@@ -405,7 +406,8 @@ func _show_panel() -> void:
 	elif not building.is_empty() and _waiting.is_empty() and not orders.looks_closer:
 		var words := _state(building, _snapshot) + UpgradeWords.fitted(_snapshot, "building", _chosen).replace("\n", " ")
 		words += GunWords.loading(building, _kind_of(building.kind))
-		_panel.show_building(building, words, _asks, ChainWords.refund(_chosen, _snapshot), _powder_of(building))
+		_panel.show_building(building, words, _asks, ChainWords.refund(_chosen, _snapshot), _powder_of(building),
+				orders.belt_layer.has_goods(_chosen), orders.belt_layer.may_start())
 	else:
 		_panel.hide()
 

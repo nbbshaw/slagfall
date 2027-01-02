@@ -41,6 +41,17 @@ class ChainSim:
 		var refused: Variant = "not_enough_metal" if state.metal < metal else null
 		return {"route": route, "tiles": 12, "metal": metal, "refused": refused}
 
+	## Answers as the simulation does, unless it refuses.
+	func send(sent: Dictionary) -> Array:
+		if sent.type != "lay_belt" or not refusal.is_empty():
+			return super(sent)
+		command = sent
+		var id: int = state.chains.belts.size() + 1
+		change({"belts": state.chains.belts + [{"id": id, "from": sent.from, "to": sent.to, "goods": "sulphur" if sent.from == 1 else "powder",
+				"route": _line(sent.from, sent.to, null), "tiles": 10, "goods_an_hour": 0, "cuts": [], "ready_at_step": 0, "refund": 3}]})
+		return [{"type": "belt_laid", "step": steps, "belt": id, "from": sent.from, "to": sent.to, "goods": "sulphur",
+				"x": 0, "y": 0, "metal": 6, "ready_at_step": steps}]
+
 	func _line(from: int, to: Variant, bend: Variant) -> Array:
 		var line := [_corner(DRILL if from == 1 else SHOP)]
 		if bend != null:
@@ -81,7 +92,19 @@ func test_dragging_by_touch() -> void:
 	await _tap(_centre("LayBelt"))
 	_check(sim.command.get("type") == "lay_belt" and sim.command.from == 1 and sim.command.to == 2
 			and sim.command.bend_x == _was_bent(sim), "and the button lays it: %s" % sim.command)
-	_check(orders.placing == null and _feature()._plan == null and _feature()._rings.is_empty(), "then the plan is gone")
+	await _frames()
+	_check(_feature()._from == 2 and _feature()._plan == null and "powder" in _said(), "it goes on from the workshop: " + _said())
+	await _tap(_at(PAD))
+	await _frames()
+	sim.refusal = "not_enough_metal"
+	await _tap(_centre("LayBelt"))
+	await _frames()
+	_check(not _feature().spot.is_empty(), "a refused belt stays planned")
+	sim.refusal = ""
+	await _tap(_centre("LayBelt"))
+	await _frames()
+	_check(sim.command.from == 2 and sim.command.to == null, "the next one goes to the outpost: %s" % sim.command)
+	_check(orders.placing == null and _feature()._plan == null and _feature()._rings.is_empty(), "then the chain is whole, and it ends")
 	await _drag([_at(DRILL), _at(DRILL) + Vector2(80, 0)])
 	_check(_camera.looking_at() != looking, "and drags move the map again")
 
@@ -111,6 +134,34 @@ func test_the_choice_ends_during_a_drag() -> void:
 	await _touch(0, _at(SHOP), false)
 	await _frames()
 	_check(orders.placing == null and _feature()._plan == null and _disabled("Belt"), "the fall ends it at once")
+
+
+func test_a_belt_from_the_chosen_building() -> void:
+	var sim := _new_chain_run()
+	_check(not _shown("BeltFromHere"), "nothing is chosen yet")
+	await _tap(_at(SHOP))
+	await _frames()
+	_check(_shown("BeltFromHere"), "a chosen workshop offers a belt")
+	await _tap(_centre("BeltFromHere"))
+	await _frames()
+	_check(_feature()._from == 2 and "powder" in _said() and not _shown("BeltFromHere"), "it starts there: " + _said())
+	await _tap(_at(PAD))
+	await _tap(_centre("LayBelt"))
+	await _frames()
+	_check(sim.command.get("from") == 2 and orders.placing == null, "and the button lays it: %s" % sim.command)
+	sim.state.phase = "fall"
+	_show(sim)
+	await _tap(_at(DRILL))
+	await _frames()
+	_check(_shown("BeltFromHere") and _disabled("BeltFromHere"), "it is grey while no belt can be laid")
+	# After a belt to a workshop that has one already, there is nothing to go on with.
+	sim.state.phase = "calm"
+	_show(sim)
+	await _tap(_centre("BeltFromHere"))
+	await _tap(_at(SHOP))
+	await _tap(_centre("LayBelt"))
+	await _frames()
+	_check(sim.command.from == 1 and orders.placing == null, "the chain is whole")
 
 
 func test_two_taps_do_the_same() -> void:
@@ -278,7 +329,7 @@ func test_fits_phones() -> void:
 					parts.append_array(["MendBelt", "TakeUpBelt"])
 					orders.pick(_thing(sim, "belt"))
 				elif state == "workshop":
-					parts.append_array(["RepairBuilding", "RemoveBuilding"])
+					parts.append_array(["RepairBuilding", "RemoveBuilding", "BeltFromHere"])
 					orders.pick(_building(sim, 2))
 				await _frames(14)
 				await _check_fit("BuildPanel" if state == "workshop" else "BeltPanel", parts,
