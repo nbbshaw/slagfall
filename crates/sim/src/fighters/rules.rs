@@ -17,7 +17,7 @@ pub struct FighterRules {
     /// From paying for one until it is there.
     pub ready_seconds: u32,
     /// The most there can be at each level of the command center, those on order and the free
-    /// ones included. There are no levels yet, so the last one counts.
+    /// ones included. The last one counts for every level after it, and while levels are off.
     pub most_by_level: Vec<u32>,
     pub health: u32,
     pub speed_per_second: u32,
@@ -39,7 +39,8 @@ pub struct FighterRules {
 }
 
 impl FighterRules {
-    pub(crate) fn check(&self) -> Result<(), String> {
+    /// `first_level` is the level a run starts at, or `None` while levels are off.
+    pub(crate) fn check(&self, first_level: Option<u32>) -> Result<(), String> {
         in_range(
             "the length of most_by_level",
             self.most_by_level.len(),
@@ -49,7 +50,10 @@ impl FighterRules {
         for &most in &self.most_by_level {
             in_range("most_by_level", most, 1, MOST_FIGHTERS)?;
         }
-        in_range("at_start", self.at_start, 0, self.most())?;
+        if !self.most_by_level.is_sorted() {
+            return Err("most_by_level gets smaller with a level".to_owned());
+        }
+        in_range("at_start", self.at_start, 0, self.most(first_level))?;
         in_range("metal_cost", self.metal_cost, 1, MOST)?;
         in_range("ready_seconds", self.ready_seconds, 1, 3600)?;
         in_range("health", self.health, 1, MOST)?;
@@ -66,7 +70,10 @@ impl FighterRules {
         in_range("crew_hits_for_per_second", hits_for, 0, MOST)
     }
 
-    pub(super) fn most(&self) -> u32 {
-        self.most_by_level.last().copied().unwrap_or(0)
+    /// `level` is that of the command center, or `None` while levels are off.
+    pub(super) fn most(&self, level: Option<u32>) -> u32 {
+        let of_level = level.and_then(|level| self.most_by_level.get(level as usize - 1));
+        let most = of_level.or(self.most_by_level.last());
+        most.copied().unwrap_or(0)
     }
 }
