@@ -74,6 +74,14 @@ fn distances(length: u32) -> impl Iterator<Item = u32> {
 impl Sim {
     pub(crate) fn start_rams(&mut self) {
         self.rams = self.rules.rams.as_ref().map(|_| Rams::default());
+        self.find_ram_ways();
+    }
+
+    /// Enemies go round obstacles, also while crews walk straight over them. Working out where
+    /// they can walk is slow, so it is kept for the whole run.
+    pub(crate) fn find_ram_ways(&mut self) {
+        let needed = self.rams.is_some() && self.ways.is_none();
+        self.ram_ways = needed.then(|| Ways::new(&self.region));
     }
 
     pub(crate) fn order_ram(&mut self, order: &RamOrder) -> Result<(), RefusedReason> {
@@ -222,16 +230,7 @@ impl Sim {
         if near.is_empty() {
             return None;
         }
-        // Enemies go round obstacles, also while crews walk straight over them. Working this out
-        // is slow, but only rules without `walk_around` need it, and the game's rules have it.
-        let own;
-        let ways = match &self.ways {
-            Some(ways) => ways,
-            None => {
-                own = Ways::new(&self.region);
-                &own
-            }
-        };
+        let ways = self.ways.as_ref().or(self.ram_ways.as_ref())?;
         near.into_iter()
             .find_map(|enemy| Some((enemy, self.shove(rules, ways, enemy)?)))
     }

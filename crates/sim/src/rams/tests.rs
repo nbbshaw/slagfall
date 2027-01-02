@@ -2,7 +2,7 @@ use slagfall_planet::Region;
 
 use crate::paths::Ways;
 use crate::point::Point;
-use crate::{RECORDINGS, Replay, Sim};
+use crate::{Land, RECORDINGS, Replay, Sim};
 
 /// Zones can lie far behind an enemy as well as beside its way or ahead of it.
 #[test]
@@ -54,4 +54,25 @@ fn a_shove_back_adds_to_what_is_left_to_walk_and_never_more_than_its_length() {
         }
     }
     assert!(shoves > 100, "{shoves}");
+}
+
+/// Rams would stop shoving after a load without it.
+#[test]
+fn a_loaded_run_still_knows_where_enemies_can_walk() {
+    let (_, text) = RECORDINGS
+        .iter()
+        .find(|(name, _)| *name == "rams.json")
+        .unwrap();
+    for walk_around in [false, true] {
+        let mut rules = Replay::from_json(text).unwrap().rules;
+        rules.crews.walk_around = walk_around;
+        let sim = Sim::new(1, rules, Region::flat()).unwrap();
+        let (loaded, _) = Sim::load(&sim.save("test", Land::Flat)).unwrap();
+        for sim in [&sim, &loaded] {
+            // One copy is enough.
+            assert_eq!(sim.ram_ways.is_some(), !walk_around);
+            assert_eq!(sim.ways.is_some(), walk_around);
+        }
+        assert_eq!(sim.ram_ways, loaded.ram_ways);
+    }
 }

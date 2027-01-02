@@ -53,6 +53,9 @@ pub struct Sim {
     /// Worked out from the land. `None` while crews walk straight over everything.
     #[serde(skip)]
     pub(crate) ways: Option<Ways>,
+    /// The same for rams, while `ways` is `None`. Worked out from the land, so saves leave it out.
+    #[serde(skip)]
+    pub(crate) ram_ways: Option<Ways>,
     /// Worked out from the land too.
     #[serde(skip)]
     pub(crate) to_scout: Vec<u64>,
@@ -171,6 +174,7 @@ impl Sim {
             rams: None,
             pad,
             ways,
+            ram_ways: None,
             to_scout: ground_to_scout(home),
             home_ways,
             weather: Weather::default(),

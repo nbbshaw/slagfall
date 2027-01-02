@@ -134,6 +134,7 @@ impl Sim {
             rules,
             region: _,
             ways: _,
+            ram_ways: _,
             to_scout: _,
             home_ways: _,
             region_checksum,
@@ -405,6 +406,7 @@ impl Sim {
         let region = core.region()?;
         let mut sim = Self {
             ways: None,
+            ram_ways: None,
             to_scout: Vec::new(),
             home_ways: None,
             rules: Rules {
@@ -484,6 +486,7 @@ impl Sim {
         };
         sim.check_saved().map_err(LoadError::Damaged)?;
         sim.ways = Ways::for_rules(&sim.rules, &sim.region);
+        sim.find_ram_ways();
         let ways = sim.ways.as_ref();
         sim.home_ways = ways.map(|ways| HomeWays::new(ways, sim.pad.at));
         let home = sim.home_ways.as_ref().map(HomeWays::on_foot);
