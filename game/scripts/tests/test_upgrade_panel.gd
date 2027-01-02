@@ -46,6 +46,8 @@ func test_the_first_step_by_touch() -> void:
 	_check(not _shown("Part_wide_dome"), "the choice comes later")
 	_check("40 metal" in _text("FitUpgrade"), "the button has the price")
 	_check(sim.command.get("type") != "fit_upgrade", "looking costs nothing")
+	await _tap((_control("UpgradePanel").find_child("PlacingWords", true, false) as Label).get_global_rect().get_center())
+	_check(sim.command.get("type") not in ["move_shield", "fit_upgrade"] and orders.choice == Orders.Choice.SHIELD and _shown("UpgradePanel"), "a tap on the words orders nothing: %s" % sim.command)
 	await _tap(_centre("FitUpgrade"))
 	_check(_ordered(sim) == ["fit_upgrade", "tuned_dome", 1], "the button orders it: %s" % sim.command)
 	await _frames()
