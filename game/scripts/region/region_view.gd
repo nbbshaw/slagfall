@@ -14,6 +14,8 @@ const GLOW_SECONDS := 1.6
 const SAME_WORDS_APART := 16.0
 ## A finger may miss a badge by this much, in layout units.
 const BADGE_REACH := 4.0
+## How far the ring around new metal reaches, in metres. The one of a hint lies around it.
+const NEW_RING := 4.0
 
 var _crews: Dictionary[int, CrewShape] = {}
 var _shields: Dictionary[int, ShieldShape] = {}
@@ -579,15 +581,31 @@ func _show_pile(pile: Dictionary) -> void:
 		material.albedo_color = Palette.slag(pile.heat)
 	var label: MapLabel = drawn.get_child(0)
 	label.gives_way = true
-	label.short_reach = MapLabel.RARE_REACH if pile.rare_metal > 0 else MapLabel.SHORT_REACH
-	# Ordinary metal is always there, so its amount shows only while a crew waits for an order.
 	var is_new: bool = pile.id in _uncovered
+	label.short_reach = MapLabel.RARE_REACH if pile.rare_metal > 0 or is_new else MapLabel.SHORT_REACH
+	_mark_new(drawn, is_new)
+	# Ordinary metal is always there, so its amount shows only while a crew waits for an order.
 	label.set_meta("metal_only", pile.rare_metal == 0 and not is_new)
 	label.visible = pile.rare_metal > 0 or is_new or _shows_amounts()
 	label.modulate = Palette.LAMP if is_new else Palette.HULL_LIGHT
 	label.text = (
 			tr("screen.map.rare").format({"count": pile.rare_metal}) if pile.rare_metal > 0
 			else tr("screen.map.metal.new" if is_new else "screen.map.metal").format({"count": pile.metal}))
+
+
+## A ring around new metal. On a small screen there may be no room for its words.
+func _mark_new(drawn: Node3D, is_new: bool) -> void:
+	var ring := drawn.get_node_or_null(^"NewRing") as Node3D
+	if is_new and ring == null:
+		ring = LandMarking.ring(NEW_RING - 0.8, NEW_RING, Palette.LAMP)
+		ring.name = "NewRing"
+		if ring is LandMarking:
+			# Under the badges of crews.
+			(ring as LandMarking).material_override.render_priority = 0
+		drawn.add_child(ring)
+	elif not is_new and ring != null:
+		drawn.remove_child(ring)
+		ring.queue_free()
 
 
 ## New metal is no news once a crew works there, or when the calm is over.

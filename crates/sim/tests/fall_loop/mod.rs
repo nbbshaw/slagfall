@@ -22,7 +22,9 @@ pub fn content(name: &str) -> String {
             }
             text
         }
-        _ => text.replace("\"on\": true", "\"on\": false"),
+        _ => text
+            .replace("\"on\": true", "\"on\": false")
+            .replace("\"only_ordered\": true", "\"only_ordered\": false"),
     }
 }
 

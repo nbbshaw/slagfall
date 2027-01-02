@@ -37,6 +37,7 @@ use crate::pad::PadRules;
 use crate::people::PeopleRules;
 use crate::power::PowerRules;
 use crate::questions::QuestionRules;
+use crate::rams::RamRules;
 use crate::roads::RoadRules;
 use crate::salvage::SalvageRules;
 use crate::scouting::ScoutingRules;
@@ -123,6 +124,9 @@ pub struct Rules {
     /// Needs waves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fighters: Option<FighterRules>,
+    /// Needs fighters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rams: Option<RamRules>,
     /// Needs buildings, waves and chains.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mortars: Option<MortarRules>,
@@ -165,7 +169,7 @@ pub(crate) fn is_zero(number: &u32) -> bool {
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 44] = [
+    pub const FILES: [&str; 45] = [
         "phases",
         "falls",
         "pad",
@@ -201,6 +205,7 @@ impl Rules {
         "lengths",
         "stores",
         "fighters",
+        "rams",
         "mortars",
         "splits",
         "trainings",
@@ -252,6 +257,7 @@ impl Rules {
             lengths: from_file("lengths", &read)?,
             stores: from_file("stores", &read)?,
             fighters: from_file("fighters", &read)?,
+            rams: from_file("rams", &read)?,
             mortars: from_file("mortars", &read)?,
             splits: from_file("splits", &read)?,
             trainings: from_file("trainings", &read)?,
@@ -367,6 +373,7 @@ impl Rules {
                 self.levels.as_ref().map_or(Ok(()), LevelRules::check),
             ),
             ("fighters", self.check_fighters()),
+            ("rams", self.check_rams()),
             (
                 "splits",
                 (self.splits.as_ref()).map_or(Ok(()), |all| all.check(self.chains.is_some())),
@@ -514,6 +521,16 @@ impl Rules {
             return Err("waves.json must be on too, or there is nobody to fight".to_owned());
         }
         fighters.check(self.levels.as_ref().map(|_| 1))
+    }
+
+    fn check_rams(&self) -> Result<(), String> {
+        let Some(rams) = &self.rams else {
+            return Ok(());
+        };
+        let Some(fighters) = &self.fighters else {
+            return Err("fighters.json must be on too, because a ram is one".to_owned());
+        };
+        rams.check(fighters.goes_home_under)
     }
 
     fn check_enemies(&self) -> Result<(), String> {

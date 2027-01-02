@@ -18,6 +18,8 @@ const SPEED_GLOW_TIME := 10.0
 const FASTEST := 4
 ## Words that only warn stop for good once they were in sight this long, while the game went on.
 const READ_TIME := 15.0
+## The words for Lessons.TO_REPEAT come in so many calms of a run at most.
+const MOST_CALMS := 3
 ## How far something must be from a button to be tapped, in layout units.
 const CLEAR := 24.0
 ## The player may move the map while the run stands still, so look again this often, in seconds.
@@ -34,6 +36,10 @@ var _waited := 0.0
 ## Seconds that the words of a warning were in sight, and which one it was.
 var _read := 0.0
 var _reading := ""
+## For each lesson of Lessons.TO_REPEAT, the falls of this run in whose calm its words showed, and the
+## last one in which they were read.
+var _shown_in: Dictionary[String, Array] = {}
+var _read_in: Dictionary[String, int] = {}
 ## How many sentences of the hint fit on the screen, and what that was worked out for.
 var _fitting := 1
 var _screen: Array = []
@@ -73,6 +79,8 @@ func watch(sim: SimLink, orders: Orders, hud: Hud) -> void:
 
 func _on_started(_run_seed: int) -> void:
 	_hint = {}
+	_shown_in.clear()
+	_read_in.clear()
 	_waited = 0.0
 	_idle = 0.0
 	_last_step = _sim.step()
@@ -121,7 +129,7 @@ func _look() -> void:
 	var hint := {}
 	var leads_rigs := _orders.placing is RigsFeature
 	if _orders.choice != Orders.Choice.PLACE or leads_rigs:
-		hint = HintRules.lesson(_snapshot, _orders.chosen_crew(), _is_in_sight, _sim.steps_per_second())
+		hint = HintRules.lesson(_snapshot, _orders.chosen_crew(), _is_in_sight, _sim.steps_per_second(), _over_for_now())
 	if leads_rigs and hint.get("lesson") != Lessons.SEND_RIGS:
 		hint = {}
 	if hint.get("lesson") != _hint.get("lesson"):
@@ -130,6 +138,8 @@ func _look() -> void:
 		hint.words += ".open"
 	if hint.get("lesson") == Lessons.SEND_RIGS and (leads_rigs or _hud.orders.rigs.is_open):
 		hint.words += ".tap" if leads_rigs else ".choose"
+	if hint.get("lesson") == Lessons.LEVEL and not _hud.orders.menu.visible:
+		hint.words += ".open"
 	_hint = hint
 	_mark.point_at(hint.get("mark", {}))
 	_light_buttons()
@@ -175,15 +185,28 @@ func _say(keys: Array) -> void:
 ## Without room for the words they are not in sight.
 func _count_reading(delta: float) -> void:
 	var lesson: String = _hint.get("lesson", "")
-	if lesson not in Lessons.TO_READ or not _hud.hint.is_visible_in_tree() or _sim.paused:
+	if lesson not in Lessons.TO_READ + Lessons.TO_REPEAT or not _hud.hint.is_visible_in_tree() or _sim.paused:
 		return
+	if lesson in Lessons.TO_REPEAT and _snapshot.fall not in _shown_in.get_or_add(lesson, []):
+		_shown_in[lesson].append(_snapshot.fall)
+		_read = 0.0
 	if lesson != _reading:
 		_reading = lesson
 		_read = 0.0
 	_read += delta
 	if _read >= READ_TIME:
-		Lessons.learn(lesson)
+		if lesson in Lessons.TO_REPEAT:
+			_read_in[lesson] = _snapshot.fall
+		else:
+			Lessons.learn(lesson)
 		_changed = true
+
+
+func _over_for_now() -> Array[String]:
+	return Lessons.TO_REPEAT.filter(func(lesson: String) -> bool:
+		var falls: Array = _shown_in.get(lesson, [])
+		return (_read_in.get(lesson) == _snapshot.get("fall")
+				or falls.size() >= MOST_CALMS and _snapshot.fall not in falls))
 
 
 ## Buttons that a player can now pay for glow without words, because they show their price.
@@ -216,6 +239,7 @@ func _light_buttons() -> void:
 	_light(Lessons.BELTS, _offer("Belt") if _hint.get("lesson") == Lessons.BELTS else null)
 	_light(Lessons.CHARGE, _way_to_charge() if _hint.get("lesson") == Lessons.CHARGE else null)
 	_light(Lessons.SEND_RIGS, _way_to_rigs() if _hint.get("lesson") == Lessons.SEND_RIGS else null)
+	_light(Lessons.LEVEL, _offer("LevelUp") if _hint.get("lesson") == Lessons.LEVEL else null)
 	var let_go: bool = _hint.get("words", "") == HintRules.LET_GO_WORDS
 	_light(Lessons.MOVE_SHIELD, _hud.orders.crews.get_node("Crew%d" % _orders.chosen_crew()) if let_go else null)
 	_light(Lessons.SPEED, _hud.pace.get_node("%Speed4") if _speed_would_help() else null)
@@ -273,7 +297,7 @@ func _light(lesson: String, button: Button) -> void:
 	if button != null:
 		_glows[lesson] = HintGlow.new()
 		_glows[lesson].tells_price = lesson in [Lessons.NEW_SHIELD, Lessons.TREAT, Lessons.BEACON, Lessons.BUILD_GUN,
-				Lessons.DRILL]
+				Lessons.DRILL, Lessons.LEVEL]
 		button.add_child(_glows[lesson])
 
 
@@ -306,6 +330,8 @@ func _on_event(event: Dictionary) -> void:
 				Lessons.learn(Lessons.BUILD_GUN)
 			elif event.kind == HintRules.drill_kind(_snapshot):
 				Lessons.learn(Lessons.DRILL)
+		"level_bought":
+			Lessons.learn(Lessons.LEVEL)
 		"belt_laid":
 			if event.goods == HintRules.MADE and event.to == null:
 				Lessons.learn(Lessons.BELTS)

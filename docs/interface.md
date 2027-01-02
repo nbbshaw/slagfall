@@ -27,10 +27,11 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | Scouting: ground nobody has seen, ground nobody is near, and what is hidden there. Off in `game/data/scouting.json` | `game/scenes/scouting/`, `game/scripts/scouting/` |
 | The four stages of taking a region, and the button that calls the last stand. Off in `game/data/stages.json` | `game/scenes/stages/`, `game/scripts/stages/` |
 | The list of everything that is stored | `game/scripts/stores/`, `game/text/stores.csv` |
+| The panel of the outpost, where the player buys its next level and picks a crew. Switched on and off by the simulation | `game/scenes/levels/`, `game/scripts/levels/`, `game/text/levels.csv` |
 | The button that ends a run once it is safe | `game/scripts/finish/`, `game/text/finish.csv` |
-| Waves of enemies: the way they walk, the enemies and their hits. Off in `game/data/waves.json` | `game/scenes/waves/`, `game/scripts/waves/` |
+| Waves of enemies: the way they walk, the enemies and their hits | `game/scenes/waves/`, `game/scripts/waves/` |
 | The hive: its nests, pods and watcher, and what it has learned. Off in `game/data/hive.json` | `game/scripts/hive/`, `game/text/hive.csv` |
-| Guard rigs, which fight for the player: their badges, the row of buttons for them, orders, buying and losing one. The code calls them fighters. Off in `game/data/fighters.json` | `game/scripts/rigs/`, `game/text/rigs.csv` |
+| Guard rigs, which fight for the player: their badges, the row of buttons for them, orders, buying and losing one. The code calls them fighters | `game/scripts/rigs/`, `game/text/rigs.csv` |
 | Playing by keyboard, changing keys | `game/scenes/keys/`, `game/scripts/keys/` |
 | Words | `game/text/` |
 | Tests | `game/scripts/tests/` |
@@ -113,7 +114,7 @@ An order lets go of its crew, so that the next tap does not send it off again by
 - `hints.gd` waits, and shows it: a mark on the map or a frame on a button first, words only for a player who is stuck.
 - `lessons.gd` remembers what a player has done once, on this device. That hint never comes back, unless the player asks for it in the settings.
 
-A new hint needs a lesson, a rule, its patience in seconds, and at most eight words in `hints.csv`. The ones in `Lessons.TO_READ` may be longer. They say what is coming or what something is for and teach no gesture, so they stop once they have been in sight for `READ_TIME` seconds. A hint may add sentences as `why`, which are left out from the end on a screen without room for them. Keep the words in `HintPanel`, not in `Hud.notice`, so that a message never wipes them.
+A new hint needs a lesson, a rule, its patience in seconds, and at most eight words in `hints.csv`. The ones in `Lessons.TO_READ` may be longer. They say what is coming or what something is for and teach no gesture, so they stop once they have been in sight for `READ_TIME` seconds. Those in `Lessons.TO_REPEAT` stop the same way, but come back in up to three calms of each run until the player has done it. A hint may add sentences as `why`, which are left out from the end on a screen without room for them. Keep the words in `HintPanel`, not in `Hud.notice`, so that a message never wipes them.
 
 ## Shaders
 

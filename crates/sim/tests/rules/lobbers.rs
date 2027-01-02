@@ -18,7 +18,7 @@ fn lobber_rules() -> LobberRules {
 }
 
 /// The calm of fall 7 brings one lobber, and lasts until the wave is beaten.
-fn rules_with_lobbers() -> Rules {
+pub(super) fn rules_with_lobbers() -> Rules {
     let mut rules = only(EnemyKind::Lobber, |lobber| {
         lobber.numbers.speed_per_second = 600;
     });
@@ -29,16 +29,16 @@ fn rules_with_lobbers() -> Rules {
     rules
 }
 
-fn lobbers(sim: &Sim) -> LobbersView {
+pub(super) fn lobbers(sim: &Sim) -> LobbersView {
     sim.snapshot().lobbers.expect("lobbers are on")
 }
 
-fn lobber(sim: &Sim) -> Option<EnemyView> {
+pub(super) fn lobber(sim: &Sim) -> Option<EnemyView> {
     let mut enemies = waves(sim).enemies.into_iter();
     enemies.find(|one| one.kind == EnemyKind::Lobber)
 }
 
-fn told(events: &[Event]) -> Vec<(u32, LobberEvent)> {
+pub(super) fn told(events: &[Event]) -> Vec<(u32, LobberEvent)> {
     let only = events.iter().filter_map(|event| match &event.kind {
         EventKind::Lobbers(said) => Some((event.step, said.clone())),
         _ => None,
@@ -50,7 +50,7 @@ fn stands(sim: &Sim) -> bool {
     lobbers(sim).all.iter().any(|one| one.stands)
 }
 
-fn until_it_stands(sim: &mut Sim) -> Vec<Event> {
+pub(super) fn until_it_stands(sim: &mut Sim) -> Vec<Event> {
     let mut events = Vec::new();
     while !stands(sim) {
         events.extend(sim.advance());
@@ -284,6 +284,29 @@ fn a_rig_that_comes_for_it_is_hit_first_and_can_wreck_it() {
 }
 
 #[test]
+fn a_rig_with_a_longer_gun_is_hit_first_from_further_away() {
+    for has_long_gun in [false, true] {
+        let mut rules = with_rig();
+        rules.fighters.as_mut().unwrap().damage_per_second = 1;
+        rules.upgrades = upgrades::shipped_parts();
+        for part in &mut rules.upgrades.as_mut().unwrap().parts {
+            (part.metal, part.rare_metal) = (0, 0);
+        }
+        let (mut sim, _) = calm_with(rules);
+        if has_long_gun {
+            upgrades::fit(&mut sim, "extra_plates", 1);
+            upgrades::fit(&mut sim, "long_gun", 1);
+        }
+        until_it_stands(&mut sim);
+        // A plain one reaches 512, and this one twice as far.
+        let place = towards_pad(&sim, 900.0);
+        send_rig(&mut sim, place);
+        let harm = harm_to_rig(&until_it_is_gone(&mut sim));
+        assert_eq!(harm > 0, has_long_gun, "{harm}");
+    }
+}
+
+#[test]
 fn a_shell_misses_what_has_moved_away() {
     let mut rules = with_rig();
     rules.fighters.as_mut().unwrap().damage_per_second = 1;
@@ -355,7 +378,7 @@ fn with_gun_and_walls() -> Rules {
 }
 
 /// The calm of fall 7 with metal in store.
-fn rich_calm(rules: Rules) -> Sim {
+pub(super) fn rich_calm(rules: Rules) -> Sim {
     let mut sim = sim_with(1, rules);
     give(&mut sim, Order::Gather { crew: 1, pile: 1 });
     until(&mut sim, |now| (now.fall, now.phase) == (7, Phase::Calm));

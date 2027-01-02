@@ -13,6 +13,8 @@ const SIGN_WIDTH := 17.0
 const ROUND_END := 24.0
 ## How much wider it is while the crew carries a charge, and where its mark stands.
 const CHARGE_WIDTH := 20.0
+## The same for the mark of its job, which stands after the number.
+const JOB_WIDTH := 24.0
 const CHARGE_AT := Vector2(40.0, 8.0)
 ## How many pixels of the picture make one of the label's own, to stay sharp on phones.
 const SHARPNESS := 2.0
@@ -34,8 +36,16 @@ var has_charge := false:
 			has_charge = value
 			_write()
 
-## The pictures so far, by width, whether the crew waits for an order and whether it has a charge.
-static var _pictures: Dictionary[Vector3i, ImageTexture] = {}
+## What the crew is good at, or empty.
+var job := "":
+	set(value):
+		if job != value:
+			job = value
+			_write()
+
+## The pictures so far, by width, whether the crew waits for an order, whether it has a charge,
+## its job and where the mark of that stands.
+static var _pictures: Dictionary[Array, ImageTexture] = {}
 
 var _id := 0
 var _chosen := false
@@ -62,14 +72,17 @@ func choose(on: bool) -> void:
 
 func _write() -> void:
 	# The space is the room for the figure.
-	text = "\u2003 " + ("\u2002 " if has_charge else "") + str(_id) + ("" if note.is_empty() else "\u2002" + note)
+	text = "\u2003 " + ("\u2002 " if has_charge else "") + str(_id) + ("" if job.is_empty() else "\u2003") + ("" if note.is_empty() else "\u2002" + note)
 	var on := _chosen
 	var width := roundi(font_size_on_map().x)
-	var picture := Vector3i(width, int(on), int(has_charge))
+	var job_at := _job_at(width)
+	var picture := [width, on, has_charge, job, job_at]
 	if picture not in _pictures:
 		var line := (Palette.LAMP if on else Palette.HULL_LIGHT).to_html(false)
 		var charge := '<g transform="translate(%d %d)">%s</g>' % [CHARGE_AT.x, CHARGE_AT.y,
 				ChargeMark.drawing(Palette.LAMP)] if has_charge else ""
+		if not job.is_empty():
+			charge += '<g transform="translate(%d %d)">%s</g>' % [job_at, (SIZE.y - JobMark.SIZE.y) / 2.0, JobMark.drawing(job, Color(line))]
 		var image := Image.new()
 		image.load_svg_from_string(DRAWING % [width, width - 4, Palette.ASH_DARK.to_html(false), line, 4 if on else 2, charge, line, line], SHARPNESS)
 		image.generate_mipmaps()
@@ -78,13 +91,22 @@ func _write() -> void:
 	modulate = Palette.LAMP if on else Palette.HULL_LIGHT
 
 
+## Right after the number. The words are in the middle of the badge.
+func _job_at(width: int) -> int:
+	if job.is_empty():
+		return 0
+	var drawn_with := font if font != null else ThemeDB.get_project_theme().default_font
+	var wide := func(words: String) -> float: return drawn_with.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	return roundi((width - wide.call(text)) / 2.0 + wide.call(text.substr(0, text.find(str(_id)) + str(_id).length())) + 5.0)
+
+
 func is_chosen() -> bool:
 	return _chosen
 
 
 func font_size_on_map() -> Vector2:
 	# A number from 10 on is one sign longer.
-	var wide := SIZE + Vector2(SIGN_WIDTH * (str(_id).length() - 1) + (CHARGE_WIDTH if has_charge else 0.0), 0.0)
+	var wide := SIZE + Vector2(SIGN_WIDTH * (str(_id).length() - 1) + (CHARGE_WIDTH if has_charge else 0.0) + (JOB_WIDTH if not job.is_empty() else 0.0), 0.0)
 	if note.is_empty():
 		return wide
 	# Some signs are wider than others.
