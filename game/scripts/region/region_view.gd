@@ -333,6 +333,11 @@ func crew_body(id: int) -> Node3D:
 	return _crews[id].body if id in _crews else null
 
 
+## The number of a crew on the map. Null when the crew is not drawn.
+func crew_badge(id: int) -> CrewBadge:
+	return _crews[id].number if id in _crews else null
+
+
 ## The crew whose badge is at a place on the screen, or 0.
 func crew_at_badge(at: Vector2) -> int:
 	var camera := get_viewport().get_camera_3d()

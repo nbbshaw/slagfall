@@ -79,6 +79,14 @@ const SHORTEST_GAP := 50
 ## Longer gaps for what each enemy of a wave does by itself, because forty of them would rattle, and
 ## for what a crew finds as it walks over new ground.
 const LONGER_GAPS: Dictionary[String, int] = {"enemy_hit_pad": 250, "enemy_hit_crew": 250, "wall_struck": 250, "gun_fired": 150, "gun_fired_loaded": 150, "nest_shot": 150, "enemy_reached_pad": 2000, "pile_found": 1500, "fog_endangers_crew": 500}
+## Clicks before a line that Tally or a crew says, which is the click before a crew's answer. The
+## levels are measured, and quiet enough to miss.
+const CUE := "crew_ordered"
+const CUE_DB := -6.0
+const TALLY_PITCH := 0.8
+## None within this many milliseconds of a sound that matters or of a call on the radio, nor of the last.
+const CUE_AFTER := 1000
+const CUE_GAP := 3000
 const VOICES := 20
 ## Players for sounds with no place on the map.
 const FLAT_VOICES := 4
@@ -95,6 +103,9 @@ var _wave_started_at := -1
 var _sounds: Dictionary[String, AudioStreamRandomizer] = {}
 var _voices: Array[AudioStreamPlayer3D] = []
 var _flat_voices: Array[AudioStreamPlayer] = []
+## Has a voice of its own, so that it never takes one from the game.
+var _cue := AudioStreamPlayer.new()
+var _last_cue := -CUE_GAP
 var _music := RunMusic.new()
 var _themes := ThemeMusic.new()
 var _last_played: Dictionary[String, int] = {}
@@ -123,6 +134,9 @@ func _ready() -> void:
 		add_child(voice)
 		_voices.append(voice)
 
+	_cue.bus = EFFECTS_BUS
+	_cue.volume_db = CUE_DB
+	add_child(_cue)
 	add_child(_music)
 	add_child(_themes)
 
@@ -138,6 +152,8 @@ func clear() -> void:
 		voice.stop()
 	for flat in _flat_voices:
 		flat.stop()
+	_cue.stop()
+	_last_cue = -CUE_GAP
 	_themes.stop()
 	_music.start()
 
@@ -179,6 +195,22 @@ func play_event(event: Dictionary) -> String:
 	else:
 		_play_flat(sound)
 	return sound
+
+
+## Clicks for a line that Tally or a crew says. Call it after the event's own sound. Returns whether
+## it was heard.
+func play_cue(speaker: String, crew: int) -> bool:
+	var now := Time.get_ticks_msec()
+	if now - _last_cue < CUE_GAP:
+		return false
+	for sound: String in IMPORTANT + RADIO:
+		if now - _last_played.get(sound, -CUE_AFTER) < CUE_AFTER:
+			return false
+	_last_cue = now
+	_cue.stream = _sounds[CUE]
+	_cue.pitch_scale = TALLY_PITCH if speaker == "tally" else RADIO_PITCHES[maxi(crew - 1, 0) % RADIO_PITCHES.size()]
+	_cue.play()
+	return true
 
 
 ## Sets the music from a snapshot. Giving it the same one twice changes nothing.

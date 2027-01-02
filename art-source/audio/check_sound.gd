@@ -18,6 +18,7 @@ func _initialize() -> void:
 	_check_weakened_waves(sound)
 	_check_crews_in_zones(sound)
 	_check_loads(sound)
+	_check_cue(sound)
 	_check_every_file_is_used(sound)
 	await _check_music(sound)
 	await _check_themes(sound)
@@ -69,6 +70,22 @@ func _check_saves(sound: GameSound) -> void:
 	_check(sound.play_event(saved.merged({"zone": 4}, true)) == "shield_saved", "the next piece of slag is heard")
 	var hurt := {"step": 9, "type": "hive_hurt_crew", "crew": 1, "x": 1, "y": 1, "damage": 2, "health": 0}
 	_check(GameSound.sound_for(hurt) == "crew_down", "a crew that the hive puts down is heard")
+
+
+## The click before a line of talk never joins a sound that matters, and silences none.
+func _check_cue(sound: GameSound) -> void:
+	sound.clear()
+	_check(sound.play_cue("tally", 0), "Tally's click is heard")
+	_check(is_equal_approx(sound._cue.pitch_scale, GameSound.TALLY_PITCH), "at a pitch of its own")
+	_check(sound._last_played.is_empty(), "and keeps no other sound away")
+	_check(not sound.play_cue("crew", 2), "the next line does not click at once")
+	for heard: String in ["pad_damaged", "crew_ordered"]:
+		sound.clear()
+		sound._last_played[heard] = Time.get_ticks_msec()
+		_check(not sound.play_cue("crew", 2), "no click just after " + heard)
+		sound._last_played[heard] -= GameSound.CUE_AFTER
+		_check(sound.play_cue("crew", 2), "but a second later")
+	sound.clear()
 
 
 ## Forty enemies hit the pad once a second each, a step apart.

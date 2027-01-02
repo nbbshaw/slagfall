@@ -19,6 +19,8 @@ const LEAVE := "res://scenes/menu/leave_screen.tscn"
 @onready var _sound: GameSound = $GameSound
 @onready var _places: PlaceSound = $PlaceSound
 @onready var _story: StoryReader = $StoryReader
+## Shows what Tally and the crews say. `watch` tells it who decides that.
+@onready var _comms_view: CommsView = $CommsView
 
 ## Whether the simulation refused the last order. It answers at once.
 var _was_refused := false
@@ -118,6 +120,7 @@ func _ready() -> void:
 	_story.on_card = _hud.question.story
 	_story.crew_node = _region.crew_body
 	_story.watch(_sim)
+	_comms_view.set_up(_hud, _region, _camera, _sim, _sound)
 	_sim.pace_changed.connect(_on_pace_changed)
 	_sim.started.connect(_on_started)
 	_sim.advanced.connect(_on_advanced)
@@ -357,6 +360,7 @@ func _show_snapshot() -> void:
 	_orders.allows_several = snapshot.has("hiring")
 	# After the features, because it asks them what there is to choose.
 	_orders.update(snapshot)
+	_hud.bubbles.show_zones(snapshot.zones)
 	_sound.follow(snapshot)
 	_places.follow(snapshot)
 	var notes := _features.crew_notes()
@@ -556,7 +560,7 @@ func _on_target_picked(target: Dictionary) -> void:
 
 func _on_command_given(command: Dictionary) -> void:
 	_tap_ordered = true
-	_hud.notice.hide()
+	_hud.notice.make_way()
 	_ground.unmark()
 	var told := PackedStringArray()
 	if _orders.is_for_one(command):

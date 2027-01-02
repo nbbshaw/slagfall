@@ -12,6 +12,7 @@
 [ext_resource type="Script" path="res://audio/game_sound.gd" id="game_sound"]
 [ext_resource type="Script" path="res://audio/place_sound.gd" id="place_sound"]
 [ext_resource type="Script" path="res://scripts/story/story_reader.gd" id="story_reader"]
+[ext_resource type="Script" path="res://scripts/comms/comms_view.gd" id="comms_view"]
 [ext_resource type="PackedScene" path="res://scenes/region/hud.tscn" id="hud"]
 [ext_resource type="Script" path="res://scripts/hints/hints.gd" id="hints"]
 [ext_resource type="PackedScene" path="res://scenes/keys/region_keys.tscn" id="region_keys"]
@@ -54,6 +55,9 @@ script = ExtResource("play_log")
 
 [node name="StoryReader" type="Node" parent="."]
 script = ExtResource("story_reader")
+
+[node name="CommsView" type="Node" parent="."]
+script = ExtResource("comms_view")
 
 [node name="Hints" type="Node" parent="."]
 script = ExtResource("hints")

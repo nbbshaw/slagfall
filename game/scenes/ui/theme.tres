@@ -172,6 +172,17 @@ bg_color = Color(0.157, 0.169, 0.176, 1)
 border_width_top = 2
 border_color = Color(0.561, 0.573, 0.553, 1)
 
+[sub_resource type="StyleBoxFlat" id="tally_tag"]
+content_margin_left = 6.0
+bg_color = Color(0, 0, 0, 0)
+border_width_left = 3
+border_color = Color(1, 0.875, 0.62, 1)
+
+[sub_resource type="StyleBoxFlat" id="crew_tag"]
+content_margin_left = 6.0
+content_margin_right = 6.0
+bg_color = Color(0.886, 0.867, 0.824, 1)
+
 [resource]
 default_font = SubResource("semibold")
 default_font_size = 16
@@ -201,6 +212,10 @@ ChoiceButton/styles/pressed = SubResource("chosen")
 CrewButton/base_type = &"ChoiceButton"
 CrewLabel/base_type = &"Label"
 CrewLabel/font_sizes/font_size = 16
+CrewTag/base_type = &"SmallLabel"
+CrewTag/colors/font_color = Color(0.141, 0.122, 0.133, 1)
+CrewTag/font_sizes/font_size = 13
+CrewTag/styles/normal = SubResource("crew_tag")
 GameTitleLabel/base_type = &"Label"
 GameTitleLabel/fonts/font = SubResource("bold")
 GameTitleLabel/font_sizes/font_size = 36
@@ -219,6 +234,10 @@ NoticePanel/styles/panel = SubResource("notice")
 PanelContainer/styles/panel = SubResource("panel")
 SmallLabel/base_type = &"Label"
 SmallLabel/font_sizes/font_size = 13
+TallyTag/base_type = &"SmallLabel"
+TallyTag/colors/font_color = Color(1, 0.875, 0.62, 1)
+TallyTag/font_sizes/font_size = 13
+TallyTag/styles/normal = SubResource("tally_tag")
 TitleLabel/base_type = &"Label"
 TitleLabel/fonts/font = SubResource("bold")
 TitleLabel/font_sizes/font_size = 20
