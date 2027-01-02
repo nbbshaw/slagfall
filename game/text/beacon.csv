@@ -12,6 +12,9 @@ beacon.not_known_yet,,Nobody knows yet where slag will fall. You can still move 
 beacon.takes_nothing,,The forecast shows no slag for the beacon.,Shown for a place during the warning if no landing zone is known at all.
 beacon.too_far,beacon.too_far.many,The nearest slag is {metres} metre too far away.,Why a beacon calls nothing at a place. Keep it short.
 ,,The nearest slag is {metres} metres too far away.,
+beacon.too_far.rough,beacon.too_far.rough.many,The nearest slag is about {metres} metre too far away.,The same while the forecast shows only rough areas where slag will land.
+,,The nearest slag is about {metres} metres too far away.,
+beacon.just_missed,,The slag near it landed just out of reach.,Why a beacon called nothing when nobody could tell before whether it would. Keep it short.
 beacon.too_large,,The slag near here is size {size}. The beacon holds {hold}.,Why a beacon calls nothing at a place. Keep it short. {hold} is the largest size it takes.
 beacon.unknown_size,,Nobody knows how large the slag near here is. The beacon holds {hold}.,The same while dust hides how large slag is.
 beacon.nest_helps,,"Closer to the nest, it calls from farther away.",Added for a place near a nest of the hive. Keep it short.
@@ -23,9 +26,12 @@ beacon.takes,beacon.takes.many,Calls {count} piece of slag here. Size {size}.,"W
 ,,Calls {count} pieces of slag here as one. Size {size}.,
 beacon.takes_unsure,beacon.takes_unsure.many,"Calls {count} piece of slag here. Size {size}, or up to {largest}.",The same where the forecast leaves the size open.
 ,,"Calls {count} pieces of slag here as one. Size {size}, or up to {largest}.",
+beacon.may_take,,"May call slag here, up to size {largest}. Nobody can tell yet.",What the beacon does at a place while the forecast shows only rough areas. Keep it short.
+beacon.more_may_come,,More may come.,Added to one of the four above for slag that may turn out to be in reach. Keep it short.
 beacon.would_hurt_pad,,Could hurt the outpost.,Comes before one of the four above.
 beacon.only_shield,,Only a shield saves the outpost.,Comes before one of the four above. Keep it short.
 beacon.map.unsure,,Size {size} to {largest},Shown on the map beside the beacon. Keep it short.
+beacon.map.may_take,,Up to size {largest},Shown on the map beside the beacon when it is not sure to call any slag. Keep it short.
 beacon.map.hurts_pad,,Hurts the outpost!,Shown on the map below the size. Keep it short.
 beacon.stands,,Slag beacon. Choose it to move it.,In the list of everything on the map.
 beacon.called,,Slag beacon. The slag it called comes down on it.,In the list of everything on the map during a fall.

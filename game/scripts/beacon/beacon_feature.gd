@@ -177,7 +177,7 @@ func show_event(event: Dictionary) -> void:
 
 ## Placed in calm, a beacon stands in the right place only by luck.
 func _remind() -> void:
-	if not _snapshot.is_empty() and _is_known() and _standing() != null and _standing().takes.is_empty():
+	if not _snapshot.is_empty() and _is_known() and _standing() != null and not BeaconWords.calls_any(_standing()):
 		notice_wanted.emit(BeaconWords.reminder(_standing(), _snapshot))
 
 
@@ -296,7 +296,7 @@ func _is_same(one: Dictionary, other: Dictionary) -> bool:
 
 
 func _has_warning() -> bool:
-	return spot.refused == null and (spot.would_hurt_pad or _is_known() and spot.takes.is_empty())
+	return spot.refused == null and (spot.would_hurt_pad or _is_known() and not BeaconWords.calls_any(spot))
 
 
 func _draw_spot() -> void:
@@ -399,7 +399,7 @@ func _is_known() -> bool:
 
 ## The most harm it can do, or 0 when it calls nothing.
 func _blast_of(beacon: Dictionary) -> int:
-	return 0 if beacon.takes.is_empty() else beacon.largest_blast_radius
+	return beacon.largest_blast_radius if BeaconWords.calls_any(beacon) else 0
 
 
 ## Those of a run that was opened from a save in the middle of a fall are not known any more.
