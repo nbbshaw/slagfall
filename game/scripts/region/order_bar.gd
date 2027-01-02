@@ -58,6 +58,8 @@ var shows_orders := false:
 
 ## A few signs for some crews by id, which stand before what the crew is doing.
 var crew_notes: Dictionary[int, String] = {}
+## Those whose note tells them to leave at once.
+var crews_to_move: Array[int] = []
 var _refits_soon := false
 ## The crews that wait for an order while there is time to work.
 var idle: Array = []
@@ -720,6 +722,8 @@ func _show_crews() -> void:
 func _words_on(crew: Dictionary) -> String:
 	var note: String = crew_notes.get(crew.id, "")
 	var health := _health_of(crew)
+	if crew.id in crews_to_move and _words_of_crews in [CrewWords.NAMES, CrewWords.SHORT]:
+		return "%d %s\n%s" % [crew.id, note, crew.name if _words_of_crews == CrewWords.NAMES else _short_task(crew)]
 	match _words_of_crews:
 		CrewWords.NAMES:
 			var task := tr(_task(crew))

@@ -141,6 +141,11 @@ func crew_notes() -> Dictionary[int, String]:
 	return {}
 
 
+## The crews whose note tells them to leave at once. It is in the larger line on their buttons.
+func crews_to_move() -> Array[int]:
+	return []
+
+
 ## What the report after a fall, or at the end of a run, says about this. Nothing if empty.
 func report(_whole_run: bool) -> String:
 	return ""

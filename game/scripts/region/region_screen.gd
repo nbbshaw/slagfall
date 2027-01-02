@@ -356,6 +356,7 @@ func _show_snapshot() -> void:
 	_region.show_charges(charged)
 	_hud.orders.charged = charged
 	_hud.orders.crew_notes = notes
+	_hud.orders.crews_to_move = _features.crews_to_move()
 	_hud.show_snapshot(snapshot, _sim.steps_per_second())
 	_on_choice_changed()
 
@@ -467,9 +468,9 @@ func _on_phase_started(event: Dictionary) -> void:
 			_hud.question.forget_result()
 			if AccessOptions.pause_at_warning:
 				_sim.set_paused(true)
-				_hud.notice.show_notice(tr("accessibility.paused.warning"))
+				_hud.notice.show_notice(tr("accessibility.paused.areas" if RoughFeature.hides_places(_sim.snapshot()) else "accessibility.paused.warning"))
 			else:
-				_hud.notice.show_notice(tr("screen.warning"))
+				_hud.notice.show_notice(tr("rough.warning" if RoughFeature.hides_places(_sim.snapshot()) else "screen.warning"))
 		"salvage":
 			var others := _features.losses()
 			var title := _report.title(others)

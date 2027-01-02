@@ -80,7 +80,8 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	for crew: Dictionary in snapshot.crews:
 		_names[crew.id] = crew.name
 	var weather: Dictionary = snapshot.get("weather", {})
-	_panel.show_weather(weather, snapshot.get("power", {}), snapshot.has("waves"))
+	var is_later: bool = snapshot.phase in ["warning", "fall"] and not weather.get("is_here", true)
+	_panel.show_weather({} if is_later and _panel.is_small_screen() else weather, snapshot.get("power", {}), snapshot.has("waves"))
 	_show_ground(snapshot, weather)
 	_show_crews(snapshot, weather)
 	_show_cracked(snapshot.piles)

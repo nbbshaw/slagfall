@@ -4,6 +4,7 @@ extends Node3D
 
 ## One line for each. Those further up win when two things are equally close to a tap.
 const ALL: Array[Script] = [
+	preload("res://scripts/rough/rough_feature.gd"),
 	preload("res://scripts/people/people_feature.gd"),
 	preload("res://scripts/buildings/buildings_feature.gd"),
 	preload("res://scripts/weather/weather_feature.gd"),
@@ -148,6 +149,13 @@ func crew_notes() -> Dictionary[int, String]:
 	var found: Dictionary[int, String] = {}
 	for feature in used():
 		found.merge(feature.crew_notes())
+	return found
+
+
+func crews_to_move() -> Array[int]:
+	var found: Array[int] = []
+	for feature in used():
+		found.append_array(feature.crews_to_move())
 	return found
 
 
