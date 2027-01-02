@@ -119,9 +119,19 @@ pub struct ChainsView {
     /// What a split costs on top of its belt. `None` while belts cannot split.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub split_metal: Option<u32>,
+    /// What the belts of each building give back when it is removed. `None` while belts cannot
+    /// split.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub belt_refunds: Option<Vec<BeltRefundView>>,
     /// Left out while storehouses are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stores: Option<Vec<StoreView>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct BeltRefundView {
+    pub building: u32,
+    pub metal: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

@@ -56,6 +56,8 @@ static func belt_state(one: Dictionary, step: int, steps_per_second: int) -> Str
 	elif one.ready_at_step > step:
 		state = _tr("chains.belt.not_ready").format(
 				{"seconds": MapTargets.seconds(one.ready_at_step - step, steps_per_second)})
+	if one.get("first", false):
+		state += " " + _tr("chains.belt.first")
 	return state
 
 
@@ -106,8 +108,15 @@ static func pad(chains: Dictionary) -> String:
 
 ## What taking up the belts of a building gives back. They go when it does.
 static func refund(building: int, snapshot: Dictionary) -> int:
+	var chains: Dictionary = snapshot.get("chains", {})
+	# While belts can split, two of them can share a stretch, so only the simulation knows.
+	if chains.has("belt_refunds"):
+		for one: Dictionary in chains.belt_refunds:
+			if one.building == building:
+				return one.metal
+		return 0
 	var metal := 0
-	for one: Dictionary in snapshot.get("chains", {}).get("belts", []):
+	for one: Dictionary in chains.get("belts", []):
 		if building in [one.from, one.to]:
 			metal += one.refund
 	return metal

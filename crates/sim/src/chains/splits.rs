@@ -13,7 +13,9 @@ use std::cmp::Reverse;
 use serde::{Deserialize, Serialize};
 
 use super::belt::{Belt, Line};
-use super::{BeltRoute, BeltRules, ChainEvent, Chains, KNOWN, Plans, SplitStop, SplitView};
+use super::{
+    BeltRefundView, BeltRoute, BeltRules, ChainEvent, Chains, KNOWN, Plans, SplitStop, SplitView,
+};
 use crate::RefusedReason;
 use crate::paths::centre_of;
 use crate::point::Point;
@@ -159,8 +161,34 @@ impl Chains {
         worth.saturating_sub(stays.sum()) * percent / 100
     }
 
+    /// The metal that taking up every belt of this building, one after the other, gives back. Each
+    /// that goes changes what the next one is worth.
+    pub(super) fn refund_with(
+        &self,
+        building: u32,
+        rules: &BeltRules,
+        splits: Option<&SplitRules>,
+        percent: u32,
+    ) -> u32 {
+        let mut left = self.clone();
+        let mut metal = 0;
+        while let Some(index) = left.belts.iter().position(|belt| belt.joins(building)) {
+            metal += left.refund(&left.belts[index], rules, splits, percent);
+            let gone = left.belts.remove(index);
+            left.pass_on(&gone, rules, self.flows.step());
+        }
+        metal
+    }
+
     /// Gives the first stretch of a belt that has just been taken up to those that need it.
     pub(super) fn hand_over(&mut self, gone: &Belt, rules: &BeltRules, step: u32) {
+        for heir in self.pass_on(gone, rules, step) {
+            self.belt_changed(heir, step);
+        }
+    }
+
+    /// The same without the flows. Returns the belts that got a part.
+    fn pass_on(&mut self, gone: &Belt, rules: &BeltRules, step: u32) -> Vec<u32> {
         let heirs = self.heirs(gone.id);
         for belt in &mut self.belts {
             let Some(split) = &mut belt.split else {
@@ -191,9 +219,7 @@ impl Chains {
                 (split.belt, split.place) = (heir.belt, split.place - heir.after);
             }
         }
-        for heir in &heirs {
-            self.belt_changed(heir.belt, step);
-        }
+        heirs.iter().map(|heir| heir.belt).collect()
     }
 
     /// The belts that share a stretch with others, each with the first belt of its group.
@@ -305,6 +331,26 @@ impl Sim {
         Some(self.show_plans(plans.map(|(_, _, plans)| plans)))
     }
 
+    /// What the belts of each building give back when it is removed. `None` while belts cannot
+    /// split, because then that is the sum of what each gives back.
+    pub(super) fn refunds_with_buildings(&self) -> Option<Vec<BeltRefundView>> {
+        let splits = self.rules.splits.as_ref()?;
+        let rules = &self.rules.chains.as_ref()?.belts;
+        let chains = self.chains.as_ref()?;
+        let mut joined: Vec<u32> = (self.belts().iter())
+            .flat_map(|belt| [Some(belt.from), belt.to])
+            .flatten()
+            .collect();
+        joined.sort_unstable();
+        joined.dedup();
+        let percent = self.refund_percent();
+        let refunds = joined.into_iter().map(|building| BeltRefundView {
+            building,
+            metal: chains.refund_with(building, rules, Some(splits), percent),
+        });
+        Some(refunds.collect())
+    }
+
     pub(super) fn split_view(&self, belt: &Belt) -> Option<SplitView> {
         let split = belt.split?;
         let Point { x, y } = centre_of(belt.line.first());
@@ -322,8 +368,8 @@ impl Sim {
             return;
         };
         let moves = |index: usize| {
-            let an_hour = chains.flows.goods_an_hour(chains.belts[index].flow);
-            an_hour.expect(KNOWN) > 0
+            let carries = chains.flows.carries(chains.belts[index].flow);
+            carries.expect(KNOWN)
         };
         let groups = chains.groups();
         let is_first = |index: usize| chains.flows.is_first(chains.belts[index].flow) == Ok(true);

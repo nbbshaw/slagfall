@@ -34,6 +34,13 @@ layout_mode = 2
 focus_mode = 3
 text = "chains.mend"
 
+[node name="FirstBelt" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(72, 48)
+layout_mode = 2
+focus_mode = 3
+text = "chains.put_first"
+
 [node name="TakeUpBelt" type="Button" parent="."]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(88, 48)

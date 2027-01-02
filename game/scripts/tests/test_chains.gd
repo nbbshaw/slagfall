@@ -32,6 +32,10 @@ class ChainSim:
 		change({"belts": [{"id": 1, "from": 1, "to": 2, "goods": "sulphur", "route": _line(1, 2, null), "tiles": 10,
 				"goods_an_hour": 720, "goods_a_fall": 36, "cuts": [], "ready_at_step": 0, "refund": 3}.merged(more, true)]})
 
+	func add_second_belt() -> void:
+		var second: Dictionary = state.chains.belts[0].merged({"id": 2, "route": _line(1, 2, GROUND)}, true)
+		change({"belts": state.chains.belts + [second]})
+
 	func belt_ends(from: int) -> Array:
 		return [2] if from == 1 else [null]
 
@@ -379,6 +383,43 @@ func test_mending_and_taking_up() -> void:
 	_check("3 metal" in _text("Notice"), "and says what came back: " + _text("Notice"))
 
 
+## Only with that rule, and where the building has another belt. Mending comes before it.
+func test_one_belt_comes_first() -> void:
+	var sim := _new_chain_run()
+	sim.lay()
+	sim.add_second_belt()
+	_show(sim)
+	orders.pick(_thing(sim, "belt"))
+	await _frames()
+	_check(not _shown("FirstBelt") and _shown("MendBelt"), "nothing new without the rule")
+	sim.change({"split_metal": 1})
+	_show(sim)
+	await _frames()
+	_check(_text("FirstBelt") == "Fill first" and not _shown("MendBelt"), "a whole belt can come first: " + _text("FirstBelt"))
+	await _tap(_centre("FirstBelt"))
+	_check(sim.command.get("type") == "set_belt_first" and sim.command.belt == 1 and sim.command.on, "it gives the order: %s" % sim.command)
+	_sim.event_received.emit({"type": "belt_first_set", "step": 1, "belt": 1, "on": true})
+	_check("sulphur goes to the Powder workshop first" in _text("Notice"), "and a message says what changed: " + _text("Notice"))
+	sim.state.chains.belts[0]["first"] = true
+	_show(sim)
+	orders.clear()
+	orders.pick(_thing(sim, "belt"))
+	await _frames()
+	_check(_text("FirstBelt") == "Share evenly" and "Comes first." in _said(), "the panel shows it: %s, %s" % [_text("FirstBelt"), _said()])
+	await _tap(_centre("FirstBelt"))
+	_check(sim.command.type == "set_belt_first" and not sim.command.on, "and the button takes it back: %s" % sim.command)
+	sim.state.chains.belts[0].cuts = [{"x": 10240, "y": 8448}]
+	_show(sim)
+	orders.clear()
+	orders.pick(_thing(sim, "belt"))
+	await _frames()
+	_check(_shown("MendBelt") and not _shown("FirstBelt"), "a cut belt has to be mended")
+	sim.lay()
+	_show(sim)
+	await _frames()
+	_check(not _shown("FirstBelt"), "the only belt of a building has nobody to come before")
+
+
 func test_removing_a_building_counts_its_belts() -> void:
 	var sim := _new_chain_run()
 	sim.lay()
@@ -427,6 +468,15 @@ func test_the_report() -> void:
 	_check(_feature().report(false).is_empty(), "the next fall starts afresh")
 
 
+## Two belts that split share a stretch, which only the simulation can count.
+func test_what_the_belts_of_a_building_give_back() -> void:
+	var sim := ChainSim.new()
+	sim.lay()
+	_check(ChainWords.refund(1, sim.state) == 3, "what its belt gives back")
+	sim.change({"belt_refunds": [{"building": 1, "metal": 5}]})
+	_check(ChainWords.refund(1, sim.state) == 5 and ChainWords.refund(9, sim.state) == 0, "or what the simulation says")
+
+
 func test_everything_has_words() -> void:
 	for key: String in ["no_deposit", "no_such_belt", "wrong_goods", "no_route", "not_now", "no_way_there", "not_seen"]:
 		_check(tr("screen.refused." + key) != "screen.refused." + key, key + " has words")
@@ -456,8 +506,17 @@ func test_fits_phones() -> void:
 			area.clear_part = func() -> Rect2i: return Rect2i(strip, size - strip)
 			tree.root.size = size
 			area._fit_screen()
-			for state: String in ["start", "plan", "belt", "workshop", "cut"]:
+			for state: String in ["start", "plan", "belt", "first", "workshop", "cut"]:
 				orders.clear()
+				if state == "first":
+					# Without a cut, next to another belt.
+					sim.lay({"first": true})
+					sim.add_second_belt()
+					sim.change({"split_metal": 1})
+				else:
+					sim.state.chains.erase("split_metal")
+					sim.lay({"cuts": [{"x": 10240, "y": 8448}, {"x": 10240, "y": 8704}]})
+				_show(sim)
 				await _frames()
 				var parts: Array[String] = ["Build", "Cancel"]
 				sim.state.phase = "salvage" if state == "cut" else "calm"
@@ -472,6 +531,9 @@ func test_fits_phones() -> void:
 					orders.pick(_building(sim, 2))
 				elif state == "belt":
 					parts.append_array(["MendBelt", "TakeUpBelt"])
+					orders.pick(_thing(sim, "belt"))
+				elif state == "first":
+					parts.append_array(["FirstBelt", "TakeUpBelt"])
 					orders.pick(_thing(sim, "belt"))
 				elif state == "workshop":
 					parts.append_array(["RepairBuilding", "RemoveBuilding", "BeltFromHere"])
