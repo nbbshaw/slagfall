@@ -38,3 +38,9 @@ screen.crew.finished.place_taken,,"{crew} stopped: something else stands at the 
 screen.crew.finished.other_order,,{crew} stopped: another crew has a later order for that gun.,
 accessibility.crew.set_up_building,,"Crew {number}, {crew}, is setting up a gun. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
 accessibility.crew.move_building,,"Crew {number}, {crew}, is moving a gun. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
+guns.map.loaded,,Loaded,On the map above a gun that has taken powder for this wave. At most two short words.
+guns.map.loads,,Will load,On the map above a gun that takes powder when the next wave sets off. At most two short words.
+guns.map.next_wave,,Next wave,"On the map above a gun that got no powder in this wave, while there is powder again. It loads when the next wave sets off. At most two short words."
+guns.map.may_load,,May load,The same while there is powder for some of the guns but not for all. At most two short words.
+guns.map.off,,{goods} off,"On the map above a gun that the player told not to load. {goods} is powder, with a capital letter. At most two short words."
+guns.map.just_loaded,,{count} {goods}: {times}× damage,Rises over a gun in the moment it loads. {goods} is powder. {times} is a number such as 2 or 1.5. Keep it short.

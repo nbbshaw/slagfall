@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::UncoveredRules;
-use crate::rules::{MOST, if_on, in_range};
+use crate::rules::{MOST, MOST_FROM_DANGER, if_on, in_range, is_zero, more_by};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -31,10 +31,10 @@ pub struct SalvageRules {
         skip_serializing_if = "Option::is_none"
     )]
     pub uncovered: Option<UncoveredRules>,
-}
-
-fn is_zero(number: &u32) -> bool {
-    *number == 0
+    /// How much more rare metal slag holds, from the danger that the player chose. A run sets it,
+    /// never a file.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub danger_rare_metal_percent: u32,
 }
 
 impl SalvageRules {
@@ -60,7 +60,16 @@ impl SalvageRules {
         let beside = self.metal_beside_rare_percent;
         in_range("metal_beside_rare_percent", beside, 0, 1000)?;
         in_range("scrap_percent", self.scrap_percent, 0, 100)?;
+        let danger = self.danger_rare_metal_percent;
+        in_range("danger_rare_metal_percent", danger, 0, MOST_FROM_DANGER)?;
         let uncovered = self.uncovered.as_ref();
         uncovered.map_or(Ok(()), UncoveredRules::check)
+    }
+
+    /// The most rare metal that slag of this size can hold after so many steps of cooling.
+    pub(crate) fn rare_metal_in(&self, size: u32, cooled: u32) -> u32 {
+        let per_size = self.rare_metal_per_size.get(cooled as usize);
+        let plain = size * per_size.copied().unwrap_or(0);
+        more_by(self.danger_rare_metal_percent, plain)
     }
 }

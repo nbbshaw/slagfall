@@ -50,3 +50,10 @@ screen.refused.already_fitted,,That is fitted already.,Why an order was refused.
 screen.refused.needs_first_step,,Another upgrade has to come first.,Why an order was refused.
 screen.refused.out_of_use,,The building is broken or not finished.,Why an upgrade cannot be fitted to a building.
 screen.refused.not_at_pad,,The crew must be at the outpost for this.,"Why an upgrade cannot be fitted, also shown before paying."
+screen.refused.not_on_card,,That training is not on offer now.,Why an order was refused. A training is something the player's governor learns during a run.
+screen.refused.too_many_trainings,,You have all the trainings you can get in one run.,Why an order was refused.
+screen.refused.not_trained,,You do not have that training.,Why an order was refused.
+screen.refused.already_rallied,,Crews can rally only once a fall.,Why an order was refused. A rally makes crews walk faster for a moment.
+screen.refused.all_crews_down,,Every crew is down.,Why an order was refused. Nobody is left who could rally.
+screen.refused.no_rally_in_calm,,Save the rally for the warning or later.,Why an order was refused. A rally makes crews walk faster for a moment.
+screen.refused.not_enough_goods,,Not enough of that at the outpost.,Why an order was refused. The player wanted to pay with goods such as powder.

@@ -815,6 +815,7 @@ fn a_loaded_gun_hits_twice_as_hard_until_the_wave_is_over() {
     let ready = PowderView {
         on: true,
         loaded: false,
+        missed: false,
     };
     assert_eq!((powder(&sim, id), in_store(&sim)), (ready, 20));
 
@@ -852,7 +853,9 @@ fn guns_nearest_to_the_way_of_the_wave_load_first() {
     let events = until(&mut sim, |now| now.step == first);
     assert_eq!(loads(&events), [(first, near, true), (first, far, false)]);
     assert!(powder(&sim, near).loaded && !powder(&sim, far).loaded);
+    assert!(!powder(&sim, near).missed && powder(&sim, far).missed);
     let events = until(&mut sim, |now| !has_wave(now));
+    assert!(!powder(&sim, far).missed, "it asks again in the next one");
     for (_, event) in told(&events) {
         if let GunEvent::GunFired {
             building, loaded, ..
