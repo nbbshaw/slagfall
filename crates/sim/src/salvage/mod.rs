@@ -1,11 +1,13 @@
 //! Salvage: metal on the ground, how slag cools, and what the player has gathered.
 
 mod rules;
+mod scrap;
 
 use serde::{Deserialize, Serialize};
 use slagfall_planet::Region;
 
 pub use rules::SalvageRules;
+pub use scrap::ScrapEvent;
 
 use crate::falls::place_by_risk;
 use crate::paths::{PathMap, tile_of};
@@ -40,6 +42,9 @@ pub(crate) struct Pile {
     pub(crate) metal: u32,
     pub(crate) rare_metal: u32,
     pub(crate) landed_on_step: u32,
+    /// Whether it is what a shield left of slag.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) is_scrap: bool,
 }
 
 impl Salvage {
@@ -64,6 +69,7 @@ impl Salvage {
                 metal: rules.salvage.old_pile_metal,
                 rare_metal: 0,
                 landed_on_step: 0,
+                is_scrap: false,
             });
         }
         salvage
@@ -135,14 +141,22 @@ impl Sim {
             return;
         }
         let blown_open = self.charge_times(index, pile, self.salvage.piles[place].rare_metal);
-        let rate = (gathers * faster * blown_open).min(self.room(index));
+        let room = self.room(index);
+        let rate = (gathers * faster * blown_open).min(room);
+        let beside_percent = self.rules.salvage.metal_beside_rare_percent;
         let found = &mut self.salvage.piles[place];
         let rare_metal = rate.min(found.rare_metal);
-        let metal = (rate - rare_metal).min(found.metal);
+        // From what the pile holds before and after, so that parts of a metal add up over seconds.
+        let share = |rare_metal: u32| rare_metal * beside_percent / 100;
+        let beside = share(found.rare_metal) - share(found.rare_metal - rare_metal);
+        let metal = (rate - rare_metal + beside)
+            .min(found.metal)
+            .min(room - rare_metal);
         found.rare_metal -= rare_metal;
         found.metal -= metal;
         let empty = found.rare_metal == 0 && found.metal == 0;
         self.pick_up(index, metal, rare_metal);
+        self.find_lost_property(self.crews[index].id, pile);
 
         let crew = &self.crews[index];
         self.say(EventKind::MetalGathered {
@@ -194,6 +208,7 @@ impl Sim {
             },
             cracked: self.cracked(pile.id).is_some(),
             dusted: self.dusted(pile.id).is_some(),
+            scrap: pile.is_scrap,
         }
     }
 
@@ -238,7 +253,8 @@ impl Sim {
             .map(|fall| self.rules.pieces(self.seed, &self.region, fall).count)
             .sum();
         let (wrecks, wreck_metal) = self.wreck_piles();
-        let others = rules.old_piles + fallen + self.broken_nests();
+        let (property, property_metal) = self.property_pile();
+        let others = rules.old_piles + property + fallen + self.broken_nests();
         ensure(
             // Crews can drop a load as often as they like.
             salvage.last_pile <= others.saturating_add(wrecks)
@@ -252,17 +268,20 @@ impl Sim {
                     && pile.id <= salvage.last_pile
                     && is_on_map(pile.at)
                     && pile.size <= self.largest_slag()
-                    && pile.landed_on_step <= self.clock.step,
+                    && pile.landed_on_step <= self.clock.step
+                    && !(pile.is_scrap && pile.size > 0),
                 "a pile",
             )?;
             let (metal, rare_metal) = match pile.size {
+                0 if pile.is_scrap => (self.most_scrap(), 0),
                 0 => {
                     let dropped = self.largest_dropped_load();
                     let (metal, rare_metal) = self.most_in_a_nest();
                     (
                         (rules.old_pile_metal.max(dropped))
                             .max(metal)
-                            .max(wreck_metal),
+                            .max(wreck_metal)
+                            .max(property_metal),
                         dropped.max(rare_metal),
                     )
                 }

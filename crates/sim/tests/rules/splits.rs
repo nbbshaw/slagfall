@@ -1,12 +1,15 @@
 use std::collections::BTreeSet;
 
-use slagfall_sim::{BeltView, Land, Settled, SettledEventKind, SplitRules, SplitStop, Spot};
+use slagfall_sim::{
+    BeltView, Land, Settled, SettledEventKind, SplitRules, SplitStop, Spot, StoreEvent,
+};
 
 use super::chains::{
     DRILL, SHOP, chain_events, chain_events_of, chain_rules, chains, lay, place, refused, remove,
     repair, rich, rich_on, rules_that_cut, run_to,
 };
 use super::settled::settling_rules;
+use super::stores::{FAR, STORE, accept, fetch, slag_breaks, told, with_charges, with_stores};
 use super::*;
 use crate::fall_loop::content;
 
@@ -438,6 +441,94 @@ fn passed(events: &[(u32, ChainEvent)]) -> Vec<(u32, SplitStop)> {
         _ => None,
     };
     events.iter().filter_map(only).collect()
+}
+
+/// A belt from this workshop to the pad, by way of this place.
+fn lay_to_pad(from: u32, (x, y): (i32, i32)) -> Order {
+    Order::Chains(ChainOrder::LayBelt {
+        from,
+        to: None,
+        bend_x: Some(x),
+        bend_y: Some(y),
+    })
+}
+
+/// It takes its share until it is full, and again as soon as a crew has taken something out.
+#[test]
+fn a_split_can_end_at_a_storehouse() {
+    let mut sim = rich(with_splits(with_stores(with_charges(chain_rules()))));
+    for order in [
+        place("sulphur_drill", DRILL),
+        place("powder_workshop", SHOP),
+        place(STORE, FAR),
+        lay(1, Some(2)),
+        lay_to_pad(2, BEND),
+        split(2, BEND, Some(3)),
+    ] {
+        accept(&mut sim, order);
+    }
+    let counts = |sim: &Sim| {
+        let chains = chains(sim);
+        [
+            chains.pad[0].count,
+            chains.stores.unwrap()[0].stocks[0].count,
+        ]
+    };
+    let mut both = false;
+    let mut events = Vec::new();
+    while counts(&sim) != [20, 10] {
+        let [pad, store] = counts(&sim);
+        assert!(store == 10 || pad.abs_diff(store) <= 1, "{pad} and {store}");
+        both |= belt(&sim, 2).goods_an_hour > 0
+            && belt(&sim, 2).goods_an_hour == belt(&sim, 3).goods_an_hour;
+        events.extend(run(&mut sim, 1));
+        assert!(sim.outcome().is_none());
+    }
+    assert!(both);
+    assert_eq!(passed(&chain_events(events)), [(3, SplitStop::Full)]);
+
+    accept(&mut sim, fetch(2, 3));
+    let mut events = run(&mut sim, 5);
+    assert_eq!(counts(&sim), [20, 5]);
+    events.extend(run(&mut sim, 20));
+    assert!(belt(&sim, 3).goods_an_hour > 0);
+    assert_eq!(belt(&sim, 2).goods_an_hour, 0);
+    assert_eq!(passed(&chain_events(events)), [(2, SplitStop::Full)]);
+}
+
+/// The explosion cuts the belt to the pad exactly at the split, next to the storehouse. That stops
+/// the other one too, which has no tile of its own.
+#[test]
+fn an_exploding_storehouse_cuts_the_way_that_a_split_shares() {
+    let at = (FAR.0 - 2 * 256 + 128, FAR.1 + 128);
+    let mut rules = with_splits(with_stores(chain_rules()));
+    rules.stores.as_mut().unwrap().explosion.radius = 1_024;
+    let (sim, events) = slag_breaks(rules, |sim| {
+        for order in [
+            place("sulphur_drill", DRILL),
+            place("powder_workshop", (42 * 256, 42 * 256)),
+            lay(4, Some(5)),
+            lay_to_pad(5, at),
+            split(4, at, Some(3)),
+        ] {
+            accept(sim, order);
+        }
+    });
+    let cut: Vec<_> = told(&events)
+        .into_iter()
+        .filter_map(|said| match said {
+            StoreEvent::ExplosionCutBelt { belt, x, y, .. } if belt > 3 => Some((belt, (x, y))),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(cut, [(4, at)]);
+    assert_eq!(belt(&sim, 5).cuts, []);
+    for id in [4, 5] {
+        assert_eq!(belt(&sim, id).goods_an_hour, 0);
+    }
+    // Loading refuses a belt that carries goods over a cut.
+    let saved = sim.save("test", Land::Flat);
+    assert!(Sim::load(&saved).is_ok());
 }
 
 /// Two belts to one workshop divide its share, and the other workshop gets as much as it.

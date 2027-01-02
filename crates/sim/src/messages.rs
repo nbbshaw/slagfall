@@ -14,17 +14,21 @@ use crate::fetching::{FetchingEvent, FetchingOrder};
 use crate::fighters::{FighterEvent, FighterOrder, FightersView};
 use crate::guns::{GunEvent, GunOrder};
 use crate::hiring::{Food, HiringEvent, HiringOrder, HiringView};
+use crate::lasting::{Cause, LastingEvent, LastingView};
 use crate::lengths::RunLength;
 use crate::levels::{LevelEvent, LevelOrder, LevelsView, Specialist};
 use crate::loss::{LossEvent, LossOrder, MemorialView};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
+use crate::masts::MastSight;
 use crate::opponents::{HiveEvent, HiveOrder, HiveView};
 use crate::people::{PeopleEvent, PersonView};
 use crate::power::{PowerEvent, PowerView};
 use crate::questions::{QuestionEvent, QuestionOrder, QuestionsView};
 use crate::roads::{RoadEvent, RoadOrder, RoadsView};
+use crate::salvage::ScrapEvent;
 use crate::scouting::{ScoutingEvent, ScoutingView};
 use crate::stages::{StageEvent, StageOrder, StagesView};
+use crate::stores::StoreEvent;
 use crate::trucks::{TruckEvent, TruckOrder, TrucksView};
 use crate::upgrades::{UpgradeEvent, UpgradeOrder, UpgradesView};
 use crate::walls::{WallEvent, WallOrder, WallsView};
@@ -78,6 +82,8 @@ pub enum Order {
     SetShelterAlone {
         on: bool,
     },
+    /// Ends the run early, once nothing more can happen to the pad.
+    FinishRun,
     #[serde(untagged)]
     Stages(StageOrder),
     #[serde(untagged)]
@@ -297,6 +303,9 @@ pub enum EventKind {
         fall: u32,
         rare_metal: u32,
         rare_metal_gathered: u32,
+        /// What cost the run, if the pad was lost. Left out while lasting upgrades are off.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        lost_to: Option<Cause>,
     },
     #[serde(untagged)]
     Scouting(ScoutingEvent),
@@ -350,6 +359,12 @@ pub enum EventKind {
     Fighters(FighterEvent),
     #[serde(untagged)]
     Rough(RoughEvent),
+    #[serde(untagged)]
+    Stores(StoreEvent),
+    #[serde(untagged)]
+    Scrap(ScrapEvent),
+    #[serde(untagged)]
+    Lasting(LastingEvent),
 }
 
 /// Why a shield did not save something.
@@ -579,6 +594,9 @@ pub struct Snapshot {
     /// Only during calm.
     pub calm: Option<CalmView>,
     pub outcome: Option<Outcome>,
+    /// Whether `finish_run` is allowed. Left out while it is not.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub can_finish: bool,
     pub metal: u32,
     pub rare_metal: u32,
     /// Since the start, spent or not.
@@ -660,6 +678,9 @@ pub struct Snapshot {
     /// `None` while fighters are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fighters: Option<FightersView>,
+    /// `None` while lasting upgrades are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lasting: Option<LastingView>,
 }
 
 /// Harm done by slag of size 1. Size 2 does twice as much, and so on.
@@ -762,6 +783,9 @@ pub struct ZoneView {
     /// Only for an exact zone in a fall whose zones start out rough.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lands_at_step: Option<u32>,
+    /// Only for a zone that a watch mast made exact.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by_mast: Option<MastSight>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -787,4 +811,7 @@ pub struct PileView {
     /// piles.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub dusted: bool,
+    /// Whether it is what a shield left of slag. Left out for all other piles.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub scrap: bool,
 }

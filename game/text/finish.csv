@@ -1,0 +1,5 @@
+keys,?plural,en,_notes
+finish.button,,End the run,Button. Shows once the last slag is down and no machines are left. The player may also go on gathering.
+finish.button.sure,,End it now?,The same button after one press. The second press does it.
+finish.question,,Leave ◆{rare} and end the run?,A message after the first press. ◆ stands for rare metal. Keep it short: with large text it has to fit on a small phone.
+finish.question.nothing,,No ◆ is left. End the run?,The same when no rare metal is left.

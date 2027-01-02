@@ -35,6 +35,12 @@ impl Random {
         Self::for_fall(seed ^ 0x656e_656d_7920_7721, fall)
     }
 
+    /// What kinds of enemies come with the wave of a fall, and for fall 0, in which order they are
+    /// met. The constant does the same here.
+    pub(crate) fn for_kinds(seed: u64, fall: u32) -> Self {
+        Self::for_fall(seed ^ 0x6b69_6e64_7320_2121, fall)
+    }
+
     /// Which way the wind of a gale blows, and how far it carries slag.
     pub(crate) fn for_wind(seed: u64, fall: u32) -> Self {
         Self::for_fall(seed ^ 0x6761_6c65_2077_696e, fall)
@@ -51,6 +57,17 @@ impl Random {
     /// How long the run is. The constant keeps this from repeating what another feature rolls.
     pub(crate) fn for_length(seed: u64) -> Self {
         Self::for_fall(seed ^ 0x6c65_6e67_7468_2121, 0)
+    }
+
+    /// Where the property of the last outpost lies.
+    pub(crate) fn for_lost_property(seed: u64) -> Self {
+        Self::for_fall(seed ^ 0x6c6f_7374_2070_726f, 0)
+    }
+
+    /// Which upgrades the player can pick from after the run on this seed. `picked` is how many
+    /// they have already, so that the same seed can offer others the next time.
+    pub(crate) fn for_pick(seed: u64, picked: u32) -> Self {
+        Self::for_fall(seed ^ 0x7069_636b_2061_6761, picked)
     }
 
     fn next(&mut self) -> u64 {

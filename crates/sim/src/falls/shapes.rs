@@ -31,6 +31,10 @@ pub struct FallNews {
     /// The size of a piece that is still to come and whose zone looks small.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hidden_size: Option<u32>,
+    /// The kind of the fall after this one, so that there is time to get ready for it. Left out
+    /// when this is the last one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub then: Option<FallKind>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -85,14 +89,17 @@ impl ShapeRules {
 }
 
 impl Rules {
-    /// What kind a fall is. The first is always ordinary, and so is a fall with weather, because
-    /// one surprise in a fall is enough. The other falls share the kinds out between them.
+    /// What kind a fall is. The first is always ordinary, and so is a fall with weather or with a
+    /// wave that marches through it, because one surprise in a fall is enough. The other falls share
+    /// the kinds out between them.
     fn kind_of_fall(&self, seed: u64, region: &Region, fall: u32) -> FallKind {
         let is_plain = |fall: u32| {
             // Weather ends with the run, but a region can go on having falls after it.
             let weather = self.weather.as_ref().filter(|_| fall <= self.last_fall());
             let has_power = self.power.is_some();
+            let waves = self.waves.as_ref().filter(|_| fall <= self.last_fall());
             fall > 1
+                && !waves.is_some_and(|waves| waves.march_through(fall, self.last_fall()))
                 && weather
                     .is_none_or(|weather| weather.in_fall(seed, region, has_power, fall).is_none())
         };
@@ -207,6 +214,8 @@ impl Sim {
             total_size: self.rules.falls.slag_in(fall),
             pieces: pieces.count,
             hidden_size: pieces.hidden_size().filter(|_| hidden),
+            then: (fall < self.last_fall())
+                .then(|| self.rules.kind_of_fall(self.seed, &self.region, fall + 1)),
         })
     }
 }

@@ -24,6 +24,7 @@ Prove the risky technology first, then the fun, then the scale. Each milestone m
 - more kinds of material, and chains that turn one into another: belts, pipes, workshops, and parts that lead to new buildings
 - roads, and vehicles that crews drive
 - new ways to defend against falls, besides shields
+- waves of enemies that march on the outpost, and several kinds of them
 - machines the player builds to fight, called guard rigs, so that crews can gather, build and repair
 - levels for the command outpost, each of which adds a crew of specialists and room for more rigs
 - weather that changes how a fall is played
@@ -33,6 +34,7 @@ Prove the risky technology first, then the fun, then the scale. Each milestone m
 - how opponents respond to the player's faction and way of playing, with a first test of the hive in one region; both stay switched off, because players meet the machines first
 - blueprints and administrators that take work off the player, and an order in which things unlock
 - working out in the background what a region makes, without simulating every belt
+- progress from one run to the next: upgrades for the ship's computer that the player picks after a run and keeps, and a danger they can choose
 - a few hidden nods to science fiction, which never help a player win
 
 The owner also asked for the rest of politics, such as factions, laws and pacts, and for something to spend money on late in a game. Those may be designed now, and are built in the milestones above.

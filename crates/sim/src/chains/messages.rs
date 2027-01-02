@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::RefusedReason;
+use crate::stores::StoreView;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -118,6 +119,9 @@ pub struct ChainsView {
     /// What a split costs on top of its belt. `None` while belts cannot split.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub split_metal: Option<u32>,
+    /// Left out while storehouses are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stores: Option<Vec<StoreView>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

@@ -1,14 +1,40 @@
 //! What waves say to the game.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::Corner;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EnemyKind {
     /// An old machine that walks to the pad.
+    #[default]
     Marcher,
+    Climber,
+    Roofback,
+    Lobber,
+}
+
+impl EnemyKind {
+    pub(super) fn is_marcher(&self) -> bool {
+        *self == Self::Marcher
+    }
+}
+
+/// What an enemy can stop for or hit on its way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EnemyTarget {
+    Wall,
+    Fighter,
+    Crew,
+    Building,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct EnemyCount {
+    pub kind: EnemyKind,
+    pub count: u32,
 }
 
 /// When a wave comes.
@@ -33,6 +59,9 @@ pub enum WaveEvent {
         timing: WaveTiming,
         kind: EnemyKind,
         count: u32,
+        /// How many of each kind. Left out if they are all marchers.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        kinds: Vec<EnemyCount>,
         x: i32,
         y: i32,
     },
@@ -45,6 +74,9 @@ pub enum WaveEvent {
         timing: WaveTiming,
         kind: EnemyKind,
         count: u32,
+        /// How many of each kind. Left out if they are all marchers.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        kinds: Vec<EnemyCount>,
         x: i32,
         y: i32,
         sets_off_at_step: u32,
@@ -158,6 +190,24 @@ pub struct WavesView {
     pub building_damage_per_second: u32,
     pub damage_per_size: u32,
     pub crew_hits_for_per_second: u32,
+    /// The same numbers for each other kind than the marcher. Left out if there is none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub kinds: Vec<EnemyKindView>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct EnemyKindView {
+    pub kind: EnemyKind,
+    /// What it neither stops for nor hits.
+    pub ignores: Vec<EnemyTarget>,
+    pub max_health: u32,
+    pub speed_per_second: u32,
+    pub reach: i32,
+    pub pad_damage_per_second: u32,
+    pub crew_damage_per_second: u32,
+    pub wall_damage_per_second: u32,
+    pub building_damage_per_second: u32,
+    pub damage_per_size: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -168,6 +218,9 @@ pub struct WaveView {
     pub timing: WaveTiming,
     pub kind: EnemyKind,
     pub count: u32,
+    /// How many of each kind set off in all. Left out if they are all marchers.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub kinds: Vec<EnemyCount>,
     /// How many have not set off yet.
     pub to_come: u32,
     /// All that are not wrecked yet, also those out of view.

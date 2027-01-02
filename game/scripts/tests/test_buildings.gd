@@ -55,7 +55,7 @@ class BuildSim:
 func test_hidden_while_the_feature_is_off() -> void:
 	_new_paused_run()
 	await tree.process_frame
-	_check(not hud.orders.menu.get_children().any(func(offer: Button) -> bool: return offer.visible and offer.name.begins_with("Kind_")), "nothing to choose without buildings")
+	_check(not hud.orders.menu.offers().any(func(offer: Button) -> bool: return offer.visible and offer.name.begins_with("Kind_")), "nothing to choose without buildings")
 	await _press_key(KEY_G)
 	_check(orders.choice == Orders.Choice.NOTHING, "and its key does nothing")
 
@@ -336,6 +336,34 @@ func test_a_generator_says_what_it_gives() -> void:
 	_check("powers 1 shield" in BuildingWords.offer(kind), "one shield")
 	kind.powers = 2
 	_check("powers 2 shields" in BuildingWords.offer(kind), "two shields")
+
+
+func test_a_generator_too_early() -> void:
+	var sim := _new_build_run()
+	sim.state.buildings.kinds.append({"kind": "power_generator", "width": 1, "depth": 1, "price": {"metal": 40, "rare_metal": 0},
+			"build_seconds": 5, "powers": 1})
+	sim.state.metal = 100
+	for needed in [1, 2, 3]:
+		sim.state["power"] = {"needed": needed, "supply": 2, "is_short": needed > 2, "short_damage_percent": 200}
+		_sim.advanced.emit(sim.steps)
+		await _tap_in_build("Kind_power_generator")
+		await _frames()
+		var words: String = _text("PlacingWords")
+		_check(words.begins_with("Power: 1 of 2 used. Not needed yet.") if needed == 1 else "Not needed" not in words,
+				"with %d of 2 shields powered: %s" % [needed, words])
+		orders.pick({"kind": "place", "id": 0, "x": FREE.x, "y": FREE.y})
+		await _frames()
+		_check(("Not needed yet" in _text("PlacingWords")) == (needed == 1), "the same once a place is chosen: " + _text("PlacingWords"))
+		_check(("Not needed yet" in _feature().words_at("place", FREE)) == (needed == 1), "and in the list: " + _feature().words_at("place", FREE))
+		orders.clear()
+		await _tap_in_build("Kind_power_generator")
+		await _move_mouse(_at(FREE))
+		_look_at_preview()
+		sim.command = {}
+		await _click(_at(FREE))
+		_check((sim.command.get("type") == "place_building") == (needed > 1), "one click with a mouse pays only for one that is needed: %s" % sim.command)
+		orders.clear()
+		await _frames()
 
 
 func _data(file: String) -> Dictionary:

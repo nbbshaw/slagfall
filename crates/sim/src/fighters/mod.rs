@@ -21,7 +21,8 @@ use crate::sim::{Sim, on_map};
 use crate::walls::Rest;
 use crate::waves::By;
 use crate::{
-    Corner, EventKind, Phase, RefusedReason, STEPS_PER_SECOND, SavedReason, UNITS_PER_TILE,
+    Corner, EventKind, Phase, RefusedReason, STEPS_PER_SECOND, SavedReason, StoreEvent,
+    UNITS_PER_TILE,
 };
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
@@ -424,10 +425,10 @@ impl Sim {
     }
 
     /// The fighter that holds up an enemy at this place: the nearest one that the enemy can hit.
-    /// It can't hit one over a wall.
-    pub(crate) fn fighter_holding(&self, at: Point, reach: i32) -> Option<u32> {
+    /// It can't hit one over a wall, unless it ignores walls.
+    pub(crate) fn fighter_holding(&self, at: Point, reach: i32, over_walls: bool) -> Option<u32> {
         let near = (self.fighters_near(at, reach))
-            .filter(|fighter| self.wall_ahead(at, fighter.at).is_none());
+            .filter(|fighter| over_walls || self.wall_ahead(at, fighter.at).is_none());
         near.min_by_key(|fighter| (fighter.at.distance(at), fighter.id))
             .map(|fighter| fighter.id)
     }
@@ -548,6 +549,7 @@ impl Sim {
             metal,
             rare_metal: 0,
             landed_on_step: self.clock.step,
+            is_scrap: false,
         });
         if self.is_seen(at) {
             let Point { x, y } = at;
@@ -650,6 +652,34 @@ impl Sim {
                 cover,
                 shield,
             });
+            self.fighter_weakened(id, damage);
+        }
+    }
+
+    /// Nothing but the shelter keeps the explosion of a storehouse from them.
+    pub(crate) fn explosion_hurts_fighters(
+        &mut self,
+        building: u32,
+        from: Point,
+        radius: i32,
+        most: u32,
+    ) {
+        for id in self.fighter_ids() {
+            let fighter = self.fighter_mut(id);
+            if fighter.is_sheltered() || !fighter.at.within(radius, from) {
+                continue;
+            }
+            let damage = most.min(fighter.health);
+            fighter.health -= damage;
+            let (health, Point { x, y }) = (fighter.health, fighter.at);
+            self.say(EventKind::Stores(StoreEvent::ExplosionHurtFighter {
+                building,
+                fighter: id,
+                x,
+                y,
+                damage,
+                health,
+            }));
             self.fighter_weakened(id, damage);
         }
     }

@@ -21,10 +21,12 @@ const ORDERS: Dictionary[String, String] = {
 ## when it has no line for it.
 const OTHER_LOSSES: Array[String] = [
 	"building_damaged", "enemy_hit_building", "enemy_hit_pad", "truck_damaged",
-	"belt_cut", "road_cut", "wall_fell",
+	"belt_cut", "road_cut", "wall_fell", "fighter_lost",
 ]
-## Ways for a crew to lose health, other than slag. Each comes once a second.
-const OTHER_HARM: Array[String] = ["enemy_hit_crew", "fog_hurt_crew", "hive_hurt_crew"]
+## Ways for a crew to lose health, other than slag. Most come once a second.
+const OTHER_HARM: Array[String] = [
+	"enemy_hit_crew", "fog_hurt_crew", "hive_hurt_crew", "explosion_hurt_crew",
+]
 
 ## The fall that is coming, landing or being cleaned up.
 var fall := 1
@@ -134,11 +136,15 @@ func for_tally(event: Dictionary, crew_name: String) -> Array[Dictionary]:
 			_crew_hurt = true
 			_claims.append(_harm(event, {"crew": crew_name}))
 		"enemy_hit_pad":
-			_claim_for_machines(event.type, {})
+			_claim_once(event.type, {})
 		"enemy_hit_crew", "enemy_hit_building":
 			# These come once a second. Only the last one is worth a claim.
 			if event.health == 0:
-				_claim_for_machines(event.type, {"crew": crew_name})
+				_claim_once(event.type, {"crew": crew_name})
+		"enemy_hit_fighter", "fighter_hurt":
+			# A guard rig mends for free, so only one that is gone for good is worth a claim.
+			if event.health == 0:
+				_claim_once(event.type, {})
 		"phase_started":
 			return _on_phase_started(event)
 		"carrying_started":
@@ -247,7 +253,7 @@ func _harm(event: Dictionary, blanks: Dictionary) -> Dictionary:
 	return _moment(TALLY, event.type, facts, blanks)
 
 
-func _claim_for_machines(event: String, blanks: Dictionary) -> void:
+func _claim_once(event: String, blanks: Dictionary) -> void:
 	var claims := _claims_since if _is_told else _claims
 	var claim := _moment(TALLY, event, {}, blanks)
 	if claim not in claims:
