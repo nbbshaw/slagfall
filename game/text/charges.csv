@@ -8,7 +8,7 @@ charges.on_its_way,,{crew} is on its way for a charge.,Why a button is greyed ou
 charges.nothing_makes_it,,"A charge takes {count} {goods}. The outpost has {held}. Build or repair a workshop that makes it.",Shown when a crew cannot go for a charge.
 charges.waits,,{crew} waits there until there is enough {goods} for a charge: {held} of {count}.,A message after sending a crew for a charge.
 charges.goes,,{crew} goes for a charge.,"A message after sending a crew. One or two of the next three lines follow it."
-charges.goes.guns,,"The guns need {need} {goods} for the next wave, and the outpost has {held}.",When the guns may go short because of it. {held} is what was there before.
+charges.goes.guns,,"The guns need {need} {goods} for the next wave, and this leaves {left}.","When the guns go short because of it. {left} is what the outpost has once every crew on its way there has its charge. It can be 0."
 charges.goes.ground,,The deposit still gives {left} {goods}.,What the deposits with a drill are still enough for.
 charges.goes.empty,,The deposit is empty.,Instead of the line above.
 charges.carries,,"Carries a charge. It blows open the next pile with {rare} rare metal or more, and gathers it {times}× as fast.",About a crew in the list of the map.

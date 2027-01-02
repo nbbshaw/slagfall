@@ -40,13 +40,13 @@ func test_send_a_crew() -> void:
 
 func test_what_it_costs() -> void:
 	var sim := _charge_run(12)
-	_press_for(sim, {})
+	await _press_for(sim, {})
 	_check(not "goes for a charge" in _notice(), "nothing to say without guns and a drill: " + _notice())
-	_press_for(sim, {"in_ground": 45, "guns_need": 7})
+	await _press_for(sim, {"in_ground": 45, "guns_need": 7})
 	_check("Flint goes for a charge. The deposit still gives 45 powder." in _notice() and not "guns" in _notice(),
 			"what the deposit still gives, as seven are left for the guns: " + _notice())
-	_press_for(sim, {"in_ground": 0, "guns_need": 10})
-	_check("The guns need 10 powder for the next wave, and the outpost has 12. The deposit is empty." in _notice(),
+	await _press_for(sim, {"in_ground": 0, "guns_need": 10})
+	_check("The guns need 10 powder for the next wave, and this leaves 7. The deposit is empty." in _notice(),
 			"now the guns go short: " + _notice())
 	sim.state.crews[0].task = "idle"
 	_show(sim)
@@ -60,6 +60,43 @@ func test_what_it_costs() -> void:
 	_check("Still in the ground: enough for 0 powder" in StoreWords.lines(sim.snapshot()), "the list of stores has it too")
 	sim.state.charges.in_ground = null
 	_check(not "ground:" in "\n".join(StoreWords.lines(sim.snapshot())), "but not without a drill")
+
+
+## Each crew takes a charge, so what one leaves for the guns can be too little after several.
+func test_several_crews_and_the_guns() -> void:
+	var sim := _charge_run(20)
+	sim.state.charges.guns_need = 10
+	_show(sim)
+	orders.toggle_crew(1)
+	_check("5 powder" in _text("GetCharge"), "one crew leaves enough: " + _text("GetCharge"))
+	orders.choose_all_crews()
+	_check(orders.chosen_crews().size() == 3 and "Guns need it" in _text("GetCharge"), "three do not: " + _text("GetCharge"))
+	sim.state.charges.crews = [3]
+	_show(sim)
+	_check("5 powder" in _text("GetCharge"), "one that has a charge takes no other: " + _text("GetCharge"))
+	sim.state.charges.crews = []
+	orders.clear()
+	for crew in [2, 3]:
+		_send_for_one(sim, crew)
+	orders.toggle_crew(1)
+	_check("Guns need it" in _text("GetCharge"), "crews on their way count too: " + _text("GetCharge"))
+	_send_home(sim, 1)
+	_press()
+	await tree.process_frame
+	_check("The guns need 10 powder for the next wave, and this leaves 5." in _notice(), "and the message counts all: " + _notice())
+
+
+## The order itself may have something to say, such as the work that the crew left.
+func test_hides_no_other_message() -> void:
+	var sim := _charge_run(12)
+	sim.state.charges.in_ground = 45
+	_show(sim)
+	orders.toggle_crew(1)
+	_send_home(sim, 1)
+	_press()
+	hud.notice.show_notice("Left its work.")
+	await tree.process_frame
+	_check("Left its work." in _notice() and "still gives 45 powder" in _notice(), "both can be read: " + _notice())
 
 
 func test_why_not() -> void:
@@ -123,6 +160,7 @@ func test_words_while_it_waits() -> void:
 	# As the real simulation does at once on the order.
 	sim.state.crews[0].task = "fetch_charge"
 	_press()
+	await tree.process_frame
 	_check("waits there" in _notice() and "3 of 5" in _notice(), "a message says what it waits for: " + _notice())
 
 
@@ -304,8 +342,14 @@ func _press_for(sim: FakeSim, charges: Dictionary) -> void:
 	orders.clear()
 	orders.toggle_crew(1)
 	# As the real simulation does at once on the order.
-	sim.state.crews[0].task = "fetch_charge"
+	_send_home(sim, 1)
 	_press()
+	await tree.process_frame
+
+
+## Sends a crew for a charge at the outpost without showing it yet.
+func _send_home(sim: FakeSim, crew: int) -> void:
+	sim.state.crews[crew - 1].merge({"task": "fetch_charge", "target_x": 8192, "target_y": 8192}, true)
 
 
 func _press() -> void:

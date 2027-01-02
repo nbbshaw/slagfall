@@ -47,19 +47,32 @@ static func guns_need(snapshot: Dictionary) -> int:
 	return snapshot.charges.get("guns_need", 0)
 
 
-## Whether a charge from this place leaves too little for the guns. They load only at the outpost.
-static func guns_go_short(building: Variant, snapshot: Dictionary) -> bool:
-	return building == null and held(null, snapshot) - int(snapshot.charges.goods_each) < guns_need(snapshot)
+## Whether the guns go short once these crews and those on their way have their charges from this
+## place. Guns load only at the outpost.
+static func guns_go_short(building: Variant, crews: Array, snapshot: Dictionary) -> bool:
+	return building == null and guns_need(snapshot) > 0 and _left_after(crews, snapshot) < guns_need(snapshot)
 
 
-## What the player gives up with a charge from this place: what the guns need, if they then go short,
-## and what the deposits still give. Nothing without guns to load and a drill.
+## What the outpost has left once every crew that is sent there, and these too, have a charge.
+static func _left_after(crews: Array, snapshot: Dictionary) -> int:
+	var takers: int = snapshot.crews.filter(func(crew: Dictionary) -> bool: return (
+			_goes_to(snapshot.pad, crew) or crew.id in crews and _can_take_one(crew, snapshot))).size()
+	return maxi(held(null, snapshot) - takers * int(snapshot.charges.goods_each), 0)
+
+
+static func _can_take_one(crew: Dictionary, snapshot: Dictionary) -> bool:
+	return crew.health > 0 and crew.id not in snapshot.charges.crews and crew.get("food", "") != "resting"
+
+
+## What the player gives up with the charges that crews now go for at this place: what the guns
+## need, if they then go short, and what the deposits still give. Nothing without guns to load and
+## a drill.
 static func what_it_costs(building: Variant, snapshot: Dictionary) -> String:
 	var goods := ChainWords.goods(snapshot.charges.goods)
 	var lines: Array[String] = []
-	if guns_go_short(building, snapshot):
+	if guns_go_short(building, [], snapshot):
 		lines.append(_tr("charges.goes.guns").format(
-				{"need": guns_need(snapshot), "goods": goods, "held": held(null, snapshot)}))
+				{"need": guns_need(snapshot), "goods": goods, "left": _left_after([], snapshot)}))
 	var left: Variant = snapshot.charges.get("in_ground")
 	if left != null:
 		lines.append(_tr("charges.goes.empty" if left == 0 else "charges.goes.ground").format({"left": left, "goods": goods}))
@@ -125,8 +138,12 @@ static func _makers(snapshot: Dictionary, now := true) -> Array:
 ## Other crews that were sent there for a charge and have none yet.
 static func _waiting_at(at: Dictionary, crew: Dictionary, snapshot: Dictionary) -> int:
 	return snapshot.crews.filter(func(other: Dictionary) -> bool: return (
-			other.id != crew.id and other.health > 0 and other.task == "fetch_charge"
-			and Vector2(other.target_x - at.x, other.target_y - at.y).length() <= Orders.SAME_PLACE)).size()
+			other.id != crew.id and _goes_to(at, other))).size()
+
+
+static func _goes_to(at: Dictionary, crew: Dictionary) -> bool:
+	return (crew.health > 0 and crew.task == "fetch_charge"
+			and Vector2(crew.target_x - at.x, crew.target_y - at.y).length() <= Orders.SAME_PLACE)
 
 
 static func _building(id: int, snapshot: Dictionary) -> Dictionary:

@@ -844,7 +844,7 @@ For a preview while the player drags, `road_plan(x, y, to_x, to_y, bend)` on `Sl
 - A charge takes `goods_each` of `goods`, from what the pad, a workshop or a storehouse holds in `chains`.
 - `gather_times` is how many times as fast a crew empties a pile it has blown open, and `least_rare_metal` what a pile must hold to be worth a charge.
 - `guns_need` is how much of `goods` guns will take from the pad for the next wave. While an announced wave is still to set off, that is one load for each gun that is set up and has its powder on, also if the pad holds less. Otherwise it is 0. Crews that shelter take charges only from what is above it. A crew that was sent takes from all of it, so guns can go short. Storehouses hold nothing back.
-- `in_ground` is how much of `goods` the deposits that have a drill still give, with the first workshop there is, or one without upgrades. What is on its way already is not in it. It is `null` while no drill stands.
+- `in_ground` is how much of `goods` the deposits that have a drill still give, as the first workshop there is makes it with its upgrades, or before one stands, a workshop without upgrades. What is on its way already is not in it. It is `null` while no drill stands, and for goods that are made from more than one kind of goods.
 - `crews` lists the crews that have one with them.
 
 ### Waves

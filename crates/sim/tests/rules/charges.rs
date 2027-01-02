@@ -6,7 +6,7 @@ use slagfall_sim::{Food, HiringOrder, HiringRules, Land, LevelOrder, LevelRules,
 
 /// The shipped charges, and slag that does no harm. Crews go to the shelter only when told to,
 /// because each that shelters takes a charge.
-fn charge_rules() -> Rules {
+pub(super) fn charge_rules() -> Rules {
     let mut rules = chain_rules();
     let charges = content("charges").replace("\"on\": false,", "");
     rules.charges = Some(serde_json::from_str(&charges).unwrap());

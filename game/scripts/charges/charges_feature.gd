@@ -57,7 +57,7 @@ func show_choice(crew: int, _thing: int, _placing: bool) -> void:
 		var place := ChargeWords.place(one, _snapshot)
 		if not place.has_enough:
 			line = tr("charges.too_few")
-		elif ChargeWords.guns_go_short(place.building, _snapshot):
+		elif ChargeWords.guns_go_short(place.building, [one.id] + orders.chosen_crews(), _snapshot):
 			line = tr("charges.price.guns")
 		if not place.found:
 			_why_not = tr("charges.nothing_makes_it").format(words)
@@ -104,15 +104,19 @@ func _press_get() -> void:
 	var crew := _find(_crew)
 	var place := ChargeWords.place(crew, _snapshot)
 	var goods := ChainWords.goods(_snapshot.charges.goods)
-	var cost := ChargeWords.what_it_costs(place.building, _snapshot)
+	var chosen := orders.chosen_crews()
 	order_given.emit({"type": "fetch_charge", "crew": _crew, "building": place.building})
-	# The order hides older messages, and may leave one of its own. It also lets go of the crew.
-	if _find(crew.id).task != "fetch_charge":
+	# The order lets go of the crews that took it. It may leave a message, such as the work they
+	# left or why one refused, so these words go below it.
+	var sent := chosen.filter(func(id: int) -> bool: return _find(id).get("task") == "fetch_charge")
+	if sent.is_empty():
 		return
+	crew = _find(sent[0])
+	var cost := ChargeWords.what_it_costs(place.building, _snapshot)
 	if place.has_enough and not cost.is_empty():
-		notice_wanted.emit("%s %s" % [tr("charges.goes").format({"crew": crew.name}), cost])
+		news_wanted.emit("%s %s" % [tr("charges.goes").format({"crew": crew.name}), cost])
 	elif not place.has_enough:
-		notice_wanted.emit(tr("charges.waits").format({"crew": crew.name,
+		news_wanted.emit(tr("charges.waits").format({"crew": crew.name,
 				"goods": goods, "count": _snapshot.charges.goods_each,
 				"held": ChargeWords.held(place.building, _snapshot)}))
 
