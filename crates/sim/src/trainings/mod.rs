@@ -50,7 +50,7 @@ const MORE_RINGS: i32 = 4;
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Trainings {
-    /// In the order they were bought.
+    /// Those that were passed on, and then the others in the order they were bought.
     taken: Vec<Training>,
     /// What the player can choose from in this calm.
     card: Vec<Training>,
@@ -85,8 +85,21 @@ impl Rally {
 }
 
 impl Trainings {
-    pub(crate) fn new(rules: &Rules) -> Option<Self> {
-        rules.trainings.as_ref().map(|_| Self::default())
+    /// The run begins with those that were passed on from the one before.
+    pub(crate) fn new(rules: &Rules, passed_on: &[Training]) -> Option<Self> {
+        rules.trainings.as_ref().map(|_| Self {
+            taken: passed_on.to_vec(),
+            ..Self::default()
+        })
+    }
+}
+
+impl Training {
+    /// Whether a run with these rules can have it.
+    pub(crate) fn can_be_had(self, rules: &Rules) -> bool {
+        let rough = rules.falls.rough.as_ref();
+        let trainings = rules.trainings.as_ref();
+        trainings.is_some_and(|trainings| trainings.has(self, rough))
     }
 }
 
@@ -184,6 +197,11 @@ impl Sim {
         // The player may have just spent what a treatment would have cost.
         self.rescue_if_stuck();
         Ok(())
+    }
+
+    /// In the order the player got them.
+    pub(crate) fn trainings_taken(&self) -> &[Training] {
+        self.trainings.as_ref().map_or(&[], |all| &all.taken)
     }
 
     fn has_taken(&self, training: Training) -> bool {

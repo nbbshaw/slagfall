@@ -1,7 +1,7 @@
 {
   "seed": 1,
   "steps": 1500,
-  "checksum": "7be72cefafc51625",
+  "checksum": "5afdae45cc3b757c",
   "rules": {
     "phases": {
       "calm_seconds": [
@@ -89,6 +89,23 @@
       ],
       "cooling_step_seconds": 20
     },
+    "trainings": {
+      "first_card_fall": 2,
+      "choices": 2,
+      "metal": 10,
+      "rare_metal": [
+        0,
+        0
+      ],
+      "rally": {
+        "speed_percent": 200,
+        "seconds": 4,
+        "rest_seconds": 2
+      },
+      "evacuation_drill": {
+        "spare_seconds": 1
+      }
+    },
     "lasting": {
       "losses_count_from_fall": 2,
       "giving_up_counts_from_fall": 3,
@@ -110,6 +127,11 @@
           "spared_seconds": 3
         }
       ],
+      "handover_notes": [
+        {
+          "trainings": 1
+        }
+      ],
       "longer_form": [
         {
           "more_choices": 1
@@ -127,11 +149,15 @@
   "carried": {
     "run": 3,
     "upgrades": {
+      "handover_notes": 1,
       "grace_period": 1,
       "longer_form": 1,
       "lost_property": 1
     },
-    "danger": 2
+    "danger": 2,
+    "trainings": [
+      "rally"
+    ]
   },
   "commands": []
 }

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use super::{Cause, LastingUpgrade};
+use crate::trainings::Training;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -51,6 +52,8 @@ pub struct LastingView {
     pub upgrades: BTreeMap<LastingUpgrade, u32>,
     pub danger: u32,
     pub danger_adds: DangerView,
+    /// The trainings that Handover notes brought. They are among those taken, too.
+    pub passed_on: Vec<Training>,
     /// Whether Grace period can still save the pad.
     pub can_spare_outpost: bool,
     /// Until when nothing harms the pad.
@@ -94,6 +97,8 @@ pub struct RecordView {
     pub danger_steps: Vec<DangerView>,
     /// One step more than last time, for a player who keeps winning. Only a suggestion.
     pub suggested_danger: Option<u32>,
+    /// The trainings that Handover notes would bring into the next run.
+    pub to_pass_on: Vec<Training>,
     /// The pick that waits for the player, for the oldest run that has not had one.
     pub offer: Option<Offer>,
     /// How many picks wait, with this one.

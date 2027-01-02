@@ -2784,6 +2784,11 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         // Lost property can lie anywhere, and ordinary blasts hardly ever reach it.
         rules.falls.blast_radius_per_size = 1536;
         rules.pad.health = 150;
+        // In every other run Handover notes have something to pass on.
+        if (seed / 2).is_multiple_of(2) {
+            rules = with_trainings(rules);
+            carried.trainings = vec![Training::Rally];
+        }
         carried.upgrades = LastingUpgrade::ALL.map(|upgrade| (upgrade, 1)).into();
         carried.danger = 3;
     }
