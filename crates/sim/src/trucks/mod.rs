@@ -409,7 +409,7 @@ impl Sim {
         let (Some(trucks), Some(rules)) = (&self.trucks, &self.rules.trucks) else {
             return Ok(());
         };
-        // Far more than anyone can build, and few enough that the next price cannot overflow.
+        // Far more than anyone can build at the price in `trucks.json`, and few enough that the next price cannot overflow.
         ensure(trucks.placed.len() <= 10_000, "the number of trucks")?;
         for (index, truck) in trucks.placed.iter().enumerate() {
             let drives = |driver: u32| {

@@ -102,6 +102,7 @@ impl Sim {
             let is_closer = best.is_none_or(|(steps, _, _)| there < steps);
             if there < home
                 && is_closer
+                && self.is_open_for(index, pile.id, pile.at)
                 && self.trip(index, pile.at).is_some_and(|trip| trip <= left)
             {
                 best = Some((there, pile.id, pile.at));

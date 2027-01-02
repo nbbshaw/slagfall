@@ -154,6 +154,7 @@ impl Sim {
             Phase::Fall => Phase::Salvage,
             Phase::Salvage if self.clock.fall == self.last_fall() => {
                 self.wave_leaves();
+                self.close_vent();
                 self.end(self.outcome_at_last());
                 return;
             }

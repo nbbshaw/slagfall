@@ -2,7 +2,7 @@
   "seed": 1,
   "steps": 1500,
   "land": "generated",
-  "checksum": "50ace96fdbc8a8db",
+  "checksum": "01ef007c76b29a17",
   "rules": {
     "carry": {
       "from_fall": 2,

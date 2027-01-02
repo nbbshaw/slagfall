@@ -337,13 +337,13 @@ impl Sim {
         self.is_on_pad(tiles)
             || others.any(|other| other.overlaps(tiles))
             || self.belt_lies_on(tiles)
-            || self.vent_places().any(|at| Tiles::one(at).overlaps(tiles))
+            || self.vent_lies_on(tiles)
     }
 
-    /// Whether a building or a memorial takes up any of these tiles.
+    /// Whether a building, a memorial or a vent takes up any of these tiles.
     pub(crate) fn something_stands_on(&self, tiles: Tiles) -> bool {
         let mut taken = self.building_tiles().chain(self.memorial_tiles());
-        taken.any(|other| other.overlaps(tiles))
+        taken.any(|other| other.overlaps(tiles)) || self.vent_lies_on(tiles)
     }
 
     pub(crate) fn kind_of_building(&self, id: u32) -> Result<&BuildingKind, RefusedReason> {

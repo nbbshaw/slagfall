@@ -7,6 +7,8 @@ use super::trucks::{build, take, with_trucks};
 use super::*;
 use crate::buildings::{place, with_buildings};
 use crate::carry::{carried, with_carrying};
+use crate::chains::{chain_rules, whole_line};
+use crate::charges::charge_rules;
 use crate::scouting::hiding_rules;
 use crate::waves::until;
 
@@ -15,7 +17,11 @@ const APART: i32 = 10 * 256;
 
 /// Slag that harms nobody, so that every run goes on.
 fn with_vents(from_fall: u32) -> Rules {
-    let mut rules = with_carrying(with_trucks(rules()));
+    with_vents_in(rules(), from_fall)
+}
+
+fn with_vents_in(rules: Rules, from_fall: u32) -> Rules {
+    let mut rules = with_carrying(with_trucks(rules));
     rules.crews.walk_around = true;
     rules.pad.health = 10_000;
     rules.crews.damage_per_size = 0;
@@ -259,6 +265,157 @@ fn no_building_goes_on_one() {
             }]
         ));
     }
+}
+
+#[test]
+fn a_belt_goes_round_one() {
+    let sim = whole_line(with_vents_in(chain_rules(), 2));
+    let belt_at = |bend: (i32, i32)| sim.belt_route(1, Some(2), Some(bend)).unwrap();
+    for VentPlace { x, y } in vents(&sim).places {
+        assert_eq!(belt_at((x, y)).refused, Some(RefusedReason::NoRoute));
+        assert_eq!(belt_at((x + 256, y)).refused, None);
+    }
+}
+
+/// It could not crack anything there.
+#[test]
+fn a_crew_keeps_its_charge_there() {
+    let mut rules = with_vents_in(charge_rules(), 1);
+    rules.salvage.vents.as_mut().unwrap().rare_metal = 200;
+    let charges = rules.charges.as_mut().unwrap();
+    charges.least_rare_metal = 1;
+    let mut sim = whole_line(rules);
+    give(
+        &mut sim,
+        Order::Charges(ChargeOrder::FetchCharge {
+            crew: 2,
+            building: None,
+        }),
+    );
+    start_of(&mut sim, 1, Phase::Salvage);
+    let carriers = |sim: &Sim| sim.snapshot().charges.unwrap().crews;
+    assert_eq!(carriers(&sim), [2]);
+    let pile = vents(&sim).pile.unwrap();
+    give(&mut sim, gather(2, pile));
+    let events = start_of(&mut sim, 2, Phase::Calm);
+    let gathered: Vec<u32> = events
+        .iter()
+        .filter_map(|event| match event.kind {
+            EventKind::MetalGathered {
+                pile: from,
+                rare_metal,
+                ..
+            } if from == pile => Some(rare_metal),
+            _ => None,
+        })
+        .collect();
+    assert!(gathered.len() > 2, "{gathered:?}");
+    assert!(
+        gathered.windows(2).all(|two| two[1] <= two[0]),
+        "{gathered:?}"
+    );
+    assert_eq!(carriers(&sim), [2]);
+}
+
+/// Steps from each time a crew sets out for the vent by itself to the first metal it gets there.
+/// `None` if it gets none.
+fn trips_by_itself(events: &[Event], vent: u32) -> Vec<Option<u32>> {
+    let sets_out = |event: &&Event| match &event.kind {
+        EventKind::Carry(CarryEvent::LoadDelivered { back_to_pile, .. }) => {
+            *back_to_pile == Some(vent)
+        }
+        EventKind::Carry(CarryEvent::LoadGoesOn { to_pile, .. }) => *to_pile == vent,
+        _ => false,
+    };
+    let works = |event: &&Event| matches!(event.kind, EventKind::MetalGathered { pile, .. } if pile == vent);
+    let trips = events.iter().filter(sets_out).map(|start| {
+        let mut later = events.iter().filter(|event| event.step > start.step);
+        later.find(works).map(|first| first.step - start.step)
+    });
+    trips.collect()
+}
+
+#[test]
+fn no_crew_goes_back_to_one_that_closes_before_it_is_there() {
+    let (mut went, mut stayed) = (0, 0);
+    for seed in 0..12 {
+        for load in [3, 8, 13, 18, 23] {
+            let mut rules = with_vents(1);
+            rules.salvage.vents.as_mut().unwrap().rare_metal = 200;
+            rules.carry.as_mut().unwrap().load = load;
+            let mut sim = canyon(seed, rules);
+            start_of(&mut sim, 1, Phase::Salvage);
+            let pile = vents(&sim).pile.unwrap();
+            give(&mut sim, gather(1, pile));
+            let events = start_of(&mut sim, 2, Phase::Calm);
+            let trips = trips_by_itself(&events, pile);
+            assert!(trips.iter().all(Option::is_some), "{seed}, {load}");
+            went += trips.len();
+            let home = |(_, event): &(u32, &CarryEvent)| {
+                matches!(
+                    event,
+                    CarryEvent::LoadDelivered {
+                        back_to_pile: None,
+                        ..
+                    }
+                )
+            };
+            stayed += carried(&events).iter().filter(|one| home(one)).count();
+        }
+    }
+    assert!(went > 0 && stayed > 0, "{went}, {stayed}");
+}
+
+#[test]
+fn no_truck_fills_up_at_one_that_closes_before_it_is_there() {
+    let mut went = 0;
+    for seed in 0..40 {
+        for salvage_seconds in [15, 25, 35] {
+            let mut rules = with_vents(1);
+            rules.phases.salvage_seconds = salvage_seconds;
+            rules.trucks.as_mut().unwrap().metal_cost = 0;
+            let carry = rules.carry.as_mut().unwrap();
+            (carry.trucks_fill_up, carry.truck_load) = (true, 500);
+            let mut sim = canyon(seed, rules);
+            give(&mut sim, build());
+            give(&mut sim, take(1, 1));
+            start_of(&mut sim, 1, Phase::Salvage);
+            let now = sim.snapshot();
+            let pile = now.vents.as_ref().unwrap().pile.unwrap();
+            let Some(hot) = now.piles.iter().find(|one| one.rare_metal > 0 && !one.vent) else {
+                continue;
+            };
+            give(&mut sim, gather(1, hot.id));
+            let trips = trips_by_itself(&start_of(&mut sim, 2, Phase::Calm), pile);
+            assert!(
+                trips.iter().all(Option::is_some),
+                "{seed}, {salvage_seconds}"
+            );
+            went += trips.len();
+        }
+    }
+    assert!(went > 0);
+}
+
+#[test]
+fn the_last_one_closes_before_the_run_ends() {
+    let mut rules = with_vents(1);
+    rules.falls.count = 1;
+    let mut sim = canyon(3, rules);
+    start_of(&mut sim, 1, Phase::Salvage);
+    let events = until(&mut sim, |now| now.outcome.is_some());
+    assert!(matches!(
+        said(&events)[..],
+        [VentEvent::VentClosed {
+            rare_metal_lost: RARE,
+            ..
+        }]
+    ));
+    assert!(matches!(
+        events.last().unwrap().kind,
+        EventKind::RunEnded { .. }
+    ));
+    assert_eq!(vents(&sim).pile, None);
 }
 
 #[test]

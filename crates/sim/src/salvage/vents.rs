@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use slagfall_planet::RegionKind;
 
 use super::Pile;
+use crate::buildings::Tiles;
 use crate::falls::place_by_risk_if_any;
 use crate::paths::{HomeWays, tile_of};
 use crate::point::Point;
@@ -121,7 +122,8 @@ impl Sim {
         if self.region.kind() == RegionKind::SlagSea {
             return;
         }
-        let sites = self.site_places();
+        // Deposits, nests and machines, also those that this run leaves out.
+        let sites = self.region.sites(self.seed);
         let mut random = Random::for_vents(self.seed, 0);
         let mut places: Vec<Point> = Vec::new();
         for _ in 0..rules.count {
@@ -134,7 +136,7 @@ impl Sim {
                         .piles
                         .iter()
                         .any(|pile| tile_of(pile.at) == tile)
-                    && !sites.iter().any(|&site| tile_of(site) == tile)
+                    && !sites.iter().any(|site| site.at == tile)
             };
             let Some(at) = place_by_risk_if_any(&self.region, &mut random, is_free) else {
                 return;
@@ -191,7 +193,7 @@ impl Sim {
         }));
     }
 
-    /// As salvage ends. Crews that work there see that nothing is left, and go home with their load.
+    /// As salvage ends, also the last one. Crews that work there see that nothing is left, and go home with their load.
     pub(crate) fn close_vent(&mut self) {
         let vents = self.salvage.vents.as_mut();
         let Some(pile) = vents.and_then(|vents| vents.pile.take()) else {
@@ -216,10 +218,10 @@ impl Sim {
         vents.is_some_and(|vents| vents.pile == Some(pile))
     }
 
-    /// Nothing can stand on one, open or not.
-    pub(crate) fn vent_places(&self) -> impl Iterator<Item = Point> {
-        let vents = self.salvage.vents.iter();
-        vents.flat_map(|vents| vents.places.iter().copied())
+    /// No building and no belt can lie on one, open or not.
+    pub(crate) fn vent_lies_on(&self, tiles: Tiles) -> bool {
+        let mut vents = self.salvage.vents.iter().flat_map(|vents| &vents.places);
+        vents.any(|&at| tiles.contain(at))
     }
 
     pub(crate) fn vents_view(&self) -> Option<VentsView> {
@@ -254,8 +256,16 @@ impl Sim {
             return Err("vents without their rules".into());
         };
         let fits = |&at: &Point| is_on_map(at) && rules.fits(home, at) && self.is_seen(at);
+        let mut pairs = (1..).zip(&vents.places);
+        let are_apart = pairs.all(|(next, at)| {
+            !vents.places[next..]
+                .iter()
+                .any(|o| o.within(rules.apart, *at))
+        });
         ensure(
-            vents.places.len() == rules.count as usize && vents.places.iter().all(fits),
+            vents.places.len() == rules.count as usize
+                && vents.places.iter().all(fits)
+                && are_apart,
             "where the vents are",
         )?;
         let Some(pile) = vents.pile else {
