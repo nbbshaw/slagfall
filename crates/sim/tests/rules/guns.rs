@@ -59,7 +59,7 @@ pub(super) fn move_gun(crew: u32, building: u32, (x, y): (i32, i32)) -> Order {
     })
 }
 
-fn building(sim: &Sim, id: u32) -> BuildingView {
+pub(super) fn building(sim: &Sim, id: u32) -> BuildingView {
     let mut placed = sim.snapshot().buildings.unwrap().placed.into_iter();
     placed.find(|building| building.id == id).unwrap()
 }

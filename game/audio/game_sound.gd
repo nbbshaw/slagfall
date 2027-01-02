@@ -297,6 +297,11 @@ static func sound_for(event: Dictionary) -> String:
 		# Climbers have no sound of their own yet.
 		"enemy_climbs":
 			return "building_packed"
+		# Nor have the roofs of roofbacks.
+		"shot_bounced":
+			return "wall_struck"
+		"roof_dropped":
+			return "wall_crumbled"
 		"wall_struck":
 			return "wall_struck" if event.health > 0 else "wall_fell"
 		"enemy_hit_building":

@@ -26,6 +26,10 @@
     "gap_seconds": 2,
     "comes_through_a_fall": true,
     "ignores": [],
+    "roof": {
+      "reach": 512,
+      "gun_damage_percent": 30
+    },
     "numbers": {
       "health": 200,
       "speed_per_second": 180,

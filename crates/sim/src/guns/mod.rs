@@ -18,7 +18,7 @@ use crate::crews::Task;
 use crate::point::Point;
 use crate::save::{ensure, is_on_map};
 use crate::sim::Sim;
-use crate::waves::By;
+use crate::waves::{By, WaveEvent};
 use crate::{EventKind, FinishedReason, RefusedReason, Rules, STEPS_PER_SECOND};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
@@ -352,11 +352,11 @@ impl Sim {
         Some((self.building_middle(building).ok()?, kind.reach))
     }
 
-    /// The enemy that this gun can shoot now: the nearest one in reach. The player sees every
+    /// The enemy that this gun can shoot now: the nearest one in reach, unless roofs cover it. The player sees every
     /// enemy in reach of a gun, so this gives no hidden one away.
     pub(crate) fn target_of(&self, building: u32) -> Option<u32> {
         let (from, reach) = self.covers(building)?;
-        self.nearest_enemy(from, reach)
+        self.enemy_for_gun(from, reach)
     }
 
     pub(crate) fn is_in_reach_of_a_gun(&self, at: Point) -> bool {
@@ -459,6 +459,8 @@ impl Sim {
             else {
                 continue;
             };
+            let bounced = self.bounced_damage(enemy, most);
+            let most = bounced.unwrap_or(most);
             let loaded = self.gun(building).is_some_and(|(gun, _)| gun.is_loaded());
             let Point { x, y } = self.building_middle(building).expect("it just shot");
             let (at, health) = self.enemy_there(enemy);
@@ -472,6 +474,14 @@ impl Sim {
                 damage: most.min(health),
                 loaded,
             }));
+            if bounced.is_some() {
+                self.say(EventKind::Waves(WaveEvent::ShotBounced {
+                    enemy,
+                    building,
+                    x: at.x,
+                    y: at.y,
+                }));
+            }
             self.hurt_enemy(enemy, most, By::Building(building));
         }
     }

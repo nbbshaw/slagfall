@@ -35,7 +35,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `charges/` | What crews take along to empty hot slag faster |
 | `walls/` | Walls of cold slag around the pad: raising them, what they stop and what they trap |
 | `masts/` | Watch masts, near which landing zones show exactly sooner. They need buildings and `rough` in `falls.json`. Off for now |
-| `waves/` | Waves of enemies that march on the pad: when they come, their way, and fighting them. `kinds.rs` says what else comes than marchers, and `climbing.rs` how climbers get over walls, both off for now |
+| `waves/` | Waves of enemies that march on the pad: when they come, their way, and fighting them. `kinds.rs` says what else comes than marchers, `climbing.rs` how climbers get over walls, and `roofs.rs` what a roof keeps off the machines near it, all off for now |
 | `guns/` | Guns against enemies: setting them up, moving them and shooting. New ones are just entries in `guns.json` |
 | `fighters/` | Machines the player buys to fight enemies, called guard rigs in the game: sending them, sheltering, mending and wrecks. Off for now |
 | `mortars/` | Mortars that throw shells at groups of enemies and take goods for each from a store that a belt fills. A crew sets them up by the code in `guns/`. Off for now |

@@ -8,6 +8,7 @@ mod climbing;
 mod defending;
 mod kinds;
 mod messages;
+mod roofs;
 mod rules;
 
 use serde::{Deserialize, Serialize};
@@ -18,6 +19,7 @@ pub use messages::{
     EnemyCount, EnemyKind, EnemyKindView, EnemyTarget, EnemyView, WaveEvent, WaveTiming, WaveView,
     WavesView,
 };
+pub use roofs::RoofRules;
 pub use rules::{EnemyRules, WaveRules};
 
 use kinds::counts;
@@ -694,13 +696,13 @@ impl Sim {
         if self.are_stopped() {
             return;
         }
-        let route = self.wave_route();
+        let (route, roofs) = (self.wave_route(), self.roofs());
         let walking = self.waves.iter().flat_map(|waves| &waves.enemies);
         let moved: Vec<(u32, u32, Point)> = walking
             .filter(|enemy| !self.stands(enemy, route))
             .map(|enemy| {
                 let further = Enemy {
-                    walked: enemy.walked + self.speed(enemy.kind),
+                    walked: enemy.walked + self.speed_under(enemy, enemy.at(route), &roofs),
                     ..enemy.clone()
                 };
                 (enemy.id, further.walked, further.at(route))
@@ -714,6 +716,7 @@ impl Sim {
             self.notice_enemy(id);
             if self.at_pad(Point { x, y }) {
                 self.tell_of_wave(WaveEvent::EnemyReachedPad { enemy: id, x, y });
+                self.reached_pad(id);
             }
         }
     }
@@ -759,6 +762,7 @@ impl Sim {
         self.notice_enemy(id);
         if self.at_pad(at) {
             self.tell_of_wave(WaveEvent::EnemyReachedPad { enemy: id, x, y });
+            self.reached_pad(id);
         }
     }
 
@@ -878,19 +882,17 @@ impl Sim {
     pub(crate) fn seen_enemies_after(&self, steps: u32) -> Vec<Point> {
         let (route, are_stopped) = (self.wave_route(), self.are_stopped());
         let enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
-        let seen = enemies.filter(|enemy| enemy.sight == Sight::Shown);
-        seen.map(|enemy| {
-            let mut enemy = enemy.clone();
-            let speed = self.speed(enemy.kind);
-            for _ in 0..steps {
-                if are_stopped || self.stands(&enemy, route) {
-                    break;
+        let mut enemies: Vec<Enemy> = enemies.cloned().collect();
+        for _ in 0..if are_stopped { 0 } else { steps } {
+            let roofs = self.roofs_of(&enemies);
+            for enemy in &mut enemies {
+                if !self.stands(enemy, route) {
+                    enemy.walked += self.speed_under(enemy, enemy.at(route), &roofs);
                 }
-                enemy.walked += speed;
             }
-            enemy.at(route)
-        })
-        .collect()
+        }
+        let seen = enemies.iter().filter(|enemy| enemy.sight == Sight::Shown);
+        seen.map(|enemy| enemy.at(route)).collect()
     }
 
     /// Whether it is where it stays for now: at the pad, or at a wall or a fighter that holds
@@ -1214,7 +1216,7 @@ impl Sim {
         let fall = self.clock.fall;
         let coming = self.coming_wave();
         let here = waves.here.as_ref();
-        let route = self.wave_route();
+        let (route, roofs) = (self.wave_route(), self.roofs());
         let enemy_view = |enemy: &Enemy| {
             let at = enemy.at(route);
             (enemy.sight == Sight::Shown).then(|| EnemyView {
@@ -1225,6 +1227,7 @@ impl Sim {
                 at_pad: self.at_pad(at),
                 at_wall: self.held_by_wall(enemy, route),
                 on_wall: self.wall_climbed(enemy, route),
+                covered: self.is_covered(enemy.kind, at, &roofs),
                 stopped: self.are_stopped() && !self.at_pad(at),
                 health: enemy.health,
                 max_health: (self.numbers(enemy.kind)).map_or(0, |numbers| numbers.health),

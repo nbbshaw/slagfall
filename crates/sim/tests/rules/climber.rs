@@ -159,25 +159,44 @@ fn a_guard_rig_behind_the_wall_holds_a_climber_on_top() {
     let fighters = rules.fighters.as_mut().unwrap();
     (fighters.damage_per_second, fighters.goes_home_under) = (0, 0);
     fighters.health = 10_000;
+    // So that it gets there while a climber stands on top.
+    fighters.speed_per_second = 10_000;
     let (mut sim, side) = calm_behind_a_wall(rules);
     let (pad, wall) = (sim.snapshot().pad, wall(&sim, side));
-    // Just inside the wall.
-    let inside = |pad: i32, wall: i32| pad + (wall - pad) * 9 / 10;
-    let order = FighterOrder::SendFighters {
-        fighters: vec![1],
-        x: inside(pad.x, wall.x),
-        y: inside(pad.y, wall.y),
+    let send = |sim: &mut Sim, tenths: i32| {
+        let order = FighterOrder::SendFighters {
+            fighters: vec![1],
+            x: pad.x + (wall.x - pad.x) * tenths / 10,
+            y: pad.y + (wall.y - pad.y) * tenths / 10,
+        };
+        give(sim, Order::Fighters(order));
     };
-    give(&mut sim, Order::Fighters(order));
-    let events = run(&mut sim, 400);
-    let pair: Vec<u32> = climbers(&sim).iter().map(|one| one.id).collect();
-    assert_eq!(pair.len(), 2);
-    assert!(climbers(&sim).iter().all(|one| !one.at_pad));
+    until_on_the_wall(&mut sim);
+    let on_top = climbers(&sim)[0].id;
+    let stands = |sim: &Sim| {
+        let all = climbers(sim);
+        all.iter().find(|one| one.id == on_top).unwrap().on_wall == Some(side)
+    };
+    // Just inside the wall.
+    send(&mut sim, 9);
+    let mut events = Vec::new();
+    for _ in 0..10 * CLIMB {
+        events.extend(sim.advance());
+        assert!(stands(&sim));
+    }
     let hits = |event: &Event| match &event.kind {
-        EventKind::Fighters(FighterEvent::EnemyHitFighter { enemy, .. }) => pair.contains(enemy),
+        EventKind::Fighters(FighterEvent::EnemyHitFighter { enemy, .. }) => *enemy == on_top,
         _ => false,
     };
     assert!(events.iter().any(hits));
+    // Its time on top stood still, and goes on once the rig is away.
+    send(&mut sim, 0);
+    let mut left = 0;
+    while stands(&sim) {
+        sim.advance();
+        left += 1;
+    }
+    assert!((2..=CLIMB).contains(&left), "{left} steps");
 }
 
 #[test]
