@@ -17,6 +17,7 @@ use school::Schooled;
 
 use crate::crews::Task;
 use crate::falls::Zone;
+use crate::lasting::LastingUpgrade;
 use crate::point::Point;
 use crate::random::Random;
 use crate::save::{ensure, is_on_map};
@@ -168,14 +169,21 @@ impl Sim {
         if !all.card.contains(&training) {
             return Err(RefusedReason::NotOnCard);
         }
+        let free = self.is_training_free();
+        let rare_metal = if free { 0 } else { rare_metal };
         let goods = match pay {
+            _ if free => None,
             Pay::Metal => None,
             Pay::Goods => {
                 let price = rules.instead_of_metal.clone();
                 Some(price.ok_or(RefusedReason::WrongGoods)?)
             }
         };
-        let metal = if goods.is_some() { 0 } else { rules.metal };
+        let metal = if free || goods.is_some() {
+            0
+        } else {
+            rules.metal
+        };
         if self.salvage.metal < metal {
             return Err(RefusedReason::NotEnoughMetal);
         }
@@ -193,6 +201,9 @@ impl Sim {
         if let Some(all) = &mut self.trainings {
             all.taken.push(training);
             all.card.clear();
+        }
+        if free {
+            self.count_for(LastingUpgrade::LongerForm, 1);
         }
         let Point { x, y } = self.pad.at;
         self.tell_training(TrainingEvent::Trained {
@@ -521,6 +532,7 @@ impl Sim {
     pub(crate) fn trainings_view(&self) -> Option<TrainingsView> {
         let (rules, all) = (self.rules.trainings.as_ref()?, self.trainings.as_ref()?);
         let has_goods = self.rules.chains.is_some();
+        let free = self.is_training_free();
         // There can be fewer trainings than prices.
         let can_come = |one: &&Training| rules.has(**one, &self.rules) && !all.taken.contains(one);
         let left = Training::ALL.iter().filter(can_come).count();
@@ -536,9 +548,11 @@ impl Sim {
             card: all.card.clone(),
             taken: all.taken.clone(),
             most: (all.taken.len() + left) as u32,
-            metal_cost: rules.metal,
-            rare_metal_cost: (rules.rare_metal.get(all.taken.len()).copied()).filter(|_| left > 0),
-            instead_of_metal: rules.instead_of_metal.clone().filter(|_| has_goods),
+            metal_cost: if free { 0 } else { rules.metal },
+            rare_metal_cost: (rules.rare_metal.get(all.taken.len()))
+                .map(|&cost| if free { 0 } else { cost })
+                .filter(|_| left > 0),
+            instead_of_metal: (rules.instead_of_metal.clone()).filter(|_| has_goods && !free),
             rally,
             drilled: self
                 .has_taken(Training::EvacuationDrill)

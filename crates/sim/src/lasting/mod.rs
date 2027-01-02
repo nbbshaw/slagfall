@@ -7,6 +7,7 @@
 mod checked;
 mod face;
 mod messages;
+mod property;
 mod record;
 mod rules;
 
@@ -26,20 +27,15 @@ pub use rules::{
 };
 
 pub use checked::CheckSight;
+use property::Property;
 
-use crate::falls::{Zone, place_by_risk_if_any};
-use crate::paths::{HomeWays, tile_of};
-use crate::point::Point;
-use crate::random::Random;
-use crate::salvage::Pile;
 use crate::save::ensure;
-use crate::shields::Toll;
 use crate::sim::Sim;
 use crate::trainings::{Training, TrainingRules};
-use crate::{EventKind, Outcome, Rules, STEPS_PER_SECOND, UNITS_PER_TILE};
+use crate::{EventKind, Outcome, Rules, STEPS_PER_SECOND};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
-pub(crate) const VERSION: u32 = 5;
+pub(crate) const VERSION: u32 = 7;
 
 /// The names are also those in the player's record, so they must never change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -159,14 +155,9 @@ pub(crate) struct Lasting {
     lost_to: Option<Cause>,
     /// The zone that Tally has checked in this fall.
     checked: Option<u32>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Property {
-    pile: u32,
-    /// Whether a crew has begun to gather it.
-    found: bool,
+    /// What each upgrade of this run has done, for a line at its end. One number each, with a
+    /// meaning of its own.
+    did: BTreeMap<LastingUpgrade, u32>,
 }
 
 /// What harmed the pad from one calm to the next.
@@ -208,8 +199,13 @@ impl Lasting {
             return Ok(None);
         };
         carried.check(rules, own)?;
+        let mut did: BTreeMap<_, _> = carried.upgrades.keys().map(|&one| (one, 0)).collect();
+        if let Some(count) = did.get_mut(&LastingUpgrade::HandoverNotes) {
+            *count = carried.trainings.len() as u32;
+        }
         Ok(Some(Self {
             carried,
+            did,
             spared_until: None,
             property: None,
             troubles: Vec::new(),
@@ -236,139 +232,25 @@ impl Sim {
         )
     }
 
-    fn property_rules(&self) -> Option<&PropertyRules> {
+    fn longer_form(&self) -> Option<&LongerFormRules> {
         let (rules, state) = (self.rules.lasting.as_ref()?, self.lasting.as_ref()?);
         version_of(
-            &rules.lost_property,
-            LastingUpgrade::LostProperty,
+            &rules.longer_form,
+            LastingUpgrade::LongerForm,
             &state.carried,
         )
     }
 
     /// How many choices to add to a training card.
     pub(crate) fn more_training_choices(&self) -> u32 {
-        let (Some(rules), Some(state)) = (&self.rules.lasting, &self.lasting) else {
-            return 0;
-        };
-        let form = version_of(
-            &rules.longer_form,
-            LastingUpgrade::LongerForm,
-            &state.carried,
-        );
-        form.map_or(0, |form| form.more_choices)
+        self.longer_form().map_or(0, |form| form.more_choices)
     }
 
-    /// Puts what is left of the last outpost on the map, as a run starts.
-    pub(crate) fn leave_lost_property(&mut self) {
-        let Some(rules) = self.property_rules() else {
-            return;
-        };
-        let (metal, least) = (rules.metal, rules.least_tiles_away as i32);
-        let home = self.home_ways.as_ref().map(HomeWays::on_foot);
-        let pad = self.pad.at;
-        let place = |tiles: i32| {
-            let mut random = Random::for_lost_property(self.seed);
-            place_by_risk_if_any(&self.region, &mut random, |at| {
-                // Its tile counts by the middle, and it may lie a whole tile closer to the pad.
-                !pad.within((tiles + 1) * UNITS_PER_TILE, at)
-                    && home.is_none_or(|home| home.distance(tile_of(at)).is_some())
-            })
-        };
-        let Some(at) = (0..=least).rev().find_map(place) else {
-            return;
-        };
-        let pile = self.salvage.add_pile(Pile {
-            id: 0,
-            at,
-            size: 0,
-            metal,
-            rare_metal: 0,
-            landed_on_step: 0,
-            is_scrap: false,
-            is_uncovered: false,
-        });
-        if let Some(state) = &mut self.lasting {
-            state.property = Some(Property { pile, found: false });
-        }
-    }
-
-    /// How many piles of lost property there have been, and the most metal in one.
-    pub(crate) fn property_pile(&self) -> (u32, u32) {
-        let property = self.lasting.as_ref().and_then(|all| all.property.as_ref());
-        let metal = self.property_rules().map_or(0, |rules| rules.metal);
-        property.map_or((0, 0), |_| (1, metal))
-    }
-
-    /// As a crew begins to gather from a pile.
-    pub(crate) fn find_lost_property(&mut self, crew: u32, pile: u32) {
-        let Some(state) = &mut self.lasting else {
-            return;
-        };
-        let property = state.property.as_mut();
-        let Some(property) = property.filter(|other| other.pile == pile && !other.found) else {
-            return;
-        };
-        property.found = true;
-        let Some(pile) = self.salvage.piles.iter().find(|other| other.id == pile) else {
-            return;
-        };
-        let (id, at) = (pile.id, pile.at);
-        self.say(EventKind::Lasting(LastingEvent::LostPropertyFound {
-            crew,
-            pile: id,
-            x: at.x,
-            y: at.y,
-        }));
-    }
-
-    /// Slag destroys it wherever it would hurt a crew outside.
-    pub(crate) fn destroy_lost_property(&mut self, blast: &Zone, toll: &mut Toll) {
-        let Some(place) = self.lost_property() else {
-            return;
-        };
-        let at = self.salvage.piles[place].at;
-        let reach = blast.size as i32 * self.rules.falls.blast_radius_per_size;
-        if !at.within(reach, blast.lands_at) || self.stop_blast(blast, at, toll).is_ok() {
-            return;
-        }
-        let pile = self.salvage.piles.remove(place);
-        self.say(EventKind::Lasting(LastingEvent::LostPropertyDestroyed {
-            zone: blast.id,
-            pile: pile.id,
-            x: at.x,
-            y: at.y,
-            metal: pile.metal,
-        }));
-    }
-
-    /// As calm begins: what still lies there goes away once its last fall is over.
-    pub(crate) fn lost_property_expires(&mut self) {
-        let last = self.property_rules().map(|rules| rules.gone_after_fall);
-        if last.is_none_or(|last| self.clock.fall <= last) {
-            return;
-        }
-        let Some(place) = self.lost_property() else {
-            return;
-        };
-        let pile = self.salvage.piles.remove(place);
-        self.say(EventKind::Lasting(LastingEvent::LostPropertyExpired {
-            pile: pile.id,
-            x: pile.at.x,
-            y: pile.at.y,
-            metal: pile.metal,
-        }));
-    }
-
-    /// Where it is among the piles, while there is anything left of it.
-    fn lost_property(&self) -> Option<usize> {
-        let id = self.lasting.as_ref()?.property.as_ref()?.pile;
-        let mut piles = self.salvage.piles.iter();
-        piles.position(|pile| pile.id == id)
-    }
-
-    pub(crate) fn could_destroy_property(&self, middle: Point, blast: i32) -> bool {
-        let place = self.lost_property();
-        place.is_some_and(|place| middle.within(blast, self.salvage.piles[place].at))
+    /// Whether the next training costs nothing, because the player has bought none yet.
+    pub(crate) fn is_training_free(&self) -> bool {
+        let passed_on = self.lasting.as_ref().map_or(0, |all| all.trainings().len());
+        self.longer_form().is_some_and(|form| form.first_free)
+            && self.trainings_taken().len() == passed_on
     }
 
     /// Whether nothing harms the pad for the moment.
@@ -397,6 +279,14 @@ impl Sim {
         self.end(Outcome::PadLost);
     }
 
+    /// Counts what an upgrade did. Nothing if the run does not have it.
+    pub(crate) fn count_for(&mut self, upgrade: LastingUpgrade, more: u32) {
+        let state = self.lasting.as_mut();
+        if let Some(count) = state.and_then(|state| state.did.get_mut(&upgrade)) {
+            *count = count.saturating_add(more);
+        }
+    }
+
     fn spare_pad(&mut self) -> bool {
         let Some(grace) = self.grace() else {
             return false;
@@ -411,6 +301,7 @@ impl Sim {
         }
         state.spared_until = Some(until_step);
         self.pad.health = health;
+        self.count_for(LastingUpgrade::GracePeriod, 1);
         self.say(EventKind::Lasting(LastingEvent::OutpostSpared {
             x: self.pad.at.x,
             y: self.pad.at.y,
@@ -494,8 +385,6 @@ impl Sim {
 
     pub(crate) fn lasting_view(&self) -> Option<LastingView> {
         let (rules, state) = (self.rules.lasting.as_ref()?, self.lasting.as_ref()?);
-        let pile = self.lost_property().map(|place| &self.salvage.piles[place]);
-        let property = pile.zip(self.property_rules());
         Some(LastingView {
             upgrades: state.carried.upgrades.clone(),
             danger: state.carried.danger,
@@ -505,13 +394,8 @@ impl Sim {
             spared_until_step: state.spared_until.filter(|_| self.is_pad_spared()),
             more_training_choices: self.more_training_choices(),
             familiar_face: self.face_view(),
-            lost_property: property.map(|(pile, rules)| PropertyView {
-                pile: pile.id,
-                x: pile.at.x,
-                y: pile.at.y,
-                metal: pile.metal,
-                gone_after_fall: rules.gone_after_fall,
-            }),
+            lost_property: self.property_view(),
+            did: state.did.clone(),
         })
     }
 
@@ -536,20 +420,10 @@ impl Sim {
             }),
             "when the outpost was spared",
         )?;
+        self.check_saved_property()?;
         ensure(
-            state.property.as_ref().is_none_or(|property| {
-                // It comes right after the metal that is there from the start.
-                self.property_rules().is_some()
-                    && property.pile == self.rules.salvage.first_piles() + 1
-                    && self.had_pile(property.pile)
-            }),
-            "the lost property",
-        )?;
-        ensure(
-            self.property_rules()
-                .is_none_or(|rules| self.clock.fall <= rules.gone_after_fall)
-                || self.lost_property().is_none(),
-            "lost property after its time",
+            state.did.keys().eq(state.carried.upgrades.keys()),
+            "what the upgrades did",
         )?;
         self.check_saved_check()?;
         self.check_saved_face()?;

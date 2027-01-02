@@ -163,6 +163,13 @@ impl Random {
         let (x, y) = self.place(now);
         let building = {
             let placed = now.buildings.iter().flat_map(|all| &all.placed);
+            let lost = now
+                .lasting
+                .as_ref()
+                .and_then(|all| all.lost_property.as_ref());
+            // Mostly left alone, or none would still lie there when slag comes.
+            let lost = lost.filter(|_| !self.one_in(64)).map(|gun| gun.building);
+            let placed = placed.filter(|building| Some(building.id) != lost);
             self.id(placed.map(|building| building.id))
         };
         let full_stores = stores(now).unwrap_or_default().iter();
@@ -2838,7 +2845,7 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
             EventKind::Lasting(ref event) => match event {
                 LastingEvent::OutpostSpared { .. } => reached.outposts_spared += 1,
                 LastingEvent::LargestZoneChecked(_) => reached.zones_checked += 1,
-                LastingEvent::LostPropertyFound { .. } => reached.property_found += 1,
+                LastingEvent::LostPropertyFetched { .. } => reached.property_found += 1,
                 LastingEvent::LostPropertyDestroyed { .. } => reached.property_destroyed += 1,
                 LastingEvent::LostPropertyExpired { .. } => reached.property_expired += 1,
             },

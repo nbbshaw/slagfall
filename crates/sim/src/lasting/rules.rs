@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{DangerView, LastingUpgrade};
 use crate::Rules;
-use crate::rules::{MOST, MOST_FROM_DANGER, in_range};
+use crate::rules::{MOST_FROM_DANGER, in_range};
 
 /// Each upgrade has a list with one entry for each version of it, so the length of the list says
 /// how often it can be picked. An upgrade with an empty list is never offered.
@@ -17,6 +17,8 @@ pub struct LastingRules {
     pub giving_up_counts_from_fall: u32,
     /// How many upgrades a pick offers, while there are enough left.
     pub most_choices: u32,
+    /// Grace period is offered only from this lost run on.
+    pub grace_from_loss: u32,
     /// After this many wins in a row the game suggests one step of danger more.
     pub wins_before_harder: u32,
     pub danger: DangerRules,
@@ -93,16 +95,20 @@ pub struct HandoverRules {
 pub struct LongerFormRules {
     /// Added to the choices on a training card.
     pub more_choices: u32,
+    /// Whether the first training that the player buys in a run costs nothing. One that Handover
+    /// notes brought was not bought.
+    pub first_free: bool,
 }
 
-/// Never any rare metal, because that is the score.
+/// While guns are off it brings nothing.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PropertyRules {
-    pub metal: u32,
+    /// The name of the gun that lies there, packed up.
+    pub gun: String,
     /// How far from the pad it lies. Closer only on land where no crew can get that far.
     pub least_tiles_away: u32,
-    /// What is left of it goes away as the salvage of this fall ends.
+    /// It goes away as the salvage of this fall ends.
     pub gone_after_fall: u32,
 }
 
@@ -128,6 +134,7 @@ impl LastingRules {
         in_range("crews_down", self.causes.crews_down, 1, 100)?;
         in_range("no_metal_seconds", self.causes.no_metal_seconds, 1, 3600)?;
         in_range("big_hit_size", self.causes.big_hit_size, 1, 100)?;
+        in_range("grace_from_loss", self.grace_from_loss, 0, 100)?;
         for upgrade in LastingUpgrade::ALL {
             in_range("the versions of an upgrade", self.versions(upgrade), 0, 10)?;
         }
@@ -142,7 +149,6 @@ impl LastingRules {
             in_range("more_choices", form.more_choices, 1, 10)?;
         }
         for property in &self.lost_property {
-            in_range("lost property metal", property.metal, 1, MOST)?;
             in_range("least_tiles_away", property.least_tiles_away, 0, 64)?;
             in_range("gone_after_fall", property.gone_after_fall, 1, 100)?;
         }
@@ -153,6 +159,9 @@ impl LastingRules {
     pub(crate) fn check_danger(&self, all: &Rules) -> Result<(), String> {
         for face in &self.familiar_face {
             face.check(all)?;
+        }
+        for property in &self.lost_property {
+            property.check(all)?;
         }
         let most = LastingUpgrade::ALL.map(|upgrade| self.versions(upgrade));
         let adds = self.danger.adds(most.iter().sum());

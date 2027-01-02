@@ -20,32 +20,24 @@ pub enum LastingEvent {
         /// Until then nothing harms it.
         until_step: u32,
     },
-    /// A crew began to gather it.
-    LostPropertyFound {
+    /// A crew has packed the gun up, or set it up where it lies.
+    LostPropertyFetched {
         crew: u32,
-        pile: u32,
+        building: u32,
         x: i32,
         y: i32,
     },
     /// Slag came down on it.
     LostPropertyDestroyed {
         zone: u32,
-        pile: u32,
+        building: u32,
         x: i32,
         y: i32,
-        /// What was still in it.
-        metal: u32,
     },
     /// Checked twice tells where the largest piece lands. Right after the forecast.
     LargestZoneChecked(ZoneView),
-    /// Nobody fetched all of it in time.
-    LostPropertyExpired {
-        pile: u32,
-        x: i32,
-        y: i32,
-        /// What was still in it.
-        metal: u32,
-    },
+    /// Nobody fetched it in time.
+    LostPropertyExpired { building: u32, x: i32, y: i32 },
 }
 
 /// What the run was started with, and what is left of it.
@@ -65,8 +57,10 @@ pub struct LastingView {
     pub spared_until_step: Option<u32>,
     /// What Longer form adds to the choices on a training card.
     pub more_training_choices: u32,
-    /// Gone once it is gathered or destroyed.
+    /// Gone once it is fetched or destroyed.
     pub lost_property: Option<PropertyView>,
+    /// What each upgrade in `upgrades` has done so far, for a line at the end of the run.
+    pub did: BTreeMap<LastingUpgrade, u32>,
 }
 
 /// Who they are is in `people`.
@@ -94,10 +88,10 @@ pub struct DangerView {
 /// Its place is known from the start, also on ground that nobody has seen.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct PropertyView {
-    pub pile: u32,
+    /// The gun.
+    pub building: u32,
     pub x: i32,
     pub y: i32,
-    pub metal: u32,
     /// It goes away as the salvage of this fall ends.
     pub gone_after_fall: u32,
 }

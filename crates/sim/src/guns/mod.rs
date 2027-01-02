@@ -317,6 +317,7 @@ impl Sim {
                 y: crew.at.y,
             };
             self.say(EventKind::Guns(event));
+            self.fetch_lost_property(self.crews[index].id, building);
             self.end_gun_work(building, None, FinishedReason::SetUp);
         }
     }
@@ -332,6 +333,7 @@ impl Sim {
             self.finish(index, FinishedReason::NoWayThere);
             return;
         }
+        self.fetch_lost_property(self.crews[index].id, building);
         // Goods inside stay there.
         self.remove_belts_of(building);
         let from = self.stand_building_at(building, to);
@@ -499,6 +501,7 @@ impl Sim {
                     y: at.y,
                 }));
             }
+            self.count_for_property(building);
             self.hurt_enemy(enemy, most, By::Building(building));
         }
     }
