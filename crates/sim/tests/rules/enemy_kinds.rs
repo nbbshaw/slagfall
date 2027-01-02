@@ -483,7 +483,7 @@ fn rules_that_make_no_sense_are_refused() {
         }),
         ("Roofback: roof keeps_apart", &|rules| {
             let roofback = kinds_of(rules).roofback.as_mut().unwrap();
-            roofback.roof.as_mut().unwrap().keeps_apart = 513;
+            roofback.roof.as_mut().unwrap().keeps_apart = 505;
         }),
     ] as [(&str, &dyn Fn(&mut Rules)); 13]
     {

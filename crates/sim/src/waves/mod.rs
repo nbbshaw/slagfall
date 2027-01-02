@@ -876,6 +876,7 @@ impl Sim {
         if self.at_pad(to) && !was_at_pad {
             let Point { x, y } = to;
             self.tell_of_wave(WaveEvent::EnemyReachedPad { enemy: id, x, y });
+            self.reached_pad(id);
         }
     }
 

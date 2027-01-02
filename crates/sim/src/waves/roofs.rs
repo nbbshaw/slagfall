@@ -13,6 +13,10 @@ use crate::rules::in_range;
 use crate::sim::Sim;
 use crate::{MAP_SIZE, STEPS_PER_SECOND};
 
+/// How far inside the edge of the cover the last place lies at least. Places are rounded, and one
+/// right at the edge would be outside in some steps.
+const INSIDE: i32 = 8;
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RoofRules {
@@ -27,8 +31,8 @@ pub struct RoofRules {
 
 impl RoofRules {
     pub(super) fn check(&self) -> Result<(), String> {
-        in_range("roof reach", self.reach, 1, MAP_SIZE)?;
-        in_range("roof keeps_apart", self.keeps_apart, 1, self.reach)?;
+        in_range("roof reach", self.reach, INSIDE + 1, MAP_SIZE)?;
+        in_range("roof keeps_apart", self.keeps_apart, 1, self.reach - INSIDE)?;
         in_range("gun_damage_percent", self.gun_damage_percent, 1, 100)
     }
 }
@@ -49,7 +53,7 @@ impl Roof {
 
     /// How many can stay behind it under its cover.
     fn places(&self) -> usize {
-        (self.reach / self.keeps_apart) as usize
+        ((self.reach - INSIDE) / self.keeps_apart) as usize
     }
 }
 

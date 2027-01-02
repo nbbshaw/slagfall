@@ -92,13 +92,15 @@ fn four_keep_apart_under_a_roof_and_the_others_walk_past() {
         for one in under.iter().filter(|one| one.covered) {
             let gap = away(at(ahead), at(one));
             // Give or take the rounding.
-            assert!(gap > 126.0, "{gap}");
+            assert!(gap > 123.0, "{gap}");
             ahead = one;
         }
-        in_place += u32::from(under.iter().all(|one| {
-            let far = away(at(&now[&roof.id]), at(one));
-            one.covered && far < 514.0
-        }));
+        // From the step in which the last one has its place, none is ever out of cover.
+        let last = away(at(&now[&roof.id]), at(under[3]));
+        if in_place > 0 || last < 503.0 {
+            in_place += 1;
+            assert!(under.iter().all(|one| one.covered), "{last}");
+        }
         let steps = steps_of(&mut sim);
         for id in &pass {
             let after = enemies(&sim)[id].clone();
