@@ -810,7 +810,7 @@ From the start of calm until the last piece is down, the snapshot holds `next_fa
 `mortars` is in the snapshot only while mortars are on. `shells` are those in the air, the next to land first. `x` and `y` are where each lands, and `building` is the mortar that threw it:
 
 ```json
-
+{"shells":[{"building":3,"x":3040,"y":1280,"lands_at_step":940,"blast_radius":900}]}
 ```
 
 ### Rough landing zones
