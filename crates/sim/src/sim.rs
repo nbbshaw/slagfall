@@ -17,6 +17,7 @@ use crate::guns::Guns;
 use crate::hiring::Hiring;
 use crate::loss::Loss;
 use crate::machines::Machines;
+use crate::menders::Menders;
 use crate::opponents::Hold;
 use crate::pad::Pad;
 use crate::paths::{HomeWays, Ways};
@@ -114,6 +115,8 @@ pub struct Sim {
     pub(crate) hiring: Option<Hiring>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) guns: Option<Guns>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) menders: Option<Menders>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -157,6 +160,7 @@ impl Sim {
             waves: None,
             loads: empty_loads(&rules),
             guns: Guns::new(&rules),
+            menders: Menders::new(&rules),
             pad,
             ways,
             to_scout: ground_to_scout(home),
@@ -267,6 +271,7 @@ impl Sim {
             Order::Charges(ref order) => self.order_charge(order),
             Order::Loss(ref order) => self.order_loss(order),
             Order::Hiring(ref order) => self.order_hiring(order),
+            Order::Menders(ref order) => self.order_mender(order),
         }
     }
 
@@ -285,6 +290,7 @@ impl Sim {
         let before: Vec<Point> = self.crews.iter().map(|crew| crew.at).collect();
         self.move_crews();
         self.carry_crews();
+        self.move_menders();
         self.shields_ready();
         self.buildings_ready();
         self.move_goods();
@@ -310,6 +316,8 @@ impl Sim {
             // After both, so that it also sees the harm that weather does.
             self.watch_audit();
             self.work();
+            // After crews, who get the last of the metal.
+            self.menders_work();
             // Before the next phase, which can start a wave.
             self.watch_factory();
             self.hold_phase();
@@ -399,6 +407,7 @@ impl Sim {
             memorials: self.memorial_views(),
             waves: self.waves_view(),
             hiring: self.hiring_view(),
+            menders: self.menders_view(),
         }
     }
 

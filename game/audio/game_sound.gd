@@ -185,8 +185,8 @@ static func sound_for(event: Dictionary) -> String:
 			return "crew_sheltered" if event.task == "shelter" else "crew_arrived"
 		"crew_hurt":
 			return "crew_hurt" if event.health > 0 else "crew_down"
-		"crew_saved":
-			# A wall that saved a crew is heard itself.
+		"crew_saved", "mender_saved":
+			# A wall that saved one is heard itself.
 			if event.reason == "wall":
 				return ""
 			return "shield_saved" if event.reason == "shield" else "crew_saved_shelter"
@@ -198,6 +198,22 @@ static func sound_for(event: Dictionary) -> String:
 			return "truck_damaged" if event.health > 0 else "truck_broken"
 		"building_damaged":
 			return "building_damaged" if event.health > 0 else "building_broken"
+		"mender_bought":
+			return "building_placed"
+		"mender_ready":
+			return "truck_built"
+		"mender_job_set", "mender_sets_off":
+			return "truck_taken"
+		"mender_goes_home":
+			return "truck_left"
+		"mender_mended":
+			return {"belt": "belt_mended", "wall": "wall_raised"}.get(event.mends.kind, "shield_repaired")
+		"mender_lacks_metal":
+			return "gun_not_loaded"  # Both found too little of what they need.
+		"mender_hurt":
+			return "truck_damaged" if event.health > 0 else "truck_broken"
+		"mender_repaired":
+			return "shield_repaired"
 		"crew_in_zone":
 			return "fog_endangers_crew"  # The same bell, because both mean that a crew must leave now.
 		"site_found":
@@ -264,7 +280,7 @@ static func sound_for(event: Dictionary) -> String:
 
 ## One piece of slag can spare the pad and several crews. That is one sound, not four.
 func _already_saved(event: Dictionary, sound: String) -> bool:
-	if event.type not in ["crew_saved", "pad_saved", "shield_took_blast", "building_saved", "truck_saved"]:
+	if event.type not in ["crew_saved", "mender_saved", "pad_saved", "shield_took_blast", "building_saved", "truck_saved"]:
 		return false
 	var piece := "%d %d" % [event.step, event.zone]
 	if _last_saved.get(sound, "") == piece:

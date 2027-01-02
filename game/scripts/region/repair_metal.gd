@@ -26,6 +26,11 @@ static func _needs(command: Dictionary, snapshot: Dictionary) -> Dictionary:
 			return _by_health(_find(snapshot.get("buildings", {}).get("placed", []), command.building), snapshot)
 		"repair_truck":
 			return _by_health(_find(snapshot.get("trucks", {}).get("placed", []), command.truck), snapshot)
+		"repair_mender":
+			var mender := _find(snapshot.get("menders", {}).get("all", []), command.mender)
+			if not mender.is_empty():
+				mender = mender.merged({"max_health": snapshot.menders.max_health})
+			return _by_health(mender, snapshot)
 		"repair_belt":
 			var belt := _find(snapshot.get("chains", {}).get("belts", []), command.belt)
 			if not belt.is_empty():

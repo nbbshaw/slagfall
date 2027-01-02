@@ -23,6 +23,7 @@ mod hiring;
 mod lengths;
 mod loss;
 mod machines;
+mod menders;
 mod messages;
 mod opponents;
 mod pad;
@@ -79,6 +80,10 @@ pub use lengths::{LengthKind, LengthRules, MapRules, RunLength};
 pub use loss::{GriefReason, LossEvent, LossOrder, LossRules, MemorialView, NameView, PlaceView};
 pub use machines::{
     MachineEvent, MachineOrder, MachineRules, MachineSiteKind, SiteRules, SiteState, SiteView,
+};
+pub use menders::{
+    MenderEvent, MenderHomeReason, MenderJob, MenderOrder, MenderRules, MenderView, MendersView,
+    Mends, OrderedMender,
 };
 pub use messages::*;
 pub use opponents::{

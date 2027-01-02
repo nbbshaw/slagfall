@@ -23,6 +23,7 @@ mod hive;
 mod lengths;
 mod loss;
 mod machines;
+mod menders;
 mod pad;
 mod people;
 mod power;

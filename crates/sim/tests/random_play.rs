@@ -16,7 +16,8 @@ use slagfall_sim::{
     FlareRules, FogRules, Food, GaleRules, GunEvent, GunKind, GunOrder, GunRules, HiringEvent,
     HiringOrder, HiringRules, HiveEvent, HiveOrder, HiveRules, HiveView, Land, LearningRules,
     LengthRules, LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder,
-    MachineRules, MapRules, NestRules, Order, Outcome, PeopleRules, Phase, PowderRules, PowerEvent,
+    MachineRules, MapRules, MenderEvent, MenderHomeReason, MenderJob, MenderOrder, MenderRules,
+    MenderView, Mends, NestRules, Order, Outcome, PeopleRules, Phase, PowderRules, PowerEvent,
     PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules,
     RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent, RoughRules, Rules,
     ScoutingEvent, ScoutingRules, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot,
@@ -35,6 +36,8 @@ const RUNS_WITH_WAVES: u64 = 12;
 const RUNS_WITH_CHARGES: u64 = 12;
 /// The same for waves and goods together, so that guns load with powder.
 const RUNS_WITH_LOADS: u64 = 8;
+/// The same for menders, with belts, guns and walls for them.
+const RUNS_WITH_MENDERS: u64 = 8;
 const HIVE_RUNS: u64 = 12;
 
 /// SplitMix64. The simulation keeps its own to itself.
@@ -88,7 +91,11 @@ impl Random {
         let any = self.one_in(4);
         let shops = works().filter(|work| any || work.makes == "powder");
         let to = self.id(shops.map(|work| work.building));
-        let to_pad = self.one_in(if is_drill { 8 } else { 2 });
+        let to_pad = self.one_in(if is_drill && now.menders.is_none() {
+            8
+        } else {
+            2
+        });
         let bend = self.one_in(3).then_some(bend);
         ChainOrder::LayBelt {
             from,
@@ -145,6 +152,7 @@ impl Random {
         let kind = match now.charges {
             Some(_) if !has("sulphur") && self.one_in(2) => "sulphur_drill",
             Some(_) if !has("powder") && self.one_in(2) => "powder_workshop",
+            _ if now.menders.is_some() && !has("sulphur") && self.one_in(2) => "sulphur_drill",
             _ if has_guns && self.one_in(2) => "ground_gun",
             _ => kind,
         }
@@ -156,11 +164,13 @@ impl Random {
         // A question is open only for a moment, so it is answered more often then.
         let asked = now.questions.as_ref().is_some_and(|all| all.open.is_some());
         let order = match self.between(0, 14) {
-            // Few belts are cut, so without this hardly any would be mended.
-            _ if cut_belt.is_some() && self.one_in(6) => Order::Chains(ChainOrder::RepairBelt {
-                crew,
-                belt: cut_belt.unwrap_or_default(),
-            }),
+            // Few belts are cut, so without this hardly any would be mended. Menders need some too.
+            _ if cut_belt.is_some() && self.one_in(if now.menders.is_some() { 20 } else { 6 }) => {
+                Order::Chains(ChainOrder::RepairBelt {
+                    crew,
+                    belt: cut_belt.unwrap_or_default(),
+                })
+            }
             _ if self.one_in(50) => Order::SetShelterAlone { on: self.one_in(2) },
             _ if now.sites.is_some() && self.one_in(3) => {
                 let site = self.id(now.sites.iter().flatten().map(|site| site.id));
@@ -267,6 +277,28 @@ impl Random {
                     }
                 } else {
                     GunOrder::SetUpBuilding { crew, building }
+                })
+            }
+            _ if now.menders.is_some() && self.one_in(6) => {
+                let all = now.menders.iter().flat_map(|all| &all.all);
+                let down = all.clone().find(|one| one.down).map(|one| one.id);
+                let mender = self.id(all.map(|one| one.id));
+                let jobs = [MenderJob::Belts, MenderJob::Guns, MenderJob::Walls];
+                let job = match jobs[self.between(0, 2) as usize] {
+                    // Few belts are cut, so the others leave theirs for one.
+                    _ if cut_belt.is_some() && self.one_in(2) => MenderJob::Belts,
+                    job => job,
+                };
+                Order::Menders(match self.between(0, 5) {
+                    0 => MenderOrder::BuyMender { job },
+                    1 => MenderOrder::SetMenderJob {
+                        mender,
+                        job: (!self.one_in(4)).then_some(job),
+                    },
+                    _ => MenderOrder::RepairMender {
+                        crew,
+                        mender: down.unwrap_or(mender),
+                    },
                 })
             }
             _ if now.upgrades.is_some() && self.one_in(4) => {
@@ -382,7 +414,17 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
                 | RoadEvent::RoadRepaired { metal: paid, .. },
             )
             | EventKind::Trucks(TruckEvent::TruckBuilt { metal: paid, .. }) => metal -= paid,
-            EventKind::Trucks(TruckEvent::TruckRepaired { .. }) => {
+            EventKind::Menders(MenderEvent::MenderBought { metal: paid, .. }) => metal -= paid,
+            EventKind::Menders(MenderEvent::MenderMended {
+                metal: used,
+                pile: None,
+                ..
+            }) => {
+                metal -= used;
+                assert!(metal >= rules.menders.as_ref().unwrap().metal_floor);
+            }
+            EventKind::Trucks(TruckEvent::TruckRepaired { .. })
+            | EventKind::Menders(MenderEvent::MenderRepaired { .. }) => {
                 metal -= rules.crews.repair_metal_per_second;
             }
             EventKind::Buildings(BuildingEvent::BuildingRemoved { metal: back, .. }) => {
@@ -568,6 +610,15 @@ struct Reached {
     fed: u32,
     hungry: u32,
     rested: u32,
+    belts_mended_by_menders: u32,
+    guns_mended_by_menders: u32,
+    walls_mended_by_menders: u32,
+    walls_mended_from_slag: u32,
+    menders_without_metal: u32,
+    menders_sheltered: u32,
+    menders_down: u32,
+    menders_saved: u32,
+    menders_repaired: u32,
 }
 
 /// The shipped ones, switched on, with a stake that random orders can pay. They hardly ever
@@ -782,6 +833,17 @@ fn with_waves(mut rules: Rules) -> Rules {
     rules
 }
 
+fn with_menders(mut rules: Rules, shelters_from_slag: bool) -> Rules {
+    let text = content("menders").replacen("\"on\": false,", "", 1);
+    let mut menders: MenderRules = serde_json::from_str(&text).unwrap();
+    menders.metal_cost = 10;
+    menders.metal_floor = 10;
+    menders.most = 3;
+    menders.shelters_from_slag = shelters_from_slag;
+    rules.menders = Some(menders);
+    rules
+}
+
 /// Short sight, so that much stays hidden.
 fn with_scouting(mut rules: Rules) -> Rules {
     rules.scouting = Some(ScoutingRules {
@@ -942,7 +1004,9 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
                 | WallEvent::WallHeld { side, .. }
                 | WallEvent::WallFell { side, .. }
                 | WallEvent::WallStruck { side, .. }
-                | WallEvent::WallCrumbled { side, .. }) if side == is.side)
+                | WallEvent::WallCrumbled { side, .. })
+                | EventKind::Menders(MenderEvent::MenderMended { mends: Mends::Wall(side), .. })
+                if side == is.side)
         });
         assert!(
             told || was.health == is.health,
@@ -955,6 +1019,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
     check_trucks(before, after, events, seed);
     check_charges(before, after, events, seed);
     check_loads(before, after, events, seed);
+    check_menders(before, after, events, seed);
     let all_down = after.crews.iter().all(|crew| crew.health == 0);
     assert!(
         after.phase != Phase::Calm || !all_down || after.rare_metal >= cheapest,
@@ -1070,6 +1135,65 @@ fn check_trucks(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64
                 );
             }
         }
+    }
+}
+
+/// The events alone say how many menders there are, and who is down. Those in the shelter are never
+/// harmed.
+fn check_menders(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
+    let (Some(was), Some(is)) = (&before.menders, &after.menders) else {
+        assert_eq!(before.menders, after.menders, "seed {seed}");
+        return;
+    };
+    let mut down: BTreeMap<u32, bool> = was.all.iter().map(|one| (one.id, one.down)).collect();
+    let mut on_order = was.on_order.len();
+    for event in events {
+        let EventKind::Menders(said) = &event.kind else {
+            continue;
+        };
+        match *said {
+            MenderEvent::MenderBought { .. } => on_order += 1,
+            MenderEvent::MenderReady { mender, .. } => {
+                assert_eq!(was.on_order[0].ready_at_step, event.step, "seed {seed}");
+                assert_eq!(down.insert(mender, false), None, "seed {seed}");
+                on_order -= 1;
+            }
+            MenderEvent::MenderHurt { mender, health, .. } => {
+                let hidden = was.all.iter().any(|one| one.id == mender && one.sheltered);
+                let set_off = events.iter().any(|event| {
+                    matches!(event.kind, EventKind::Menders(MenderEvent::MenderSetsOff {
+                        mender: id, .. }) if id == mender)
+                });
+                assert!(!hidden || set_off, "seed {seed}: {said:?}");
+                assert_eq!(down.insert(mender, health == 0), Some(false));
+            }
+            MenderEvent::MenderRepaired { mender, health, .. } => {
+                let fell = down.insert(mender, health < is.max_health);
+                assert_eq!(fell, Some(true), "seed {seed}");
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(on_order, is.on_order.len(), "seed {seed}");
+    assert!(is.all.len() + on_order <= is.most as usize, "seed {seed}");
+    let now: BTreeMap<u32, bool> = is.all.iter().map(|one| (one.id, one.down)).collect();
+    assert_eq!(now, down, "seed {seed}");
+    let works = is.all.iter().filter(|one| one.mends.is_some());
+    let places: BTreeSet<_> = works
+        .clone()
+        .map(|one| (one.target_x, one.target_y))
+        .collect();
+    let mut mended: Vec<_> = works.clone().map(|one| one.mends).collect();
+    mended.dedup();
+    assert!(
+        places.len() == works.count() || mended.len() > 1,
+        "seed {seed}: two mend the same: {is:?}"
+    );
+    for one in &is.all {
+        let at_home = |one: &MenderView| (one.x, one.y) == (after.pad.x, after.pad.y);
+        assert!(!one.sheltered || at_home(one), "seed {seed}: {one:?}");
+        assert!(!one.sheltered || one.health == is.max_health, "{one:?}");
+        assert!(!(one.down && one.mends.is_some()), "seed {seed}: {one:?}");
     }
 }
 
@@ -1400,7 +1524,9 @@ fn check_chains(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64
                 ChainEvent::BeltLaid { belt, .. }
                 | ChainEvent::BeltRemoved { belt, .. }
                 | ChainEvent::BeltCut { belt, .. }
-                | ChainEvent::BeltMended { belt, .. }) if belt == id)
+                | ChainEvent::BeltMended { belt, .. })
+                | EventKind::Menders(MenderEvent::MenderMended { mends: Mends::Belt(belt), .. })
+                if belt == id)
         })
     };
     let works = |id: u32| is.works.iter().any(|work| work.building == id);
@@ -1536,6 +1662,8 @@ fn check_fall(falling: &mut Falling, events: &[Event], seed: u64) {
                         | EventKind::PadSaved { zone: id, .. }
                         | EventKind::CrewHurt { zone: id, .. }
                         | EventKind::CrewSaved { zone: id, .. }
+                        | EventKind::Menders(MenderEvent::MenderHurt { zone: id, .. }
+                            | MenderEvent::MenderSaved { zone: id, .. })
                         | EventKind::ShieldFailed { zone: id, .. }
                         | EventKind::ShieldTookBlast { zone: id, .. }
                         | EventKind::Roads(RoadEvent::RoadCut { zone: id, .. })
@@ -1570,6 +1698,25 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
     for event in events {
         match event.kind {
             EventKind::Rough(RoughEvent::ZoneExact(_)) => reached.zones_exact += 1,
+            EventKind::Menders(ref event) => match event {
+                MenderEvent::MenderMended { mends, pile, .. } => {
+                    reached.walls_mended_from_slag += u32::from(pile.is_some());
+                    match mends {
+                        Mends::Belt(_) => reached.belts_mended_by_menders += 1,
+                        Mends::Building(_) => reached.guns_mended_by_menders += 1,
+                        Mends::Wall(_) => reached.walls_mended_by_menders += 1,
+                    }
+                }
+                MenderEvent::MenderLacksMetal { .. } => reached.menders_without_metal += 1,
+                MenderEvent::MenderGoesHome {
+                    reason: MenderHomeReason::Slag,
+                    ..
+                } => reached.menders_sheltered += 1,
+                MenderEvent::MenderHurt { health: 0, .. } => reached.menders_down += 1,
+                MenderEvent::MenderSaved { .. } => reached.menders_saved += 1,
+                MenderEvent::MenderRepaired { .. } => reached.menders_repaired += 1,
+                _ => {}
+            },
             EventKind::Rough(RoughEvent::CrewInZone { .. }) => reached.crews_in_zones += 1,
             // Healed in the shelter, or back for free as the last crew standing.
             EventKind::CrewRecovered {
@@ -1752,7 +1899,18 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     let fall_loop = fall_loop_rules();
     // Pairs of seeds, so that both kinds of rules meet both kinds of land.
     let charges_end = RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES + RUNS_WITH_CHARGES;
-    let mut rules = if seed >= charges_end && !against_hive {
+    let mut rules = if seed >= charges_end + RUNS_WITH_LOADS && !against_hive {
+        let mut rules = with_waves(with_chains(easier(fall_loop)));
+        rules.guns.as_mut().unwrap().powder = None;
+        // Straight from a drill, as with the loads below.
+        let pad = &mut rules.chains.as_mut().unwrap().pad;
+        pad.goods.push("sulphur".into());
+        // Few belts are laid, so nearly all of them are cut.
+        rules.chains.as_mut().unwrap().belts.cut_radius_per_size = 4_000;
+        // Cheap, so that there are many to mend.
+        rules.guns.as_mut().unwrap().guns[0].building.price.metal = 5;
+        with_menders(rules, seed.is_multiple_of(4))
+    } else if seed >= charges_end && !against_hive {
         let mut rules = with_waves(with_chains(easier(fall_loop)));
         // Straight from a drill, because a workshop and two belts are seldom ready in time.
         let pad = &mut rules.chains.as_mut().unwrap().pad;
@@ -1959,7 +2117,8 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
 #[test]
 fn random_orders_never_break_a_run() {
     let mut reached = Reached::default();
-    for seed in 0..RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES + RUNS_WITH_CHARGES + RUNS_WITH_LOADS {
+    let others = RUNS_WITH_SITES + RUNS_WITH_WAVES + RUNS_WITH_CHARGES + RUNS_WITH_LOADS;
+    for seed in 0..RUNS + others + RUNS_WITH_MENDERS {
         play(seed, false, &mut reached);
     }
     println!("{reached:?}");
@@ -2052,7 +2211,16 @@ fn random_orders_never_break_a_run() {
             && reached.hired > 0
             && reached.fed > 0
             && reached.hungry > 0
-            && reached.rested > 0,
+            && reached.rested > 0
+            && reached.belts_mended_by_menders > 0
+            && reached.guns_mended_by_menders > 0
+            && reached.walls_mended_by_menders > 0
+            && reached.walls_mended_from_slag > 0
+            && reached.menders_without_metal > 0
+            && reached.menders_sheltered > 0
+            && reached.menders_down > 0
+            && reached.menders_saved > 0
+            && reached.menders_repaired > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }

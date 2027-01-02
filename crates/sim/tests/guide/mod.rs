@@ -46,6 +46,8 @@ pub struct Guide {
     pub load: String,
     /// The part of the snapshot that is there only while hiring is on.
     pub hiring: String,
+    /// The same for menders, once one has something to mend.
+    pub menders: String,
 }
 
 pub fn to_text(message: &impl Serialize) -> String {
@@ -116,6 +118,12 @@ pub fn guide() -> Guide {
                     && let Some(site) = sites.find(|site| site.half_turned)
                 {
                     guide.site = to_text(&site);
+                }
+                if let Some(menders) = sim.snapshot().menders
+                    && menders.all.iter().any(|one| one.mends.is_some())
+                    && guide.menders.is_empty()
+                {
+                    guide.menders = to_text(&menders);
                 }
                 if let Some(hiring) = sim.snapshot().hiring
                     && hiring.eaten_each_calm > 0

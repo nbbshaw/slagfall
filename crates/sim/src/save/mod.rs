@@ -23,8 +23,9 @@ use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
     Rules, Sim, beacon, blueprints, buildings, carry, chains, charges, clock, crews, falls,
-    fetching, guns, hiring, lengths, loss, machines, opponents, pad, people, power, questions,
-    roads, salvage, scouting, settled, shields, stages, trucks, upgrades, walls, waves, weather,
+    fetching, guns, hiring, lengths, loss, machines, menders, opponents, pad, people, power,
+    questions, roads, salvage, scouting, settled, shields, stages, trucks, upgrades, walls, waves,
+    weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -166,6 +167,7 @@ impl Sim {
             loads,
             hiring,
             guns,
+            menders: menders_state,
             events: _,
         } = self;
         let mut out = Map::new();
@@ -308,6 +310,10 @@ impl Sim {
         if let Some(state) = hiring {
             write(&mut out, "hiring", hiring::VERSION, &rules.hiring, state);
         }
+        if let Some(state) = menders_state {
+            let rules = &rules.menders;
+            write(&mut out, "menders", menders::VERSION, rules, state);
+        }
         if let Some(lengths) = &rules.lengths {
             write(&mut out, "lengths", lengths::VERSION, lengths, &());
         }
@@ -378,6 +384,8 @@ impl Sim {
         let (blueprint_rules, _) =
             read_if_there::<_, ()>(&mut saved, "blueprints", blueprints::VERSION)?.unzip();
         let (hiring_rules, hiring) = read_if_there(&mut saved, "hiring", hiring::VERSION)?.unzip();
+        let (mender_rules, menders) =
+            read_if_there(&mut saved, "menders", menders::VERSION)?.unzip();
         nothing_left(&saved)?;
         let region = core.region()?;
         let mut sim = Self {
@@ -417,6 +425,7 @@ impl Sim {
                 blueprints: blueprint_rules,
                 hiring: hiring_rules,
                 lengths,
+                menders: mender_rules,
             },
             region,
             region_checksum: core.region_checksum,
@@ -450,6 +459,7 @@ impl Sim {
             loads,
             hiring,
             guns,
+            menders,
             events: Vec::new(),
         };
         sim.check_saved().map_err(LoadError::Damaged)?;
@@ -499,7 +509,8 @@ impl Sim {
         self.check_saved_walls()?;
         self.check_saved_weather()?;
         self.check_saved_loss()?;
-        self.check_saved_hiring()
+        self.check_saved_hiring()?;
+        self.check_saved_menders()
     }
 }
 
@@ -608,6 +619,7 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "charges" => charges::VERSION,
         "blueprints" => blueprints::VERSION,
         "lengths" => lengths::VERSION,
+        "menders" => menders::VERSION,
         _ => panic!("{file} needs a version here"),
     }
 }

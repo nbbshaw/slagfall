@@ -26,8 +26,8 @@ const MOST_NAMES := 4
 ## The orders that every chosen crew gets. The others are for one crew, such as driving a truck,
 ## and go to the one that was chosen first.
 const FOR_SEVERAL: Array[String] = ["move_crew", "shelter_crew", "gather", "repair_pad", "repair_shield",
-		"repair_building", "repair_belt", "repair_road", "repair_truck", "set_up_building", "raise_wall",
-		"break_site", "break_nest", "break_pods", "build_memorial", "fetch_charge"]
+		"repair_building", "repair_belt", "repair_road", "repair_truck", "repair_mender",
+		"set_up_building", "raise_wall", "break_site", "break_nest", "break_pods", "build_memorial", "fetch_charge"]
 
 var choice := Choice.NOTHING
 ## The chosen crew or shield, or 0.
