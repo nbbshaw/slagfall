@@ -48,5 +48,6 @@
         "holds": 10
       }
     }
-  ]
+  ],
+  "first_price": { "on": false, "metal": 20, "kinds": ["sulphur_drill", "powder_workshop"] }
 }

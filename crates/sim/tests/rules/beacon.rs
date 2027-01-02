@@ -183,6 +183,7 @@ fn all_it_calls_lands_at_the_beacon_as_one_piece_and_nothing_is_lost() {
             drifts_to: None,
             rough: false,
             by_mast: None,
+            by_check: None,
             lands_at_step: None,
         };
         assert!(falling.zones.contains(&one), "{falling:?}");

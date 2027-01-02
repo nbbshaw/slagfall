@@ -26,11 +26,18 @@ impl Training {
 }
 
 /// What pays besides the rare metal.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Pay {
+    #[default]
     Metal,
     Goods,
+}
+
+impl Pay {
+    pub(crate) fn is_metal(&self) -> bool {
+        *self == Self::Metal
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

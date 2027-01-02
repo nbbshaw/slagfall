@@ -66,6 +66,8 @@ pub struct Guide {
     pub lasting: String,
     /// The same for menders, once one has something to mend.
     pub menders: String,
+    /// The same for orders for supplies, once one can be filled.
+    pub supply_orders: String,
     /// The same for mines, once one lies ready.
     pub mines: String,
 }
@@ -273,6 +275,12 @@ pub fn guide() -> Guide {
                     && guide.charges.is_empty()
                 {
                     guide.charges = to_text(&charges);
+                }
+                if let Some(orders) = sim.snapshot().supply_orders
+                    && orders.refused.is_none()
+                    && guide.supply_orders.is_empty()
+                {
+                    guide.supply_orders = to_text(&orders);
                 }
                 if let Some(mines) = sim.snapshot().mines
                     && !mines.laid.is_empty()

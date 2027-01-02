@@ -5,7 +5,7 @@ use slagfall_planet::{Region, SiteKind};
 
 use crate::UNITS_PER_TILE;
 use crate::buildings::{BuildingKind, BuildingRules};
-use crate::rules::{MOST, in_range};
+use crate::rules::{MOST, if_on, in_range};
 
 /// The sites that hold raw goods of this name. Metal and machines are not goods.
 fn site_kind(goods: &str) -> Option<SiteKind> {
@@ -35,6 +35,22 @@ pub struct ChainRules {
     pub belts: BeltRules,
     /// Drills and workshops. The player can build them like the kinds in `buildings.json`.
     pub kinds: Vec<WorkKind>,
+    /// A lower price for the first ones of a run. `None` while it is off.
+    #[serde(
+        default,
+        deserialize_with = "if_on",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub first_price: Option<FirstPrice>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FirstPrice {
+    /// In place of the usual metal.
+    pub metal: u32,
+    /// The names of the kinds, each of which has this price once in a run.
+    pub kinds: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -181,6 +197,22 @@ impl ChainRules {
                 self.check_drill(kind).map_err(named)?;
             }
         }
+        self.check_first_price()
+    }
+
+    fn check_first_price(&self) -> Result<(), String> {
+        let Some(FirstPrice { metal, kinds }) = &self.first_price else {
+            return Ok(());
+        };
+        for (index, name) in kinds.iter().enumerate() {
+            let mut all = self.kinds.iter().map(|kind| &kind.building);
+            let kind = all.find(|kind| kind.name == *name);
+            let kind = kind.ok_or_else(|| format!("first_price: there is no {name} here"))?;
+            if kinds[..index].contains(name) {
+                return Err(format!("first_price has {name} twice"));
+            }
+            in_range("metal of first_price", *metal, 1, kind.price.metal)?;
+        }
         Ok(())
     }
 
@@ -225,6 +257,19 @@ impl ChainRules {
             }
         }
         Ok(())
+    }
+
+    /// Whether the pad could ever hold what something costs.
+    pub(crate) fn check_price_at_pad(
+        &self,
+        what: &str,
+        goods: &String,
+        count: u32,
+    ) -> Result<(), String> {
+        if !self.pad.goods.contains(goods) {
+            return Err(format!("{what}: the pad does not keep {goods}"));
+        }
+        in_range(&format!("the count of {what}"), count, 1, self.pad.holds)
     }
 
     /// The place of these goods in the list.

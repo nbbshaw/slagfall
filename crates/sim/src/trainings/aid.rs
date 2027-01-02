@@ -34,12 +34,14 @@ fn goes_down(kind: &EventKind) -> Option<u32> {
 }
 
 impl Sim {
-    /// Every event comes through here, so whatever can put a crew down counts.
+    /// Every event comes through here, so whatever can put a crew down counts. A relief crew is gone
+    /// before first aid could help it, so it leaves that to the next one.
     pub(crate) fn note_first_down(&mut self, kind: &EventKind) {
         let Some(crew) = goes_down(kind) else {
             return;
         };
         if self.has_taken(Training::FirstAidCourse)
+            && !self.is_relief(crew)
             && let Some(all) = &mut self.trainings
         {
             all.first_down.get_or_insert(crew);
@@ -98,7 +100,9 @@ impl Sim {
     pub(super) fn check_saved_aid(&self, first_down: Option<u32>) -> Result<(), String> {
         let fits = |id| {
             let mut crews = self.crews.iter();
-            self.has_taken(Training::FirstAidCourse) && crews.any(|crew| crew.id == id)
+            self.has_taken(Training::FirstAidCourse)
+                && !self.is_relief(id)
+                && crews.any(|crew| crew.id == id)
         };
         ensure(first_down.is_none_or(fits), "the crew that gets first aid")
     }

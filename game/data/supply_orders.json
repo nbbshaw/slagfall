@@ -1,0 +1,9 @@
+{
+  "on": false,
+  "goods": "powder",
+  "count": 15,
+  "metal": 60,
+  "first_fall": 2,
+  "warn_seconds": 10,
+  "names": ["Lantern", "Willow", "Juniper", "Heron"]
+}

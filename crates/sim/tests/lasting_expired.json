@@ -1,7 +1,7 @@
 {
   "seed": 1,
   "steps": 1500,
-  "checksum": "3684a04adec9c846",
+  "checksum": "034e1c1720fb695e",
   "rules": {
     "phases": {
       "calm_seconds": [
@@ -33,7 +33,12 @@
       "near_pad_percent": 60,
       "near_pad_distance": 1792,
       "surprise_percent": 50,
-      "blast_radius_per_size": 1
+      "blast_radius_per_size": 1,
+      "rough": {
+        "first_fall": 1,
+        "radius": 1536,
+        "exact_seconds": 4
+      }
     },
     "pad": {
       "health": 100,
@@ -143,6 +148,11 @@
           "least_tiles_away": 12,
           "gone_after_fall": 2
         }
+      ],
+      "checked_twice": [
+        {
+          "shows_size": true
+        }
       ]
     }
   },
@@ -152,7 +162,8 @@
       "handover_notes": 1,
       "grace_period": 1,
       "longer_form": 1,
-      "lost_property": 1
+      "lost_property": 1,
+      "checked_twice": 1
     },
     "danger": 2,
     "trainings": [

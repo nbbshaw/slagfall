@@ -182,6 +182,8 @@ impl Sim {
                 self.lost_property_expires();
                 self.prove_if_due();
                 self.announce_fall();
+                // Before the care for crews, which asks who is still up.
+                self.relief_is_over();
                 self.care_for_crews();
                 self.hive_rests();
                 self.welcome_new_people();
@@ -217,6 +219,7 @@ impl Sim {
                 self.open_vent();
                 self.forget_side();
                 self.forget_mast_sights();
+                self.forget_check();
                 self.ask_again_before_a_trap();
                 self.settle_if_proven();
                 self.finish_audit();
@@ -260,6 +263,13 @@ impl Sim {
     /// Remembers what makes the next calm longer. Fog does not, because going home avoids it, and nor do
     /// enemies, because calm already waits for them.
     pub(crate) fn note_harm(&mut self, kind: &EventKind) {
+        // A relief crew costs nothing if it is hurt, and gives no time either.
+        if let EventKind::CrewHurt { crew, .. }
+        | EventKind::Stores(StoreEvent::ExplosionHurtCrew { crew, .. }) = *kind
+            && self.is_relief(crew)
+        {
+            return;
+        }
         self.clock.hard_fall |= matches!(
             kind,
             EventKind::PadDamaged { damage: 1.., .. }

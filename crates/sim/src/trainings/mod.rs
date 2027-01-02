@@ -385,6 +385,13 @@ impl Sim {
 /// slag lands, and the likely size. In a shower it also knows the size of the huge piece, and that
 /// any zone may bring it.
 impl Sim {
+    /// This crew leaves for good.
+    pub(crate) fn drill_forgets(&mut self, crew: u32) {
+        if let Some(all) = &mut self.trainings {
+            all.drilled.retain(|one| one.crew != crew);
+        }
+    }
+
     /// Goes after crews have looked around, and before anything lands.
     pub(crate) fn evacuate(&mut self) {
         if !self.has_taken(Training::EvacuationDrill) {

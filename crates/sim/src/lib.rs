@@ -53,6 +53,7 @@ mod shields;
 mod sim;
 mod stages;
 mod stores;
+mod supply_orders;
 mod trainings;
 mod trucks;
 mod upgrades;
@@ -73,13 +74,15 @@ pub use buildings::{
 pub use carry::{CarryEvent, CarryRules, LoadView};
 pub use chains::{
     Batch, BeltRefundView, BeltRoute, BeltRules, BeltView, ChainEvent, ChainOrder, ChainRules,
-    ChainsView, DepositRules, DepositView, LandGoods, PadStore, SplitRules, SplitStop, SplitView,
-    Spot, StockView, Work, WorkKind, WorkState, WorkView,
+    ChainsView, DepositRules, DepositView, FirstPrice, LandGoods, PadStore, SplitRules, SplitStop,
+    SplitView, Spot, StockView, Work, WorkKind, WorkState, WorkView,
 };
 pub use charges::{ChargeEvent, ChargeOrder, ChargeRules, ChargesView};
 pub use clock::{CalmPercent, PhaseRules};
 pub use crews::{CrewRules, CrewStart};
-pub use falls::{FallKind, FallNews, FallRules, RoughEvent, RoughRules, ShapeEvent, ShapeRules};
+pub use falls::{
+    FallKind, FallNews, FallRules, HeavySlag, RoughEvent, RoughRules, ShapeEvent, ShapeRules,
+};
 pub use fetching::{FetchingEvent, FetchingOrder, FetchingRules};
 pub use fighters::{
     FighterEvent, FighterOrder, FighterRules, FighterView, FightersView, HomeReason,
@@ -90,14 +93,14 @@ pub use guns::{
 };
 pub use hiring::{Food, HiringEvent, HiringOrder, HiringRules, HiringView};
 pub use lasting::{
-    Carried, Cause, CauseRules, Choice, DangerRules, DangerView, GraceRules, HandoverRules,
-    LastingEvent, LastingRules, LastingUpgrade, LastingView, LongerFormRules, Offer, PickRefused,
-    PropertyRules, PropertyView, Record, RecordView,
+    Carried, Cause, CauseRules, CheckSight, CheckedRules, Choice, DangerRules, DangerView,
+    GraceRules, HandoverRules, LastingEvent, LastingRules, LastingUpgrade, LastingView,
+    LongerFormRules, Offer, PickRefused, PropertyRules, PropertyView, Record, RecordView,
 };
-pub use lengths::{LengthKind, LengthRules, MapRules, RunLength};
+pub use lengths::{HeavyFallRules, HeavySizes, LengthKind, LengthRules, MapRules, RunLength};
 pub use levels::{
-    LevelEvent, LevelOrder, LevelPrice, LevelPriceView, LevelRules, LevelsView, Specialist,
-    SpecialistRules, SpecialistView,
+    GoodsDiscount, LevelEvent, LevelGoodsView, LevelOrder, LevelPrice, LevelPriceView, LevelRules,
+    LevelsView, Specialist, SpecialistRules, SpecialistView,
 };
 pub use lobbers::{LobberEvent, LobberRules, LobberShellView, LobberView, LobbersView};
 pub use loss::{GriefReason, LossEvent, LossOrder, LossRules, MemorialView, NameView, PlaceView};
@@ -141,6 +144,9 @@ pub use sim::Sim;
 pub use stages::{ProvingReason, Stage, StageEvent, StageOrder, StageRules, StagesView};
 pub use stores::{
     ExplosionRules, LostGoods, StoreEvent, StoreKind, StoreKindView, StoreRules, StoreView,
+};
+pub use supply_orders::{
+    ReliefStage, SupplyCommand, SupplyEvent, SupplyOrderRules, SupplyOrdersView, SupplyReward,
 };
 pub use trainings::{
     AidRules, AidView, DrillRules, GoodsPrice, Pay, RallyRules, RallyView, SchoolView, Training,

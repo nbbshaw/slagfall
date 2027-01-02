@@ -441,6 +441,7 @@ impl Sim {
                     && (2..=self.clock.fall).contains(&death.fall)
                     && (!death.replaced || death.fall + 2 <= self.clock.fall)
                     && self.crews.iter().any(|crew| crew.id == death.crew)
+                    && !self.is_relief(death.crew)
                     && self.due(death).is_none(),
                 "a death",
             )?;

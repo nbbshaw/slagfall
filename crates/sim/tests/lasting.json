@@ -1,7 +1,7 @@
 {
   "seed": 1,
   "steps": 2000,
-  "checksum": "46c1c7940f8a349d",
+  "checksum": "ff1f549e114ad385",
   "rules": {
     "phases": {
       "calm_seconds": [
@@ -126,7 +126,8 @@
           "least_tiles_away": 12,
           "gone_after_fall": 2
         }
-      ]
+      ],
+      "checked_twice": []
     }
   },
   "carried": {

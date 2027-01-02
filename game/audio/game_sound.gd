@@ -54,6 +54,7 @@ const SILENT: Array[String] = [
 	# is heard, and the last with the start of calm. Nothing is heard with the second while crews
 	# carry metal home, so it needs a sound before the switch.
 	"outpost_spared", "lost_property_found", "lost_property_destroyed", "lost_property_expired",
+	"largest_zone_checked",  # Comes with the forecast, and the horn for the warning is heard.
 	"fall_announced",  # Comes with the start of calm, which has its own sound.
 ]
 ## Heard across the whole map, because the player must not miss them. Others fade with distance.
@@ -315,7 +316,15 @@ static func sound_for(event: Dictionary) -> String:
 			return "building_packed"
 		"mine_set_off":
 			return "charge_used"
-		"person_joined", "level_bought":
+		"supply_order_filled":
+			return "building_removed"  # Something leaves the outpost, and something comes back for it.
+		"relief_leaves_soon":
+			return "food_runs_out"  # Both warn of what the next calm takes away.
+		"relief_goes_home":
+			return "crew_ordered"  # It answers as if it had been sent.
+		"relief_left":
+			return "truck_left"  # Stand-ins for now, until relief crews have sounds of their own.
+		"person_joined", "level_bought", "relief_arrived":
 			return "crew_hired"
 		"hive_grows_nothing":
 			return "hive_learned"  # Only its learning is heard, as in the fall.
