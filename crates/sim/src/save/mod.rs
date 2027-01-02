@@ -23,9 +23,9 @@ use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
     Rules, Sim, beacon, blueprints, buildings, carry, chains, charges, clock, crews, falls,
-    fetching, fighters, guns, hiring, lengths, loss, machines, opponents, pad, people, power,
-    questions, roads, salvage, scouting, settled, shields, stages, stores, trucks, upgrades, walls,
-    waves, weather,
+    fetching, fighters, guns, hiring, lengths, levels, loss, machines, opponents, pad, people,
+    power, questions, roads, salvage, scouting, settled, shields, stages, stores, trucks, upgrades,
+    walls, waves, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -166,6 +166,7 @@ impl Sim {
             waves,
             loads,
             hiring,
+            levels,
             guns,
             fighters: fighters_state,
             events: _,
@@ -310,6 +311,9 @@ impl Sim {
         if let Some(state) = hiring {
             write(&mut out, "hiring", hiring::VERSION, &rules.hiring, state);
         }
+        if let Some(state) = levels {
+            write(&mut out, "levels", levels::VERSION, &rules.levels, state);
+        }
         if let Some(state) = fighters_state {
             let rules = &rules.fighters;
             write(&mut out, "fighters", fighters::VERSION, rules, state);
@@ -390,6 +394,7 @@ impl Sim {
         let (hiring_rules, hiring) = read_if_there(&mut saved, "hiring", hiring::VERSION)?.unzip();
         let (store_rules, _) =
             read_if_there::<_, ()>(&mut saved, "stores", stores::VERSION)?.unzip();
+        let (level_rules, levels) = read_if_there(&mut saved, "levels", levels::VERSION)?.unzip();
         let (fighter_rules, fighters) =
             read_if_there(&mut saved, "fighters", fighters::VERSION)?.unzip();
         nothing_left(&saved)?;
@@ -430,6 +435,7 @@ impl Sim {
                 shapes,
                 blueprints: blueprint_rules,
                 hiring: hiring_rules,
+                levels: level_rules,
                 lengths,
                 stores: store_rules,
                 fighters: fighter_rules,
@@ -465,6 +471,7 @@ impl Sim {
             waves,
             loads,
             hiring,
+            levels,
             guns,
             fighters,
             events: Vec::new(),
@@ -518,6 +525,7 @@ impl Sim {
         self.check_saved_weather()?;
         self.check_saved_loss()?;
         self.check_saved_hiring()?;
+        self.check_saved_levels()?;
         self.check_saved_fighters()
     }
 }
@@ -621,6 +629,7 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "walls" => walls::VERSION,
         "loss" => loss::VERSION,
         "hiring" => hiring::VERSION,
+        "levels" => levels::VERSION,
         "waves" => waves::VERSION,
         "guns" => guns::VERSION,
         "shapes" => falls::VERSION,

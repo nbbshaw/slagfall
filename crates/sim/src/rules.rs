@@ -23,6 +23,7 @@ use crate::fighters::FighterRules;
 use crate::guns::GunRules;
 use crate::hiring::HiringRules;
 use crate::lengths::LengthRules;
+use crate::levels::LevelRules;
 use crate::loss::LossRules;
 use crate::machines::MachineRules;
 use crate::opponents::HiveRules;
@@ -106,6 +107,8 @@ pub struct Rules {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hiring: Option<HiringRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub levels: Option<LevelRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lengths: Option<LengthRules>,
     /// Needs buildings and goods.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -121,7 +124,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 34] = [
+    pub const FILES: [&str; 35] = [
         "phases",
         "falls",
         "pad",
@@ -153,6 +156,7 @@ impl Rules {
         "shapes",
         "blueprints",
         "hiring",
+        "levels",
         "lengths",
         "stores",
         "fighters",
@@ -194,6 +198,7 @@ impl Rules {
             shapes: from_file("shapes", &read)?,
             blueprints: from_file("blueprints", &read)?,
             hiring: from_file("hiring", &read)?,
+            levels: from_file("levels", &read)?,
             lengths: from_file("lengths", &read)?,
             stores: from_file("stores", &read)?,
             fighters: from_file("fighters", &read)?,
@@ -290,6 +295,10 @@ impl Rules {
                 "hiring",
                 self.hiring.as_ref().map_or(Ok(()), HiringRules::check),
             ),
+            (
+                "levels",
+                self.levels.as_ref().map_or(Ok(()), LevelRules::check),
+            ),
             ("fighters", self.check_fighters()),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;
@@ -379,7 +388,7 @@ impl Rules {
         if self.waves.is_none() {
             return Err("waves.json must be on too, or there is nobody to fight".to_owned());
         }
-        fighters.check()
+        fighters.check(self.levels.as_ref().map(|_| 1))
     }
 
     fn check_loss(&self) -> Result<(), String> {

@@ -12,6 +12,7 @@ pub use messages::{Food, HiringEvent, HiringOrder, HiringView};
 pub use rules::HiringRules;
 
 use crate::crews::{Crew, Task};
+use crate::levels::Levels;
 use crate::point::Point;
 use crate::save::ensure;
 use crate::sim::Sim;
@@ -69,17 +70,20 @@ impl Hiring {
 }
 
 impl Sim {
-    /// How many crews there should be: those of the start, and those that were hired.
+    /// How many crews there should be: those of the start, those that were hired, and those that
+    /// came with a level.
     pub(crate) fn crew_count(&self) -> usize {
         let hired = self.hiring.as_ref().map_or(0, |all| all.crews.len());
-        self.rules.crews.start.len() + hired
+        let levels = self.levels.as_ref().map_or(0, Levels::crews);
+        self.rules.crews.start.len() + hired + levels
     }
 
     /// Once every name is taken they start again from the first, with a number: "Flint 2".
     pub(crate) fn crew_name(&self, id: u32) -> String {
         let hired = self.rules.hiring.iter().flat_map(|rules| &rules.names);
+        let levels = self.rules.levels.iter().flat_map(|rules| &rules.names);
         let start = self.rules.crews.start.iter().map(|start| &start.name);
-        let names: Vec<&String> = start.chain(hired).collect();
+        let names: Vec<&String> = start.chain(levels).chain(hired).collect();
         let index = id as usize - 1;
         let name = names[index % names.len()];
         match index / names.len() {
@@ -99,14 +103,14 @@ impl Sim {
         }
     }
 
-    /// How many steps this crew needs for one second of work.
-    pub(crate) fn steps_of_work(&self, crew: u32) -> u32 {
-        match &self.rules.hiring {
-            Some(rules) if self.food(crew) == Food::Hungry => {
-                STEPS_PER_SECOND * 100 / rules.hungry_work_percent
-            }
-            _ => STEPS_PER_SECOND,
-        }
+    /// How many steps this crew needs for one second of work on this task.
+    pub(crate) fn steps_of_work(&self, crew: u32, task: Task) -> u32 {
+        let fed = match &self.rules.hiring {
+            Some(rules) if self.food(crew) == Food::Hungry => rules.hungry_work_percent,
+            _ => 100,
+        };
+        let percent = fed * self.build_percent(crew, task) / 100;
+        STEPS_PER_SECOND * 100 / percent.max(1)
     }
 
     /// When this crew began its work, or the last step that counts in `Done`, and the seconds of
@@ -132,7 +136,10 @@ impl Sim {
         let ((from, seconds), pace) = if crew.task == Task::Shelter {
             ((arrived, 0), STEPS_PER_SECOND)
         } else {
-            (self.work_so_far(index)?, self.steps_of_work(crew.id))
+            (
+                self.work_so_far(index)?,
+                self.steps_of_work(crew.id, crew.task),
+            )
         };
         let since = self.clock.step.checked_sub(from)?;
         let ends = self.clock.step > arrived && since.is_multiple_of(pace);
@@ -144,7 +151,7 @@ impl Sim {
         let Some((from, seconds)) = self.work_so_far(index) else {
             return;
         };
-        let pace = self.steps_of_work(self.crews[index].id);
+        let pace = self.steps_of_work(self.crews[index].id, self.crews[index].task);
         let begun = self.clock.step.saturating_sub(from).div_ceil(pace);
         let done = self.crews[index].arrived_on_step.map(|arrived| Done {
             arrived_on_step: arrived,
@@ -219,7 +226,7 @@ impl Sim {
 
     /// One more crew, at the pad and ready to go. Whoever calls this keeps what makes it special,
     /// and counts it in `crew_count`.
-    fn add_crew(&mut self) -> u32 {
+    pub(crate) fn add_crew(&mut self) -> u32 {
         let id = self.crews.len() as u32 + 1;
         let mut crew = Crew::new(id, self.pad.at, self.rules.crews.health);
         crew.stop(self.clock.step);
