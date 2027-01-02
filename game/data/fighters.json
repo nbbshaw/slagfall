@@ -2,7 +2,7 @@
   "on": false,
   "at_start": 1,
   "metal_cost": 90,
-  "metal_cost_rise": 30,
+  "metal_cost_rise": 0,
   "ready_seconds": 10,
   "most_by_level": [2, 4, 6],
   "health": 150,
