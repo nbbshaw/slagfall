@@ -731,6 +731,7 @@ struct Reached {
     guns_loaded: u32,
     guns_not_loaded: u32,
     shells: u32,
+    shells_from_stores: u32,
     shells_landed: u32,
     mortars_empty: u32,
     charges_from_stores: u32,
@@ -2279,7 +2280,10 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 BeaconEvent::BeaconDestroyed { .. } => reached.beacons_destroyed += 1,
             },
             EventKind::Mortars(ref event) => match event {
-                MortarEvent::MortarFired { .. } => reached.shells += 1,
+                MortarEvent::MortarFired { storehouse, .. } => {
+                    reached.shells += 1;
+                    reached.shells_from_stores += u32::from(storehouse.is_some());
+                }
                 MortarEvent::ShellLanded { .. } => reached.shells_landed += 1,
                 MortarEvent::MortarEmpty { .. } => reached.mortars_empty += 1,
             },
@@ -2819,6 +2823,7 @@ fn random_orders_never_break_a_run() {
             && reached.guns_loaded > 0
             && reached.guns_not_loaded > 0
             && reached.shells > 0
+            && reached.shells_from_stores > 0
             && reached.shells_landed > 0
             && reached.mortars_empty > 0
             && reached.charges_from_stores > 0
