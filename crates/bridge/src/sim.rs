@@ -117,7 +117,7 @@ impl SlagfallSim {
     fn region(&self) -> VarDictionary {
         self.sim
             .as_ref()
-            .map_or_else(VarDictionary::new, |sim| land(sim.region()))
+            .map_or_else(VarDictionary::new, |sim| land(sim.region(), self.land))
     }
 
     /// One byte for each tile, 1 once the player has seen it, in the order of the lists in
@@ -388,7 +388,12 @@ pub(crate) fn problem(result: std::io::Result<()>) -> GString {
 }
 
 /// Packed, because there are 4096 tiles.
-fn land(region: &Region) -> VarDictionary {
+fn land(region: &Region, made: Land) -> VarDictionary {
+    // Flat land counts as a glass desert in the rules, but does not look like one.
+    let biome = match made {
+        Land::Flat => "",
+        Land::Generated => region.kind().name(),
+    };
     let heights: PackedInt32Array = region
         .heights()
         .iter()
@@ -402,6 +407,7 @@ fn land(region: &Region) -> VarDictionary {
         "heights" => &heights,
         "ground" => &ground,
         "fall_risk" => &fall_risk,
+        "biome" => biome,
     }
 }
 

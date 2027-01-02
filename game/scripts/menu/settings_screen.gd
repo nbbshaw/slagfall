@@ -11,6 +11,7 @@ const SECTIONS: Dictionary[String, String] = {
 	"menu.settings.jokes": "res://scenes/menu/joke_section.tscn",
 	"accessibility.setting.title": "res://scenes/accessibility/accessibility_section.tscn",
 }
+const COMMS := "res://scenes/comms/comms_section.tscn"
 const HINTS := "res://scenes/hints/hint_section.tscn"
 const KEYS := "res://scenes/keys/key_panel.tscn"
 
@@ -20,7 +21,12 @@ static var has_keyboard: Callable = DisplayServer.has_hardware_keyboard
 
 func _ready() -> void:
 	super()
-	var sections := SECTIONS.duplicate()
+	var sections: Dictionary[String, String] = {}
+	for heading in SECTIONS:
+		sections[heading] = SECTIONS[heading]
+		# Both are about what Tally says.
+		if heading == "menu.settings.jokes" and CommsDirector.enabled:
+			sections["menu.settings.chatter"] = COMMS
 	if Hints.enabled:
 		sections["hints.setting.title"] = HINTS
 	# The keys come last, because their list is long. A phone has no use for it.

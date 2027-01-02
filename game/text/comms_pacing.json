@@ -1,0 +1,15 @@
+{
+ "enabled": false,
+ "arrival_seconds": [3, 5],
+ "crew_arrival_seconds": [4, 7],
+ "banner_seconds": [8, 12],
+ "event_seconds": [25, 45],
+ "bubble_seconds": [4, 6],
+ "banter_seconds": [60, 90],
+ "reply_seconds": [1.5, 2],
+ "ambient_seconds": [40, 70],
+ "compound_seconds": [90, 90],
+ "biome_percent": 40,
+ "banter_percent": 50,
+ "remembered": 25
+}

@@ -1,0 +1,38 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/comms/comms_section.gd" id="comms_section"]
+[ext_resource type="Script" path="res://scripts/ui/wrap_row.gd" id="wrap_row"]
+
+[node name="CommsSection" type="VBoxContainer"]
+script = ExtResource("comms_section")
+
+[node name="Choices" type="HFlowContainer" parent="."]
+layout_mode = 2
+script = ExtResource("wrap_row")
+
+[node name="Full" type="Button" parent="Choices"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(48, 48)
+layout_mode = 2
+toggle_mode = true
+text = "menu.chatter.full"
+
+[node name="Reduced" type="Button" parent="Choices"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(48, 48)
+layout_mode = 2
+toggle_mode = true
+text = "menu.chatter.reduced"
+
+[node name="Minimal" type="Button" parent="Choices"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(48, 48)
+layout_mode = 2
+toggle_mode = true
+text = "menu.chatter.minimal"
+
+[node name="Answer" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"SmallLabel"
+autowrap_mode = 3

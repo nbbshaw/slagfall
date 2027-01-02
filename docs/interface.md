@@ -24,6 +24,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | Hiring crews and feeding them. Off in `game/data/hiring.json` | `game/scenes/hiring/`, `game/scripts/hiring/`, `game/text/hiring.csv` |
 | What everything that is put on the map shares: the preview, what a second tap does, the row of words | `game/scripts/placing/` |
 | Hints for new players | `game/scenes/hints/`, `game/scripts/hints/` |
+| What Tally and the crews say during a run, and the counts for milestones and the receipt. Off with `enabled` in `game/text/comms_pacing.json` | `game/scenes/comms/`, `game/scripts/comms/` |
 | The card for the audit, a bet offered during calm. Off with `game/data/questions.json`, and never in a player's first run | `game/scenes/questions/`, `game/scripts/questions/` |
 | Scouting: ground nobody has seen, ground nobody is near, and what is hidden there. Off in `game/data/scouting.json` | `game/scenes/scouting/`, `game/scripts/scouting/` |
 | The four stages of taking a region, and the button that calls the last stand. Off in `game/data/stages.json` | `game/scenes/stages/`, `game/scripts/stages/` |
@@ -117,6 +118,15 @@ An order lets go of its crew, so that the next tap does not send it off again by
 - `lessons.gd` remembers what a player has done once, on this device. That hint never comes back, unless the player asks for it in the settings.
 
 A new hint needs a lesson, a rule, its patience in seconds, and at most eight words in `hints.csv`. The ones in `Lessons.TO_READ` may be longer. They say what is coming or what something is for and teach no gesture, so they stop once they have been in sight for `READ_TIME` seconds. Those in `Lessons.TO_REPEAT` stop the same way, but come back in up to three calms of each run until the player has done it. A hint may add sentences as `why`, which are left out from the end on a screen without room for them. Keep the words in `HintPanel`, not in `Hud.notice`, so that a message never wipes them.
+
+## What Tally and the crews say
+
+`comms.json` in `game/text/` holds the lines and which event each fits, `comms.csv` the words, and `comms_pacing.json` how often anybody speaks. So a new line needs no code.
+
+- `comms_director.gd` hears the simulation's events, picks a line and sends `line_said`. It never gives an order, so it cannot change a run. Something more important goes first, and only an emergency (priority 0) breaks into the rest after a line.
+- `story_reader.gd` keeps the fall reports, the cards and the words of a crew that is down. It asks the director what to leave out, so that only one of them speaks of a moment.
+- `run_ledger.gd` counts events by their names in `comms.json`, in `SimLink.ledger`. The counts are kept in a file beside the save. `partial` is true if some of the run is missing.
+- Most tests run without it. One that wants it sets `has_comms` before the game opens.
 
 ## Shaders
 

@@ -247,3 +247,19 @@ fn no_map_is_mirrored() {
         }
     }
 }
+
+#[test]
+fn every_kind_has_a_name_of_its_own() {
+    let names = RegionKind::ALL.map(RegionKind::name);
+    assert_eq!(
+        names,
+        [
+            "glass_desert",
+            "slag_sea",
+            "fungus_forest",
+            "polar_ice",
+            "canyon",
+            "megastructure"
+        ]
+    );
+}

@@ -19,6 +19,13 @@ menu.jokes.share,,Reports that may joke: {percent}%,"{percent} is a whole number
 menu.jokes.about,,"Tally always gives the real cause, and never jokes about a death.",Under the slider.
 menu.jokes.none,,Understood. Facts only.,Under the slider at 0 percent. Tally speaks.
 menu.jokes.all,,100 percent. Please tell the crews this was your decision.,Under the slider at 100 percent. Tally speaks. A nod to a robot in a film whose humour can be set.
+menu.settings.chatter,,Comms chatter,Heading above three buttons: how much the ship's computer and the crews say during a run.
+menu.chatter.full,,Full,"Button. They talk as much as they like. The other two are Reduced and Minimal."
+menu.chatter.reduced,,Reduced,Button.
+menu.chatter.minimal,,Minimal,Button.
+menu.chatter.full.about,,Tally and the crews say what they think.,Under the buttons while Full is chosen.
+menu.chatter.reduced.about,,"They speak half as often, and there is no small talk.",Under the buttons while Reduced is chosen.
+menu.chatter.minimal.about,,"Only emergencies, arrivals and milestones.",Under the buttons while Minimal is chosen.
 menu.replace.title,,Start a new run?,
 menu.replace.lost,,The new run takes the place of your saved run.,
 menu.replace.replace,,Start a new run,Button that starts a run and gives up the saved one.

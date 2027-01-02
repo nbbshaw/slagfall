@@ -19,6 +19,7 @@ const LEAVE := "res://scenes/menu/leave_screen.tscn"
 @onready var _sound: GameSound = $GameSound
 @onready var _places: PlaceSound = $PlaceSound
 @onready var _story: StoryReader = $StoryReader
+@onready var _comms: CommsDirector = $CommsDirector
 
 ## Whether the simulation refused the last order. It answers at once.
 var _was_refused := false
@@ -117,6 +118,10 @@ func _ready() -> void:
 	_story.reply = _hud.story_reply
 	_story.on_card = _hud.question.story
 	_story.crew_node = _region.crew_body
+	# Before the story, which asks it what to leave out.
+	_comms.watch(_sim)
+	_story.is_taken = _comms.takes_over
+	_story.door_opened.connect(_comms.rest_banner)
 	_story.watch(_sim)
 	_sim.pace_changed.connect(_on_pace_changed)
 	_sim.started.connect(_on_started)
