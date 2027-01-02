@@ -69,6 +69,8 @@ screen.play_log.copied,,Copied the play log. Paste it wherever you want to share
 screen.play_log.folder,,The play log is in {folder},
 screen.order.shelter,,Shelter,Button. Orders the chosen crew to safety.
 screen.order.treat,,Treat\n◆{rare},Button. Pays rare metal to bring back a crew that is down.
+screen.order.treat_later,,A crew that is down can be treated once it is calm.,Why Treat is greyed out.
+screen.order.nobody_down,,No crew is down.,Why Treat is greyed out.
 screen.order.add_crews,,More\ncrews,Button in two lines that stays pressed. The crews pressed after it join those that are chosen.
 screen.order.all_crews,,All\ncrews,Button in two lines. Chooses every crew.
 screen.order.repair_pad,,Repair\noutpost,Button.
@@ -143,11 +145,14 @@ screen.calm.land_shorter,,Calms are shorter on this land.,Under how long the cal
 screen.calm.land_longer,,Calms are longer on this land.,Under how long the calm lasts.
 screen.calm.later_fall,,Each calm is shorter than the last.,Under how long the calm lasts.
 screen.crew.choose,,Choose a crew first.,
+screen.crew.none_free,,No crew is free. Choose the one to send.,After pressing an order with no crew chosen while every crew is busy.
+screen.crew.sent.repair_pad,,{crew} goes to repair the outpost.,After pressing Repair outpost with no crew chosen.
+screen.crew.sent.repair_shield,,{crew} goes to repair the shield.,After pressing Repair shield with no crew chosen.
 screen.crew.choose_then_tap,,"Choose a crew first, then tap where to send it.",
 screen.crew.chosen,,"{crew}: tap ground, metal, a shield or the outpost.",
 screen.crew.let_go,,{crew} is no longer chosen.,
-screen.crew.chosen_treatable,,{crew} is down and takes no orders. Press Treat to bring it back for {rare} rare metal.,
-screen.crew.chosen_down,,{crew} is down and takes no orders. It can be treated once it is calm.,
+screen.crew.chosen_treatable,,{crew} is down. Press Treat to bring it back for ◆{rare}.,◆ stands for rare metal. Keep it short.
+screen.crew.chosen_down,,"{crew} is down. Once it is calm, press Treat to bring it back for ◆{rare}.",◆ stands for rare metal. Keep it short.
 screen.crew.awaits_treatment,screen.crew.await_treatment,{crews} is down. Choose it to treat it for {rare} rare metal.,{crews} is one name or a list from screen.list.names.
 ,,{crews} are down. Choose one to treat it for {rare} rare metal.,
 screen.crew.await_at_prices,,{crews} are down. Choose one to treat it.,{crews} is a list from screen.list.names of entries from screen.crew.with_price.
@@ -162,6 +167,7 @@ screen.crew.finished.repaired,,{crew} has finished the repair.,
 screen.crew.finished.no_way_there,,{crew} stopped: nobody can walk there any more.,
 screen.shield.tap_to_build,,"Tap where to build the shield. Inside the ring, it covers the outpost.",The map shows a ring around the outpost meanwhile.
 screen.shield.tap_to_move,,"Tap where to move it. Inside the ring, it covers the outpost. It must set up again first.",The map shows a ring around the outpost meanwhile.
+screen.shield.repair_or_move,,"Press Repair shield to send a crew, or tap where to move it. It must set up again after a move.",After a tap on a damaged shield. The map shows a ring around the outpost meanwhile.
 screen.shield.leaves_outpost,,No shield covers the outpost now.,After the player moved the last shield away from it.
 screen.shield.none_damaged,,No shield is damaged.,
 screen.shield.stays,,The shield stays where it is.,

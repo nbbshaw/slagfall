@@ -482,6 +482,8 @@ func test_supply_line() -> void:
 
 
 func test_buttons_glow() -> void:
+	# Too small for every order at once.
+	tree.root.size = Vector2i(801, 360)
 	_begin_run(true)
 	_look()
 	await tree.process_frame
@@ -503,6 +505,7 @@ func test_buttons_glow() -> void:
 	await tree.process_frame
 	await tree.process_frame
 	_check(_glows("Treat") and not _glows("CrewOrdersOpen"), "Treat glows once it is in sight")
+	tree.root.size = Vector2i(1280, 720)
 	_fake.state.phase = "warning"
 	_look()
 	await tree.process_frame

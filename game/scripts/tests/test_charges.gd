@@ -19,7 +19,7 @@ func test_hidden_while_the_feature_is_off() -> void:
 
 func test_send_a_crew() -> void:
 	var sim := _charge_run(12)
-	_check(not _control("GetCharge").is_visible_in_tree(), "no button before a crew is chosen")
+	_check(_button().disabled and _button().get_meta(&"why") == tr("screen.crew.choose"), "no order before a crew is chosen")
 	orders.toggle_crew(1)
 	_check(_text("GetCharge") == "Get charge\n5 powder", "the button has the price: " + _text("GetCharge"))
 	_press()

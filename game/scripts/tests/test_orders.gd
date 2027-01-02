@@ -11,7 +11,7 @@ func test_crew_orders() -> void:
 	hud.notice.hide()
 	await _tap(_centre("Shelter"))
 	_check(sim.command.is_empty() and "Choose a crew" in _text("Notice"), "so does an order with no crew chosen")
-	_check(not _control("Treat").is_visible_in_tree() and (_control("CrewOrdersOpen") as Button).disabled, "what only one crew can do waits for a choice")
+	_check((_control("Treat") as Button).disabled and not _control("CrewOrdersOpen").visible, "what only one crew can do waits for a choice")
 
 	await _tap(_centre("Crew2"))
 	_check(_pressed("Crew2"), "a crew's button chooses it")
@@ -406,7 +406,7 @@ func test_treatment() -> void:
 	_check((_control("Treat") as Button).disabled and (_control("Shelter") as Button).disabled, "a crew that is down takes no orders")
 	orders.clear()
 	orders.toggle_crew(1)
-	_check("once it is calm" in _text("Notice"), "it says when treatment must wait")
+	_check("Once it is calm" in _text("Notice"), "it says when treatment must wait")
 	sim.state.crews[0].can_be_treated = true
 	_sim.advanced.emit(sim.steps)
 	_sim.event_received.emit({"type": "crew_awaits_treatment", "step": 1, "crew": 1, "x": 0, "y": 0, "rare_metal_cost": 5})
@@ -464,6 +464,7 @@ func test_a_grey_button_says_why() -> void:
 	var sim := _new_paused_run()
 	sim.state.pad.health = sim.state.pad.max_health
 	sim.state.shields[0].health = sim.state.shields[0].max_health
+	tree.root.size = Vector2i(801, 360)
 	_sim.advanced.emit(sim.steps)
 	for frame in 4:
 		await tree.process_frame
@@ -489,7 +490,7 @@ func test_orders_for_one_crew_take_turns_with_the_others() -> void:
 	var sim := _new_paused_run()
 	sim.state.crews[1].merge({"health": 0, "can_be_treated": true}, true)
 	_sim.advanced.emit(sim.steps)
-	for spec: Array in [[Vector2i(1280, 720), 1.0], [Vector2i(916, 411), 1.0], [Vector2i(801, 360), 2.0]]:
+	for spec: Array in [[Vector2i(801, 360), 1.0], [Vector2i(740, 360), 1.0], [Vector2i(801, 360), 2.0]]:
 		tree.root.size = spec[0]
 		TextSize.apply(tree, spec[1])
 		orders.clear()
@@ -514,6 +515,84 @@ func test_orders_for_one_crew_take_turns_with_the_others() -> void:
 		_check(not (_control("CrewOrdersOpen") as Button).button_pressed, "and closes them " + when)
 	TextSize.apply(tree, 1.0)
 	tree.root.size = Vector2i(1280, 720)
+
+
+## On a computer, where the bar used to be small in a corner, with Treat behind another button.
+func test_a_large_screen_shows_every_order_in_the_middle() -> void:
+	var sim := _new_paused_run()
+	sim.state.crews[1].merge({"health": 0, "can_be_treated": true}, true)
+	for size: Vector2i in [Vector2i(1280, 720), Vector2i(1920, 1009), Vector2i(2560, 1494), Vector2i(3840, 2160)]:
+		tree.root.size = size
+		_sim.advanced.emit(sim.steps)
+		orders.clear()
+		for frame in 6:
+			await tree.process_frame
+		var screen := tree.root.get_visible_rect().size
+		var names: Array[String] = ["Speed1", "Crew1", "Pause", "More", "Shelter", "RepairPad", "RepairShield", "Build", "Cancel", "Treat"]
+		var places := func() -> Array: return names.map(func(part: String) -> Rect2: return _control(part).get_global_rect())
+		var before: Array = places.call()
+		_check(names.all(func(part: String) -> bool: return _control(part).is_visible_in_tree()) and not _control("CrewOrdersOpen").visible, "all show at %s" % size)
+		_check(screen.x <= 1920.0 and screen.y <= 1080.0, "everything grows with the screen: %s at %s" % [screen, size])
+		_check(absf((before[2] as Rect2).position.x + (before[-1] as Rect2).end.x - screen.x) <= 2.0, "the bar is in the middle at %s: %s" % [size, before])
+		orders.toggle_crew(2)
+		for frame in 4:
+			await tree.process_frame
+		_check(places.call() == before, "choosing a crew moves no button at %s" % size)
+		_check((_control("RepairShield") as Button).disabled and (_control("Shelter") as Button).disabled and not (_control("Treat") as Button).disabled,
+				"a crew that is down can only be treated")
+	tree.root.size = Vector2i(1280, 720)
+
+
+func test_a_crew_that_is_down_shows_what_helps() -> void:
+	var sim := _new_paused_run()
+	_sim.advanced.emit(sim.steps)
+	var treat := _control("Treat") as Button
+	_check(treat.disabled and treat.get_meta(&"why") == tr("screen.order.nobody_down"), "nobody needs it")
+	sim.state.crews[1].merge({"health": 0, "can_be_treated": false}, true)
+	_sim.advanced.emit(sim.steps)
+	_check(treat.disabled and "once it is calm" in treat.get_meta(&"why"), "it says when it will be possible")
+	orders.toggle_crew(2)
+	_check("Once it is calm, press Treat" in _text("Notice") and "◆5" in _text("Notice"), "choosing the crew says what helps, when and the price: " + _text("Notice"))
+	orders.clear()
+	sim.state.crews[1].can_be_treated = true
+	_sim.advanced.emit(sim.steps)
+	_check(not treat.disabled and "◆5" in treat.text, "with no crew chosen, the button is ready")
+	await tree.process_frame
+	await tree.process_frame
+	await _tap(_centre("Treat"))
+	_check(sim.command.get("type") == "treat_crew" and sim.command.crew == 2, "and helps the one that is down: %s" % sim.command)
+
+
+func test_a_repair_finds_a_free_crew() -> void:
+	var sim := _new_paused_run()
+	sim.state.shields.append(sim.state.shields[0].merged({"id": 2, "x": 12000, "y": 12000, "health": 10}, true))
+	sim.state.pad.health = 50
+	for crew: Dictionary in sim.state.crews:
+		crew.merge({"x": 8000, "y": 8000, "target_x": 8000, "target_y": 8000, "task": "gather"}, true)
+	sim.state.crews[2].merge({"x": 11000, "y": 11000, "task": "idle"}, true)
+	_sim.advanced.emit(sim.steps)
+	orders.pick({"kind": "shield", "id": 2, "x": 12000, "y": 12000})
+	_check("Press Repair shield" in _text("Notice"), "a damaged shield says what it needs: " + _text("Notice"))
+	orders.repair_shield()
+	_check(sim.command.get("type") == "repair_shield" and sim.command.shield == 2 and sim.command.crew == 3, "the free crew repairs the chosen shield: %s" % sim.command)
+	_check(orders.choice == Orders.Choice.NOTHING and "Rook goes" in _text("Notice"), "the next tap does not move it: " + _text("Notice"))
+	sim.command = {}
+	orders.repair_pad()
+	_check(sim.command.get("type") == "repair_pad" and sim.command.crew == 3, "one goes to the outpost too: %s" % sim.command)
+	sim.state.crews[2].task = "gather"
+	sim.command = {}
+	_sim.advanced.emit(sim.steps)
+	orders.repair_shield()
+	_check(sim.command.is_empty() and _text("Notice") == tr("screen.crew.none_free"), "nobody is called away from work: " + _text("Notice"))
+	sim.state.crews[1].task = "shelter"
+	sim.state.phase = "warning"
+	_sim.advanced.emit(sim.steps)
+	orders.repair_shield()
+	_check(sim.command.is_empty(), "nor out of the shelter while slag comes")
+	sim.state.phase = "salvage"
+	_sim.advanced.emit(sim.steps)
+	orders.repair_shield()
+	_check(sim.command.get("crew") == 2, "but after the fall: %s" % sim.command)
 
 
 func test_idle_crews_are_marked_and_found() -> void:
