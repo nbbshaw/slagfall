@@ -222,6 +222,7 @@ impl Sim {
         sim.start_hive();
         sim.start_waves();
         sim.start_fighters();
+        sim.place_vents();
         Ok(sim)
     }
 
@@ -473,6 +474,7 @@ impl Sim {
             trainings: self.trainings_view(),
             lobbers: self.lobbers_view(),
             lasting: self.lasting_view(),
+            vents: self.vents_view(),
             menders: self.menders_view(),
             mines: self.mines_view(),
         }

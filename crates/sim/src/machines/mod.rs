@@ -365,6 +365,15 @@ impl Sim {
         self.say(EventKind::Machines(event));
     }
 
+    /// Where all of them are, known to the player or not.
+    pub(crate) fn site_places(&self) -> Vec<Point> {
+        let machines = self.machines.iter();
+        machines
+            .flat_map(|all| &all.sites)
+            .map(|site| site.at)
+            .collect()
+    }
+
     pub(crate) fn site_views(&self) -> Option<Vec<SiteView>> {
         let (machines, rules) = (self.machines.as_ref()?, self.rules.machines.as_ref()?);
         let view = |site: &Site| SiteView {

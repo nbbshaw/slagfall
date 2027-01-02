@@ -33,8 +33,8 @@ use slagfall_sim::{
     StageEvent, StageOrder, StageRules, StoreEvent, StoreRules, StoreView, TaskKind, Training,
     TrainingEvent, TrainingOrder, TrainingRules, TruckEvent, TruckOrder, TruckRules,
     UncoveredEvent, UncoveredRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget,
-    UpgradesView, WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules,
-    WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView,
+    UpgradesView, VentEvent, VentRules, WallEvent, WallOrder, WallRules, WallView, WatcherRules,
+    WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -762,6 +762,9 @@ struct Reached {
     zones_exact_by_mast: u32,
     scrap_left: u32,
     metal_uncovered: u32,
+    vents_opened: u32,
+    vents_closed: u32,
+    gathered_at_vents: u32,
     scrap_gathered: u32,
     gathered_both: u32,
     finished_early: u32,
@@ -1426,6 +1429,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
             matches!(event.kind, EventKind::SlagLanded { pile: id, .. }
                 | EventKind::Scrap(ScrapEvent::ScrapLeft { pile: id, .. })
                 | EventKind::Uncovered(UncoveredEvent::MetalUncovered { pile: id, .. })
+                | EventKind::Vent(VentEvent::VentOpened { pile: id, .. })
                 | EventKind::Carry(CarryEvent::LoadDropped { pile: id, .. })
                 | EventKind::Hive(HiveEvent::NestBroken { pile: Some(id), .. })
                 | EventKind::Fighters(FighterEvent::WreckLeft { pile: id, .. })
@@ -2327,6 +2331,9 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
             },
             EventKind::Scrap(_) => reached.scrap_left += 1,
             EventKind::Uncovered(_) => reached.metal_uncovered += 1,
+            EventKind::Vent(VentEvent::VentsStir { .. }) => {}
+            EventKind::Vent(VentEvent::VentOpened { .. }) => reached.vents_opened += 1,
+            EventKind::Vent(VentEvent::VentClosed { .. }) => reached.vents_closed += 1,
             EventKind::MetalGathered {
                 pile,
                 metal,
@@ -2336,6 +2343,8 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 let is_scrap = |one: &PileView| one.id == pile && one.scrap;
                 reached.scrap_gathered += u32::from(before.piles.iter().any(is_scrap));
                 reached.gathered_both += u32::from(metal > 0 && rare_metal > 0);
+                let is_vent = |one: &PileView| one.id == pile && one.vent;
+                reached.gathered_at_vents += u32::from(before.piles.iter().any(is_vent));
             }
             EventKind::Rough(RoughEvent::CrewInZone { .. }) => reached.crews_in_zones += 1,
             // Healed in the shelter, or back for free as the last crew standing.
@@ -2755,6 +2764,17 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     } else {
         rules
     };
+    // Wherever loads and ways round obstacles are on. Close enough for a crew that wanders about.
+    if rules.crews.walk_around && rules.carry.is_some() {
+        rules.salvage.vents = Some(VentRules {
+            count: 2,
+            apart: 512,
+            from_fall: 2,
+            least_distance: 1_024,
+            most_distance: 2_560,
+            rare_metal: 30,
+        });
+    }
     // In half of the runs with both loads and trucks.
     if let Some(carry) = &mut rules.carry {
         carry.trucks_fill_up = (seed / 24).is_multiple_of(2);
@@ -2987,6 +3007,9 @@ fn random_orders_never_break_a_run() {
             && reached.zones_exact_by_mast > 0
             && reached.scrap_left > 0
             && reached.metal_uncovered > 0
+            && reached.vents_opened > 0
+            && reached.vents_closed > 0
+            && reached.gathered_at_vents > 0
             && reached.scrap_gathered > 0
             && reached.gathered_both > 0
             && reached.finished_early > 0

@@ -176,6 +176,8 @@ impl Sim {
         // What each feature does as a phase begins. The order is part of the rules.
         match phase {
             Phase::Calm => {
+                self.close_vent();
+                self.vents_stir();
                 self.lost_property_expires();
                 self.prove_if_due();
                 self.announce_fall();
@@ -210,6 +212,7 @@ impl Sim {
             }
             Phase::Salvage => {
                 self.uncover_metal();
+                self.open_vent();
                 self.forget_side();
                 self.forget_mast_sights();
                 self.ask_again_before_a_trap();

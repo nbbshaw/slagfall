@@ -74,6 +74,11 @@ impl Random {
         Self::for_fall(seed ^ 0x6f6c_645f_6d65_7461, fall)
     }
 
+    /// Which vent each fall opens, and for fall 0, where all of them are.
+    pub(crate) fn for_vents(seed: u64, fall: u32) -> Self {
+        Self::for_fall(seed ^ 0x736c_6167_2076_656e, fall)
+    }
+
     /// Which upgrades the player can pick from after the run on this seed. `picked` is how many
     /// they have already, so that the same seed can offer others the next time.
     pub(crate) fn for_pick(seed: u64, picked: u32) -> Self {

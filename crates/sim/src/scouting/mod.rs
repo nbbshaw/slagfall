@@ -196,6 +196,13 @@ impl Sim {
         self.scouting = Some(scouting);
     }
 
+    /// For a place that the player knows before any crew has been there.
+    pub(crate) fn know_from_start(&mut self, at: Point) {
+        if let Some(scouting) = &mut self.scouting {
+            scouting.see(Tile::under(at));
+        }
+    }
+
     /// Whether the player has seen this place, and so may know what is there.
     pub(crate) fn is_seen(&self, at: Point) -> bool {
         self.scouting

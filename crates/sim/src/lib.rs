@@ -125,7 +125,10 @@ pub use questions::{
 pub use replay::{RECORDINGS, Replay, platform_check};
 pub use roads::{RoadEvent, RoadOrder, RoadPlan, RoadRules, RoadsView};
 pub use rules::Rules;
-pub use salvage::{SalvageRules, ScrapEvent, UncoveredEvent, UncoveredRules};
+pub use salvage::{
+    SalvageRules, ScrapEvent, UncoveredEvent, UncoveredRules, VentEvent, VentPlace, VentRules,
+    VentsView,
+};
 pub use save::{Land, LoadError};
 pub use scouting::{CrewSight, ScoutingEvent, ScoutingRules, ScoutingView};
 pub use settled::{

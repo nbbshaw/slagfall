@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::UncoveredRules;
+use super::{UncoveredRules, VentRules};
 use crate::rules::{MOST, MOST_FROM_DANGER, if_on, in_range, is_zero, more_by};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,6 +35,13 @@ pub struct SalvageRules {
     /// never a file.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub danger_rare_metal_percent: u32,
+    /// `None` while there are no vents.
+    #[serde(
+        default,
+        deserialize_with = "if_on",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub vents: Option<VentRules>,
 }
 
 impl SalvageRules {
@@ -63,7 +70,8 @@ impl SalvageRules {
         let danger = self.danger_rare_metal_percent;
         in_range("danger_rare_metal_percent", danger, 0, MOST_FROM_DANGER)?;
         let uncovered = self.uncovered.as_ref();
-        uncovered.map_or(Ok(()), UncoveredRules::check)
+        uncovered.map_or(Ok(()), UncoveredRules::check)?;
+        self.vents.as_ref().map_or(Ok(()), VentRules::check)
     }
 
     /// The most rare metal that slag of this size can hold after so many steps of cooling.

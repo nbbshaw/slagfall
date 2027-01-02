@@ -337,6 +337,7 @@ impl Sim {
         self.is_on_pad(tiles)
             || others.any(|other| other.overlaps(tiles))
             || self.belt_lies_on(tiles)
+            || self.vent_places().any(|at| Tiles::one(at).overlaps(tiles))
     }
 
     /// Whether a building or a memorial takes up any of these tiles.

@@ -3,6 +3,7 @@
 mod rules;
 mod scrap;
 mod uncovered;
+mod vents;
 
 use serde::{Deserialize, Serialize};
 use slagfall_planet::Region;
@@ -10,6 +11,8 @@ use slagfall_planet::Region;
 pub use rules::SalvageRules;
 pub use scrap::ScrapEvent;
 pub use uncovered::{UncoveredEvent, UncoveredRules};
+pub(crate) use vents::Vents;
+pub use vents::{VentEvent, VentPlace, VentRules, VentsView};
 
 use crate::falls::place_by_risk;
 use crate::paths::{PathMap, tile_of};
@@ -31,6 +34,9 @@ pub(crate) struct Salvage {
     pub(crate) rare_metal_gathered: u32,
     pub(crate) piles: Vec<Pile>,
     last_pile: u32,
+    /// `None` while there are none on this land.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) vents: Option<Vents>,
 }
 
 /// Metal on the ground, from old falls or new ones.
@@ -63,6 +69,7 @@ impl Salvage {
             rare_metal_gathered: 0,
             piles: Vec::new(),
             last_pile: 0,
+            vents: None,
         };
         // Falls count from 1, so 0 is free for what is already on the ground.
         let mut random = Random::for_fall(seed, 0);
@@ -146,7 +153,12 @@ impl Sim {
             // A slow crew needs more than this second for a whole piece. Its charge can wait too.
             return;
         }
-        let blown_open = self.charge_times(index, pile, self.salvage.piles[place].rare_metal);
+        // A charge would only widen the crack, so the crew keeps it.
+        let blown_open = if self.is_vent(pile) {
+            1
+        } else {
+            self.charge_times(index, pile, self.salvage.piles[place].rare_metal)
+        };
         let room = self.room(index);
         let rate = (gathers * faster * blown_open).min(room);
         let beside_percent = self.rules.salvage.metal_beside_rare_percent;
@@ -216,6 +228,7 @@ impl Sim {
             dusted: self.dusted(pile.id).is_some(),
             scrap: pile.is_scrap,
             uncovered: pile.is_uncovered,
+            vent: self.is_vent(pile.id),
         }
     }
 
@@ -261,8 +274,12 @@ impl Sim {
             .sum();
         let (wrecks, wreck_metal) = self.wreck_piles();
         let (property, property_metal) = self.property_pile();
-        let others =
-            rules.first_piles() + self.most_uncovered() + property + fallen + self.broken_nests();
+        let others = rules.first_piles()
+            + self.most_uncovered()
+            + self.most_from_vents()
+            + property
+            + fallen
+            + self.broken_nests();
         ensure(
             // Crews can drop a load as often as they like.
             salvage.last_pile <= others.saturating_add(wrecks)
@@ -285,6 +302,8 @@ impl Sim {
             let (metal, rare_metal) = match pile.size {
                 0 if pile.is_scrap => (self.most_scrap(), 0),
                 0 if pile.is_uncovered => (rules.old_pile_metal, 0),
+                // `check_saved_vents` has the rest.
+                0 if self.is_vent(pile.id) => (0, pile.rare_metal),
                 0 => {
                     let dropped = self.largest_dropped_load();
                     let (metal, rare_metal) = self.most_in_a_nest();
