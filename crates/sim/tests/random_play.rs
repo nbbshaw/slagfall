@@ -879,6 +879,11 @@ fn with_kinds(mut rules: Rules) -> Rules {
     for kind in [&mut kinds.climber, &mut kinds.roofback, &mut kinds.lobber] {
         kind.as_mut().unwrap().numbers = marcher.clone();
     }
+    // So that other kinds than marchers often come to a wall.
+    kinds.points_percent = 100;
+    if let Some(walls) = &mut rules.walls {
+        (walls.health, walls.health_per_metal, walls.crumbles) = (200, 60, 0);
+    }
     rules.enemies = Some(kinds);
     rules
 }
