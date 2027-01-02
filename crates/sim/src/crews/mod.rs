@@ -582,6 +582,10 @@ impl Sim {
         }
         if health == full {
             self.finish(index, FinishedReason::Repaired);
+            // It flies off, and may come down somewhere else before the others get there.
+            if let Task::RepairMender { .. } = task {
+                self.end_tasks(task, FinishedReason::Repaired);
+            }
         }
     }
 
@@ -896,7 +900,7 @@ impl Sim {
                     crew.arrived_on_step.is_none() && self.can_be_taking(truck, crew.target)
                 }
                 Task::RepairTruck { truck } => self.can_be_repairing(truck, crew.id, crew.target),
-                Task::RepairMender { mender } => self.has_mender(mender),
+                Task::RepairMender { mender } => self.mender_lies_at(mender, crew.target),
                 Task::SetUpGun { .. } | Task::PackGun { .. } | Task::CarryGun { .. } => {
                     self.gun_work_fits(crew.task, crew.target)
                 }

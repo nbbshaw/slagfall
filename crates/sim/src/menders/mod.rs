@@ -7,6 +7,8 @@
 
 mod messages;
 mod rules;
+#[cfg(test)]
+mod tests;
 
 use serde::{Deserialize, Serialize};
 
@@ -60,13 +62,21 @@ struct Mender {
 }
 
 impl Mender {
-    fn set_off(&mut self, mends: Option<Mends>, to: Point, step: u32) {
+    /// `full` is all the health it can have, which it gets back at home. It may be there already.
+    fn set_off(&mut self, mends: Option<Mends>, to: Point, step: u32, full: u32) {
         self.mends = mends;
         self.lacks_metal = false;
         self.target = to;
         self.set_off_from = self.at;
         self.set_off_on_step = step;
         self.arrived_on_step = (self.at == to).then_some(step);
+        self.heal_at_home(full);
+    }
+
+    fn heal_at_home(&mut self, full: u32) {
+        if self.is_sheltered() {
+            self.health = full;
+        }
     }
 
     /// It goes nowhere but to what it mends and home.
@@ -193,13 +203,13 @@ impl Sim {
 
     pub(crate) fn mender_repaired(&mut self, id: u32, crew: u32, health: u32) {
         let index = self.find_mender(id).expect("no mender ever goes");
-        let (full, step, home) = (self.full_mender_health(), self.clock.step, self.pad.at);
+        let (full, step) = (self.full_mender_health(), self.clock.step);
         let mender = &mut self.all_menders_mut()[index];
         mender.health = health;
         if health == full {
             mender.down = false;
-            // Until it looks for work, later in this step.
-            mender.set_off(None, home, step);
+            // It waits there until it looks for work, later in this step.
+            mender.set_off(None, mender.at, step, full);
         }
         let Point { x, y } = mender.at;
         self.tell_of_mender(MenderEvent::MenderRepaired {
@@ -211,8 +221,10 @@ impl Sim {
         });
     }
 
-    pub(crate) fn has_mender(&self, id: u32) -> bool {
-        self.find_mender(id).is_ok()
+    /// Whether it lies at this place and waits for a crew.
+    pub(crate) fn mender_lies_at(&self, id: u32, at: Point) -> bool {
+        let mut all = self.all_menders().iter();
+        all.any(|one| one.id == id && one.down && one.at == at)
     }
 
     /// Those that are on their way fly on, and new ones come.
@@ -231,9 +243,7 @@ impl Sim {
             mender.at = mender.set_off_from.towards(mender.target, flown);
             if mender.at == mender.target {
                 mender.arrived_on_step = Some(step);
-                if mender.is_sheltered() {
-                    mender.health = full;
-                }
+                mender.heal_at_home(full);
             }
         }
         while let Some(menders) = &mut self.menders
@@ -347,7 +357,8 @@ impl Sim {
             MenderHomeReason::NothingToMend
         };
         let (mends, to) = next.map_or((None, home), |(mends, at)| (Some(mends), at));
-        self.all_menders_mut()[index].set_off(mends, to, step);
+        let full = self.full_mender_health();
+        self.all_menders_mut()[index].set_off(mends, to, step, full);
         let Point { x, y } = to;
         self.tell_of_mender(match mends {
             Some(mends) => MenderEvent::MenderSetsOff {
@@ -493,7 +504,7 @@ impl Sim {
             };
             let rules = self.rules.menders.as_ref();
             let most = zone.size * rules.map_or(0, |rules| rules.damage_per_size);
-            let (step, home) = (self.clock.step, self.pad.at);
+            let (step, home, full) = (self.clock.step, self.pad.at, self.full_mender_health());
             // It may fly over ground that no crew can get to. Then it comes down at the pad.
             let falls_to = if self.is_way(home, at) { at } else { home };
             let mender = &mut self.all_menders_mut()[index];
@@ -503,7 +514,7 @@ impl Sim {
             if health == 0 {
                 mender.down = true;
                 mender.at = falls_to;
-                mender.set_off(None, falls_to, step);
+                mender.set_off(None, falls_to, step, full);
             }
             self.tell_of_mender(MenderEvent::MenderHurt {
                 mender: id,

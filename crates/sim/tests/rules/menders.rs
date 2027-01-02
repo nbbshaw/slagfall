@@ -7,8 +7,8 @@ use super::guns::{gun_at, rules_with_guns};
 use super::walls::{raise, walled, with_metal};
 use super::*;
 use slagfall_sim::{
-    ChainsView, Land, MenderEvent, MenderHomeReason, MenderJob, MenderOrder, MenderRules,
-    MenderView, Mends,
+    BuildingOrder, ChainsView, Land, MenderEvent, MenderHomeReason, MenderJob, MenderOrder,
+    MenderRules, MenderView, Mends,
 };
 
 /// The shipped ones, but so cheap that the price is no matter, and with nothing kept back.
@@ -276,6 +276,32 @@ fn a_mender_mends_a_wall_that_stands_and_raises_none() {
     assert_eq!(health(&sim, 1), 0);
 }
 
+/// A wall that crumbles, and no slag near enough to build from.
+#[test]
+fn a_mender_keeps_to_the_metal_floor_at_a_wall_too() {
+    let spent = |floor: u32| {
+        let mut rules = change(with_menders(walled()), |menders| {
+            menders.metal_floor = floor;
+        });
+        rules.crews.speed_per_second = MAP_SIZE;
+        rules.falls = rules_with_small_slag(1).falls;
+        rules.falls.blast_radius_per_size = 1;
+        rules.walls.as_mut().unwrap().slag_reach = 0;
+        let mut sim = with_metal(rules);
+        give(&mut sim, raise(1, 0));
+        give(&mut sim, buy(MenderJob::Walls));
+        run_to(&mut sim, CYCLE);
+        let metal = sim.snapshot().metal;
+        let done = mended(&run(&mut sim, 400));
+        assert!(done.iter().all(|&(_, mends, _)| mends == Mends::Wall(0)));
+        (metal, metal - sim.snapshot().metal, done.len())
+    };
+    let (metal, used, turns) = spent(0);
+    assert!(used > 2 && turns > 2);
+    assert_eq!(spent(metal - 2), (metal, 2, 2));
+    assert_eq!(spent(metal), (metal, 0, 0));
+}
+
 #[test]
 fn a_mender_stops_at_the_metal_floor_and_says_so_once() {
     let rules = change(with_menders(rules_that_cut()), |menders| {
@@ -344,6 +370,55 @@ fn a_mender_leaves_what_a_crew_mends() {
     assert_eq!(mender(&sim, 1).mends, None);
     sim.advance();
     assert_eq!(mender(&sim, 1).mends, Some(Mends::Belt(3 - first)));
+}
+
+#[test]
+fn a_mender_leaves_a_gun_that_a_crew_repairs() {
+    let mut sim = hurt_gun();
+    give(
+        &mut sim,
+        Order::Buildings(BuildingOrder::RepairBuilding {
+            crew: 1,
+            building: 1,
+        }),
+    );
+    give(&mut sim, buy(MenderJob::Guns));
+    let events = run(&mut sim, 200);
+    assert_eq!(gun_health(&sim), 40);
+    let ready = told(&events);
+    assert!(
+        matches!(ready[..], [(_, MenderEvent::MenderReady { .. })]),
+        "{ready:?}"
+    );
+}
+
+#[test]
+fn a_mender_goes_to_the_nearest_place_first_and_flies_straight_there() {
+    let mut sim = cut_line(with_menders(rules_that_cut()));
+    let pad = sim.snapshot().pad;
+    let far = |x: i32, y: i32| f64::from(x - pad.x).hypot(f64::from(y - pad.y));
+    let cuts = chains(&sim).belts;
+    let mut cuts: Vec<f64> = (cuts.iter().flat_map(|belt| &belt.cuts))
+        .map(|cut| far(cut.x, cut.y))
+        .collect();
+    cuts.sort_by(f64::total_cmp);
+    assert!(cuts[1] - cuts[0] > 100.0, "{cuts:?}");
+    give(&mut sim, buy(MenderJob::Belts));
+    until_told(&mut sim, |said| {
+        matches!(said, MenderEvent::MenderSetsOff { .. })
+    });
+    let MenderView {
+        target_x, target_y, ..
+    } = mender(&sim, 1);
+    assert!((far(target_x, target_y) - cuts[0]).abs() < 1.0);
+    let left = sim.step();
+    while (mender(&sim, 1).x, mender(&sim, 1).y) != (target_x, target_y) {
+        sim.advance();
+        assert!(sim.step() < left + 1_000);
+    }
+    let speed = f64::from(sim.rules().menders.as_ref().unwrap().speed_per_second);
+    let steps = cuts[0] * f64::from(STEPS_PER_SECOND) / speed;
+    assert!((f64::from(sim.step() - left) - steps).abs() <= 1.0);
 }
 
 #[test]
@@ -419,11 +494,11 @@ fn a_mender_shelters_from_slag_and_goes_out_again() {
     assert!(*step >= CYCLE + SALVAGE_AT - 1, "{step}");
 }
 
-/// One that stays out while slag comes down on everything, and is knocked down.
-fn knocked_down() -> (Sim, Vec<Event>) {
+/// Slag comes down on everything, and harms little but menders. They never have enough metal.
+fn slag_everywhere(shelters: bool) -> Rules {
     let mut rules = change(with_menders(rules_that_cut()), |menders| {
         menders.metal_floor = 999;
-        menders.shelters_from_slag = false;
+        menders.shelters_from_slag = shelters;
     });
     rules.crews.health = 10_000;
     rules.pad.health = 10_000;
@@ -431,7 +506,12 @@ fn knocked_down() -> (Sim, Vec<Event>) {
     for kind in &mut rules.chains.as_mut().unwrap().kinds {
         kind.building.health = 10_000;
     }
-    let mut sim = cut_line(rules);
+    rules
+}
+
+/// One that stays out, and is knocked down.
+fn knocked_down() -> (Sim, Vec<Event>) {
+    let mut sim = cut_line(slag_everywhere(false));
     give(&mut sim, buy(MenderJob::Belts));
     let events = until_told(&mut sim, |said| {
         matches!(said, MenderEvent::MenderHurt { .. })
@@ -484,6 +564,76 @@ fn slag_knocks_a_mender_down_and_a_crew_gets_it_up_again() {
     assert!(!up.down && up.health == 30);
     run(&mut sim, 1);
     assert!(mender(&sim, 1).mends.is_some(), "it is back at work");
+}
+
+#[test]
+fn slag_does_nothing_to_a_mender_in_the_shelter() {
+    let mut sim = cut_line(slag_everywhere(true));
+    give(&mut sim, buy(MenderJob::Belts));
+    let events = until_told(&mut sim, |said| {
+        matches!(
+            said,
+            MenderEvent::MenderHurt { .. } | MenderEvent::MenderSaved { .. }
+        )
+    });
+    let all = told(&events);
+    let (_, last) = all.last().unwrap();
+    let why = SavedReason::Shelter;
+    assert!(
+        matches!(last, MenderEvent::MenderSaved { reason, .. } if *reason == why),
+        "{last:?}"
+    );
+}
+
+#[test]
+fn a_hurt_mender_gets_its_health_back_at_home() {
+    let rules = change(slag_everywhere(false), |menders| {
+        (menders.health, menders.damage_per_size) = (1_000, 10);
+    });
+    let mut sim = cut_line(rules);
+    give(&mut sim, buy(MenderJob::Belts));
+    until_told(&mut sim, |said| {
+        matches!(said, MenderEvent::MenderHurt { .. })
+    });
+    run_to(&mut sim, CYCLE + SALVAGE_AT);
+    assert!(mender(&sim, 1).health < 1_000);
+    give(&mut sim, set_job(1, None));
+    while !mender(&sim, 1).sheltered {
+        assert!(mender(&sim, 1).health < 1_000, "not on the way");
+        sim.advance();
+        assert!(sim.step() < 2 * CYCLE);
+    }
+    assert_eq!(mender(&sim, 1).health, 1_000);
+}
+
+#[test]
+fn a_mender_that_flies_again_ends_every_repair_and_says_where_it_goes() {
+    let (mut sim, _) = knocked_down();
+    run_to(&mut sim, CYCLE + SALVAGE_AT);
+    give(&mut sim, set_job(1, None));
+    give(&mut sim, repair_mender(1, 1));
+    until_told(&mut sim, |said| {
+        matches!(said, MenderEvent::MenderRepaired { .. })
+    });
+    // This one is still on its way when the first is done.
+    give(&mut sim, repair_mender(2, 1));
+    let events = until_told(&mut sim, |said| {
+        matches!(said, MenderEvent::MenderRepaired { health: 30, .. })
+    });
+    let crews = sim.snapshot().crews;
+    assert!(crews.iter().all(|crew| crew.task != TaskKind::RepairMender));
+    let ended = |event: &&Event| {
+        let reason = FinishedReason::Repaired;
+        matches!(event.kind, EventKind::CrewFinished { reason: why, .. } if why == reason)
+    };
+    assert_eq!(events.iter().filter(ended).count(), 2);
+    let all = told(&events);
+    let (_, last) = all.last().unwrap();
+    let why = MenderHomeReason::NoJob;
+    assert!(
+        matches!(last, MenderEvent::MenderGoesHome { reason, .. } if *reason == why),
+        "{last:?}"
+    );
 }
 
 #[test]

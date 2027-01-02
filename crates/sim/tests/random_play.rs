@@ -1335,18 +1335,17 @@ fn check_menders(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u6
     assert!(is.all.len() + on_order <= is.most as usize, "seed {seed}");
     let now: BTreeMap<u32, bool> = is.all.iter().map(|one| (one.id, one.down)).collect();
     assert_eq!(now, down, "seed {seed}");
-    let works = is.all.iter().filter(|one| one.mends.is_some());
-    let places: BTreeSet<_> = works
-        .clone()
-        .map(|one| (one.target_x, one.target_y))
-        .collect();
-    let mut mended: Vec<_> = works.clone().map(|one| one.mends).collect();
-    mended.dedup();
-    assert!(
-        places.len() == works.count() || mended.len() > 1,
-        "seed {seed}: two mend the same: {is:?}"
-    );
-    for one in &is.all {
+    for (index, one) in is.all.iter().enumerate() {
+        // Two belts can be cut in the same place.
+        let shares = |other: &MenderView| {
+            one.mends.is_some()
+                && other.mends == one.mends
+                && (other.target_x, other.target_y) == (one.target_x, one.target_y)
+        };
+        assert!(
+            !is.all[..index].iter().any(shares),
+            "seed {seed}: two mend the same: {is:?}"
+        );
         let at_home = |one: &MenderView| (one.x, one.y) == (after.pad.x, after.pad.y);
         assert!(!one.sheltered || at_home(one), "seed {seed}: {one:?}");
         assert!(!one.sheltered || one.health == is.max_health, "{one:?}");

@@ -1,7 +1,7 @@
 {
   "seed": 79,
-  "steps": 1900,
-  "checksum": "b734a76051140d78",
+  "steps": 1980,
+  "checksum": "511596aa4631fa51",
   "rules": {
     "phases": {
       "calm_seconds": [10],
@@ -200,6 +200,19 @@
         }
       ]
     },
+    "walls": {
+      "health": 60,
+      "distance": 768,
+      "damage_per_size": 15,
+      "metal_per_second": 2,
+      "health_per_metal": 6,
+      "health_per_slag_metal": 12,
+      "slag_reach": 2560,
+      "trapped_sizes": 2,
+      "traps_from_health": 21,
+      "crumbles": 40,
+      "tells_side": true
+    },
     "menders": {
       "metal_cost": 10,
       "ready_seconds": 2,
@@ -265,7 +278,24 @@
       "mender": 1
     },
     {
-      "step": 1850,
+      "step": 1755,
+      "type": "raise_wall",
+      "crew": 2,
+      "side": 6
+    },
+    {
+      "step": 1770,
+      "type": "shelter_crew",
+      "crew": 2
+    },
+    {
+      "step": 1785,
+      "type": "set_mender_job",
+      "mender": 1,
+      "job": "walls"
+    },
+    {
+      "step": 1930,
       "type": "set_mender_job",
       "mender": 1,
       "job": null
