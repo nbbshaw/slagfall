@@ -7,7 +7,7 @@ const CLASS := &"SlagfallProgress"
 const RULES := "res://data/lasting.json"
 const SECTION := "lasting"
 const DANGER := "danger"
-## Presses this soon after the card shows belong to the button that opened it, in milliseconds.
+## Presses this soon after a page shows belong to the button that was there before, in milliseconds.
 const TOO_SOON := 500
 
 ## Tests keep theirs somewhere else, and replace the Rust class with a stand-in.

@@ -7,13 +7,16 @@ extends OverlayScreen
 ## The player wants the next run. Only if `starts_run` is on.
 signal start_pressed
 
+## Labels and cards need a few frames to get their heights. Until then the focus must not scroll.
+const SETTLE_FRAMES := 8
 const PAGE := "res://scenes/lasting/lasting_page.tscn"
 
 ## Whether it has a button for the next run. Set it before the page is added.
 var starts_run := false
 
-## When the cards came into view.
+## When what is on the page now came into view.
 var _shown_at := 0
+var _frames_left := 0
 ## What Tally says about the pick that was just made.
 var _answer := ""
 var _rules := TallyProgress.rules()
@@ -28,14 +31,49 @@ static func open_on(screen: Node, can_start: bool) -> LastingPage:
 
 func _ready() -> void:
 	super()
+	_back.pressed.disconnect(closed.emit)
+	_back.pressed.connect(func() -> void:
+		if not _is_too_soon():
+			closed.emit())
 	_show()
 
 
+## Whether a press may still belong to the button that was in this place before.
+func _is_too_soon() -> bool:
+	return Time.get_ticks_msec() - _shown_at < TallyProgress.TOO_SOON
+
+
+func _process(_delta: float) -> void:
+	if _frames_left == 0:
+		return
+	_frames_left -= 1
+	_scroll.scroll_vertical = 0
+	if _frames_left == 0:
+		_scroll.follow_focus = true
+		_keep_focus_in_view()
+
+
+## The page opens at its top, so a button further down may not have the focus there. Then the first
+## one that shows gets it.
+func _keep_focus_in_view() -> void:
+	var seen := _scroll.get_global_rect()
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused == null or not _content.is_ancestor_of(focused) or seen.intersects(focused.get_global_rect()):
+		return
+	for button: Button in _content.find_children("*", "Button", true, false):
+		if not button.disabled and seen.intersects(button.get_global_rect()):
+			button.grab_focus()
+			return
+	_back.grab_focus()
+
+
 func _show() -> void:
+	_shown_at = Time.get_ticks_msec()
+	_scroll.follow_focus = false
+	_frames_left = SETTLE_FRAMES
 	for part in _content.get_children():
 		_content.remove_child(part)
 		part.queue_free()
-	_scroll.scroll_vertical = 0
 	if TallyProgress.has_pick():
 		_show_pick(TallyProgress.view())
 	else:
@@ -43,7 +81,6 @@ func _show() -> void:
 
 
 func _show_pick(view: Dictionary) -> void:
-	_shown_at = Time.get_ticks_msec()
 	_back.text = "lasting.later"
 	var offer: Dictionary = view.offer
 	# What ended the run comes before everything else.
@@ -64,7 +101,7 @@ func _show_pick(view: Dictionary) -> void:
 
 
 func _pick(upgrade: String) -> void:
-	if Time.get_ticks_msec() - _shown_at < TallyProgress.TOO_SOON:
+	if _is_too_soon():
 		return
 	var problem := TallyProgress.pick(upgrade)
 	if not problem.is_empty():
@@ -86,7 +123,9 @@ func _show_next_run(view: Dictionary) -> void:
 		_content.add_child(steps)
 	if starts_run:
 		var start := _add_button("Start", "lasting.start")
-		start.pressed.connect(start_pressed.emit)
+		start.pressed.connect(func() -> void:
+			if not _is_too_soon():
+				start_pressed.emit())
 		first = start
 	first.grab_focus.call_deferred()
 	_show_owned(view)

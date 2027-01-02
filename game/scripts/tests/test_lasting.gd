@@ -43,7 +43,7 @@ func _frames() -> void:
 		await tree.process_frame
 
 
-## As if the player had read the cards first.
+## As if the player had read the page first.
 func _read_cards() -> void:
 	_page()._shown_at -= TallyProgress.TOO_SOON
 
@@ -82,6 +82,7 @@ func test_pick_after_a_loss() -> void:
 	_check(_part("Answer").text == tr("lasting.longer_form.picked"), "Tally answers: " + _part("Answer").text)
 	_check(_part("Owned_longer_form") != null and _part("Start").has_focus(), "the list has it, and Start comes next")
 	_sim.make_sim = func() -> Object: return FakeSim.new()
+	_read_cards()
 	(_part("Start") as Button).pressed.emit()
 	await _frames()
 	_check(_page() == null and hud.visible and _sim._sim != sim, "Start begins the next run")
@@ -105,9 +106,68 @@ func test_by_keys_alone() -> void:
 	await _press_key(KEY_ENTER)
 	_check(TallyProgress.danger() == 1 and _part("Less").has_focus(), "the danger can be raised, and the focus is not lost")
 	_part("Start").grab_focus()
+	_read_cards()
 	await _press_key(KEY_ENTER)
 	await _frames()
 	_check(_page() == null and _sim._sim.danger == 1, "and the run starts with it")
+
+
+func test_a_double_press_does_not_skip_the_next_page() -> void:
+	_turn_on()
+	_lose()
+	await _frames()
+	tree.root.size = Vector2i(360, 640)
+	hud.report.press_button()
+	await _settled()
+	_read_cards()
+	var at: Vector2 = _part("Card_grace_period").get_global_rect().get_center()
+	await _tap(at)
+	await _settled()
+	await _tap(_part("Start").get_global_rect().get_center())
+	await _press_key(KEY_ENTER)
+	_part("Back").pressed.emit()
+	await _frames()
+	_check(_page() != null and _kept.state.upgrades.size() == 1, "Tally's answer and the danger are still there")
+	_read_cards()
+	await _tap(_part("Start").get_global_rect().get_center())
+	await _frames()
+	_check(_page() == null, "later, Start works")
+	tree.root.size = Vector2i(1280, 720)
+
+
+func _settled() -> void:
+	for frame in LastingPage.SETTLE_FRAMES + 3:
+		await tree.process_frame
+
+
+## Nobody has touched anything yet, so the page shows its top, and the focus is where the player sees it.
+func test_it_opens_at_its_top() -> void:
+	for text: float in [1.0, 2.0]:
+		TextSize.apply(tree, text)
+		for size in PHONES:
+			tree.root.size = size
+			_turn_on()
+			_lose()
+			hud.report.press_button()
+			await _settled()
+			_check_top("the pick at %s, text %s" % [size, text])
+			_read_cards()
+			(_part("Card_grace_period") as Button).pressed.emit()
+			await _settled()
+			_check_top("the next run at %s, text %s" % [size, text])
+			_page().closed.emit()
+			await _frames()
+	TextSize.apply(tree, 1.0)
+	tree.root.size = Vector2i(1280, 720)
+
+
+func _check_top(what: String) -> void:
+	var seen := _page()._scroll.get_global_rect()
+	var first := _page()._content.get_child(0) as Control
+	_check(_page()._scroll.scroll_vertical == 0 and seen.grow(1).encloses(first.get_global_rect()), "the first line shows: " + what)
+	var focused := tree.root.gui_get_focus_owner()
+	_check(focused != null and (focused == _page()._back or seen.intersects(focused.get_global_rect())), "so does the focus: %s: %s" % [what, focused])
+	_check(_page()._scroll.follow_focus, "and keys scroll from there")
 
 
 func test_picking_later() -> void:
@@ -205,6 +265,7 @@ func test_a_saved_run_that_is_replaced() -> void:
 	_read_cards()
 	(_part("Card_grace_period") as Button).pressed.emit()
 	await _frames()
+	_read_cards()
 	(_part("Start") as Button).pressed.emit()
 	await _frames()
 	_check(_sim._sim.run_seed == 7, "which is on the map that was chosen")
@@ -313,7 +374,7 @@ func _check_region(what: String) -> void:
 
 
 func _check_page(what: String) -> void:
-	await _frames()
+	await _settled()
 	var area := tree.root.get_visible_rect()
 	for part: Control in _page().find_children("*", "Control", true, false):
 		if not part.is_visible_in_tree() or not (part is Button or part is Label):
