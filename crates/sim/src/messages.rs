@@ -15,6 +15,7 @@ use crate::fighters::{FighterEvent, FighterOrder, FightersView};
 use crate::guns::{GunEvent, GunOrder};
 use crate::hiring::{Food, HiringEvent, HiringOrder, HiringView};
 use crate::lengths::RunLength;
+use crate::levels::{LevelEvent, LevelOrder, LevelsView, Specialist};
 use crate::loss::{LossEvent, LossOrder, MemorialView};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
 use crate::mortars::{MortarEvent, MortarsView};
@@ -112,6 +113,8 @@ pub enum Order {
     Loss(LossOrder),
     #[serde(untagged)]
     Hiring(HiringOrder),
+    #[serde(untagged)]
+    Levels(LevelOrder),
     #[serde(untagged)]
     Fighters(FighterOrder),
 }
@@ -343,6 +346,8 @@ pub enum EventKind {
     #[serde(untagged)]
     Hiring(HiringEvent),
     #[serde(untagged)]
+    Levels(LevelEvent),
+    #[serde(untagged)]
     Fighters(FighterEvent),
     #[serde(untagged)]
     Mortars(MortarEvent),
@@ -441,6 +446,8 @@ pub enum RefusedReason {
     CrewDown,
     CrewNotDown,
     NotCalm,
+    /// There is no level after this one.
+    TopLevel,
     NothingToRepair,
     NotEnoughMetal,
     NotEnoughRareMetal,
@@ -650,6 +657,9 @@ pub struct Snapshot {
     /// `None` while hiring is off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hiring: Option<HiringView>,
+    /// `None` while levels are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub levels: Option<LevelsView>,
     /// `None` while fighters are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fighters: Option<FightersView>,
@@ -723,6 +733,9 @@ pub struct CrewView {
     /// The next calm has nothing for it, as things are now. Only for a crew that was hired.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub food_runs_out: Option<bool>,
+    /// Only for a crew that came with a level.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub specialist: Option<Specialist>,
 }
 
 /// Where a crew turns, or stops.

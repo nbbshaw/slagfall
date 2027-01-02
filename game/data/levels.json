@@ -1,0 +1,10 @@
+{
+  "on": false,
+  "prices": [
+    { "metal": 90, "rare_metal": 0 },
+    { "metal": 90, "rare_metal": 30 }
+  ],
+  "gatherer": { "gather_percent": 200, "build_percent": 50 },
+  "builder": { "gather_percent": 50, "build_percent": 200 },
+  "names": ["Slate", "Comet"]
+}
