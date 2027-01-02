@@ -7,6 +7,7 @@ mod belt;
 mod messages;
 mod rules;
 mod settled;
+mod stores;
 
 use serde::{Deserialize, Serialize};
 
@@ -42,6 +43,9 @@ pub(crate) struct Chains {
     pad: SiteId,
     /// Oldest first.
     works: Vec<WorkPlace>,
+    /// Storehouses, oldest first. Left out while there are none, as in every save from before them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    stores: Vec<StorePlace>,
     belts: Vec<Belt>,
     /// The highest id given to a belt so far.
     last_belt: u32,
@@ -60,6 +64,14 @@ struct WorkPlace {
     deposit: Option<usize>,
     /// Whether the player has been told that the deposit is empty.
     told_empty: bool,
+}
+
+/// A building that only keeps goods.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StorePlace {
+    building: u32,
+    flow: SiteId,
 }
 
 /// A belt that could be laid.
@@ -119,6 +131,7 @@ impl Chains {
             pad: pad.expect("the rules are checked"),
             flows,
             works: Vec::new(),
+            stores: Vec::new(),
             belts: Vec::new(),
             last_belt: 0,
             left: left.collect(),
@@ -133,7 +146,10 @@ impl Chains {
     fn flow_of(&self, end: Option<u32>) -> Option<SiteId> {
         match end {
             None => Some(self.pad),
-            Some(building) => Some(self.work_of(building)?.flow),
+            Some(building) => {
+                let work = self.work_of(building).map(|work| work.flow);
+                work.or_else(|| self.store_of(building))
+            }
         }
     }
 
@@ -207,7 +223,8 @@ impl Sim {
     /// Everything that could use what this building makes. `None` stands for the landing pad.
     pub fn belt_ends(&self, from: u32) -> Vec<Option<u32>> {
         let works = self.chains.iter().flat_map(|chains| &chains.works);
-        let ends = works.map(|work| Some(work.building)).chain([None]);
+        let works = works.map(|work| work.building);
+        let ends = works.chain(self.store_ids()).map(Some).chain([None]);
         ends.filter(|&to| self.goods_between(from, to).is_ok())
             .collect()
     }
@@ -220,9 +237,11 @@ impl Sim {
         let made = &made.makes.goods;
         let fits = match to {
             None => rules.pad.goods.contains(made),
-            Some(to) => self
-                .work_done_by(to)?
-                .is_some_and(|work| work.takes.iter().any(|taken| taken.goods == *made)),
+            Some(to) => {
+                let (work, store) = (self.work_done_by(to)?, self.storehouse(to)?);
+                work.is_some_and(|work| work.takes.iter().any(|taken| taken.goods == *made))
+                    || store.is_some_and(|store| store.goods.contains(made))
+            }
         };
         if fits {
             Ok(rules.good(made))
@@ -549,6 +568,10 @@ impl Sim {
             }
             chains.flows.remove_site(work.flow).expect(KNOWN);
         }
+        if let Some(flow) = chains.store_of(building) {
+            chains.stores.retain(|store| store.building != building);
+            chains.flows.remove_site(flow).expect(KNOWN);
+        }
     }
 
     /// Call this whenever a building may have broken, been repaired, been upgraded or become ready.
@@ -556,7 +579,7 @@ impl Sim {
         self.fit_work(building);
         let in_use = self.is_in_use(building);
         if let Some(chains) = &mut self.chains
-            && let Some(flow) = chains.work_of(building).map(|work| work.flow)
+            && let Some(flow) = chains.flow_of(Some(building))
             && (chains.flows.working(flow) == Ok(Working::Stopped)) == in_use
         {
             chains.flows.set_stopped(flow, !in_use).expect(KNOWN);
@@ -828,6 +851,7 @@ impl Sim {
                 .map(|name| stock(chains.pad, name, rules.pad.holds))
                 .collect(),
             belts: belts.collect(),
+            stores: self.store_views(),
         })
     }
 
@@ -923,10 +947,11 @@ impl Sim {
             )?;
             last = belt.id;
         }
+        self.check_saved_stores(chains)?;
         // Each one above is in the flows, and no two are the same. One more there could close a
         // loop with a belt laid later.
         ensure(
-            flows.counts() == (1 + chains.works.len(), chains.belts.len()),
+            flows.counts() == (chains.count_sites(), chains.belts.len()),
             "what the flows join",
         )?;
         Ok(())

@@ -10,8 +10,8 @@ use slagfall_planet::Region;
 use slagfall_sim::{
     BuildingOrder, Command, Cover, CrewView, Event, EventKind, FallKind, FetchingOrder,
     FighterEvent, FighterOrder, HiringOrder, LossEvent, Order, Outcome, Pay, Phase, PileView,
-    Rules, ShieldView, Sim, Snapshot, TaskKind, TrainingEvent, TrainingOrder, UpgradeOrder,
-    UpgradeTarget, WaveEvent, WeatherEffect, ZoneView,
+    Rules, ShieldView, Sim, Snapshot, StoreEvent, TaskKind, TrainingEvent, TrainingOrder,
+    UpgradeOrder, UpgradeTarget, WaveEvent, WeatherEffect, ZoneView,
 };
 
 /// When a player sends crews to the shelter. Sizes are the smallest forecast size that counts.
@@ -512,7 +512,8 @@ fn count(event: &Event, run: &mut Run) {
             harm.any = true;
             run.pad_lost_to_enemies += damage;
         }
-        EventKind::Waves(WaveEvent::EnemyHitCrew { health: 0, .. }) => harm.downs += 1,
+        EventKind::Waves(WaveEvent::EnemyHitCrew { health: 0, .. })
+        | EventKind::Stores(StoreEvent::ExplosionHurtCrew { health: 0, .. }) => harm.downs += 1,
         EventKind::Waves(WaveEvent::EnemyWrecked {
             crew,
             zone,

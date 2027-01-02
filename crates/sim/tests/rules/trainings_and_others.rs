@@ -24,7 +24,7 @@ fn evacuated(events: &[Event]) -> Vec<(u32, u32)> {
     only.collect()
 }
 
-fn in_exact_zone<'a>(now: &'a Snapshot, at: (i32, i32)) -> Option<&'a ZoneView> {
+fn in_exact_zone(now: &Snapshot, at: (i32, i32)) -> Option<&ZoneView> {
     let mut exact = now.zones.iter().filter(|zone| !zone.rough);
     exact.find(|zone| reaches(zone, at))
 }

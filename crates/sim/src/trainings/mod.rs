@@ -95,6 +95,7 @@ impl Sim {
     /// As a calm begins. A calm brings one new choice, so there is no card beside a question.
     pub(crate) fn offer_training(&mut self) {
         let asked = self.question_is_open();
+        let more = self.more_training_choices();
         let (seed, fall) = (self.seed, self.clock.fall);
         let rough = self.rules.falls.rough.as_ref();
         let (Some(rules), Some(all)) = (&self.rules.trainings, &mut self.trainings) else {
@@ -109,7 +110,7 @@ impl Sim {
         let mut card = Training::ALL.to_vec();
         card.retain(|&one| rules.has(one, rough) && !all.taken.contains(&one));
         Random::for_trainings(seed, fall).shuffle(&mut card);
-        card.truncate(rules.choices as usize);
+        card.truncate((rules.choices + more) as usize);
         card.sort_unstable();
         if card.is_empty() {
             return;
