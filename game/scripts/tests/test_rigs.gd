@@ -146,6 +146,45 @@ func test_a_driving_one_keeps_its_badge_together() -> void:
 	_check(badge._badge.offset == badge.offset * CrewBadge.SHARPNESS, "the plate is where the number is")
 
 
+func test_a_mark_shows_who_stands_in_a_landing_zone() -> void:
+	var sim := await _rig_run(2)
+	var rig: Dictionary = sim.state.fighters.all[0]
+	sim.state.phase = "fall"
+	sim.state.zones = [{"zone": 4, "x": rig.x + 500, "y": rig.y, "radius": 300, "likely_size": 1, "blast_radius": 400, "lands_at_step": sim.steps + 200}]
+	_show(sim)
+	_sim.set_paused(false)
+	_sim.set_speed(4)
+	hud.notice.hide()
+	_event({"type": "fighter_in_zone", "fighter": 1, "zone": 4, "x": rig.x, "y": rig.y, "lands_at_step": sim.steps + 200})
+	var shapes := _rigs()._rigs
+	_check(shapes[1].badge.in_zone and shapes[1]._warning.visible, "the rig and its badge have a mark")
+	_check(not shapes[2].badge.in_zone, "the other has none")
+	_check(_sim.speed == 4 and not _sim.paused and not hud.notice.visible, "nothing slows down, pauses or speaks up")
+	_check("Slag may hurt it" in _rigs().things(sim.snapshot())[0].text, "the list of the map says it in words")
+	rig.x -= 300
+	_show(sim)
+	_check(not shapes[1].badge.in_zone and not shapes[1]._warning.visible, "it is gone once the rig is out of reach")
+	rig.x += 300
+	_show(sim)
+	_event({"type": "fighter_in_zone", "fighter": 1, "zone": 4, "x": rig.x, "y": rig.y, "lands_at_step": sim.steps + 200})
+	sim.state.zones = []
+	_show(sim)
+	_check(not shapes[1].badge.in_zone, "or once the slag is down")
+
+
+func test_an_upgraded_one_has_its_own_numbers() -> void:
+	var sim := await _rig_run(2)
+	sim.state.fighters.all[0].merge({"health": 150, "max_health": 200, "reach": 768})
+	sim.state.fighters.all[0].health = 150
+	_rigs()._choose_all()
+	_show(sim)
+	await _frames()
+	var shapes := _rigs()._rigs
+	_check(shapes[1].reach == 768 and shapes[1]._reach.visible and shapes[2].reach == 512, "its ring is wider")
+	_check(shapes[1].badge._parts == 6 and shapes[2].badge._parts == 8, "its bar counts from its own full health")
+	_check("150 of 200" in _rigs().things(sim.snapshot())[0].text, "so does the list of the map")
+
+
 func test_keys_do_the_same() -> void:
 	var sim := await _rig_run(2)
 	await _press_key(KEY_0)
@@ -172,7 +211,14 @@ func test_buying_one() -> void:
 	await _tap_in_build("GuardRig")
 	_check(sim.command.get("type") == "buy_fighter", "a press buys one")
 	_event({"type": "fighter_bought", "metal": 90, "x": 8192, "y": 8192, "ready_at_step": sim.steps + 200})
-	_check("10 seconds" in _text("Notice"), "it says when it is there: " + _text("Notice"))
+	await _frames(1)
+	_check("10 seconds" in _text("Notice") and "next one" not in _text("Notice"), "it says when it is there: " + _text("Notice"))
+	_event({"type": "fighter_bought", "metal": 90, "x": 8192, "y": 8192, "ready_at_step": sim.steps + 200})
+	sim.state.fighters.metal_cost = 120
+	_show(sim)
+	await _frames(1)
+	_check("costs 120 metal, because each rig you own adds 30" in _text("Notice"), "and why the next one costs more: " + _text("Notice"))
+	_check("120" in offer.text, "which its button says too: " + offer.text)
 	sim.command = {}
 	_rigs().row.open(true)
 	await _press_key(KEY_F3)
