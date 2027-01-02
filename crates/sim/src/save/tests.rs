@@ -1675,9 +1675,9 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         } else if sim.rules.splits.is_some() && random.below(3) == 0 {
             53 + random.below(2)
         } else if sim.rules.supply_orders.is_some() && random.below(3) == 0 {
-            55 + random.below(3)
+            55 + random.below(4)
         } else if sim.rules.rams.is_some() && random.below(16) == 0 {
-            58
+            59
         } else {
             random.below(53)
         };
@@ -1795,7 +1795,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
                 x,
                 y,
             }),
-            58 => Order::Rams(RamOrder::BuyRam),
+            59 => Order::Rams(RamOrder::BuyRam),
             45 => Order::Trainings(TrainingOrder::Train {
                 training: Training::ALL[random.below(3) as usize],
                 pay: Pay::Metal,
@@ -1841,6 +1841,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             56 => Order::Supplies(SupplyCommand::FillSupplyOrder {
                 reward: SupplyReward::ReliefCrew,
             }),
+            58 => Order::Supplies(SupplyCommand::OrderShield { x, y }),
             57 => Order::Levels(LevelOrder::BuyLevel {
                 specialist: Specialist::Builder,
                 pay: Pay::Goods,

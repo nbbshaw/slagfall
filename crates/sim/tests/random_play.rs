@@ -264,6 +264,9 @@ impl Random {
                 };
                 Order::Levels(LevelOrder::BuyLevel { specialist, pay })
             }
+            _ if now.supply_orders.is_some() && self.one_in(24) => {
+                Order::Supplies(SupplyCommand::OrderShield { x, y })
+            }
             _ if now.supply_orders.is_some() && self.one_in(6) => {
                 let reward = if self.one_in(3) {
                     SupplyReward::Metal
@@ -741,7 +744,15 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
                 if before.shields.iter().all(|other| other.id != shield) =>
             {
                 metal -= before.shield_metal_cost;
-                rare -= before.shield_rare_metal_cost;
+                // Unless goods paid for it instead.
+                let ordered = events.iter().any(|event| {
+                    matches!(event.kind, EventKind::Supplies(SupplyEvent::ShieldOrdered {
+                        shield: id, ..
+                    }) if id == shield)
+                });
+                if !ordered {
+                    rare -= before.shield_rare_metal_cost;
+                }
             }
             EventKind::Beacon(BeaconEvent::BeaconPlaced { metal_paid, .. }) => metal -= metal_paid,
             EventKind::Walls(WallEvent::WallRaised {
@@ -928,6 +939,7 @@ struct Reached {
     menders_repaired: u32,
     crews_schooled: u32,
     orders_for_metal: u32,
+    shields_ordered: u32,
     relief_arrived: u32,
     relief_left: u32,
     relief_left_down: u32,
@@ -1454,7 +1466,10 @@ fn check_supply_orders(before: &Snapshot, after: &Snapshot, events: &[Event], se
                 assert!(was.unwrap().relief.is_some(), "seed {seed}");
                 assert!(!has(after, *crew), "seed {seed}");
             }
-            EventKind::Supplies(SupplyEvent::SupplyOrderFilled { goods, count, .. })
+            EventKind::Supplies(
+                SupplyEvent::SupplyOrderFilled { goods, count, .. }
+                | SupplyEvent::ShieldOrdered { goods, count, .. },
+            )
             | EventKind::Levels(LevelEvent::LevelBought {
                 goods: Some(GoodsPrice { goods, count, .. }),
                 ..
@@ -1671,7 +1686,7 @@ fn check_trucks(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64
     for (index, truck) in is.placed.iter().enumerate() {
         match truck.driver {
             Some(driver) => {
-                let driver = &after.crews[driver as usize - 1];
+                let driver = after.crews.iter().find(|crew| crew.id == driver).unwrap();
                 assert_eq!((truck.x, truck.y), (driver.x, driver.y), "seed {seed}");
                 assert!(driver.health > 0 && truck.health > 0, "seed {seed}");
             }
@@ -2231,6 +2246,12 @@ fn check_charges(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u6
     let carried = |now: &Snapshot| now.charges.as_ref().map(|all| all.crews.clone());
     let mut crews = carried(before);
     for event in events {
+        // It takes its charge along, or hands it back.
+        if let EventKind::Supplies(SupplyEvent::ReliefLeft { crew, .. }) = event.kind
+            && let Some(crews) = &mut crews
+        {
+            crews.retain(|other| *other != crew);
+        }
         let EventKind::Charges(event) = &event.kind else {
             continue;
         };
@@ -2815,6 +2836,7 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
             },
             EventKind::Supplies(ref event) => match event {
                 SupplyEvent::SupplyOrderFilled { metal: 1.., .. } => reached.orders_for_metal += 1,
+                SupplyEvent::ShieldOrdered { .. } => reached.shields_ordered += 1,
                 SupplyEvent::ReliefArrived { .. } => reached.relief_arrived += 1,
                 SupplyEvent::ReliefGoesHome { .. } => reached.relief_walked_home += 1,
                 SupplyEvent::ReliefLeft { down, .. } => {
@@ -3414,6 +3436,7 @@ fn random_orders_never_break_a_run() {
             && reached.menders_repaired > 0
             && reached.crews_schooled > 0
             && reached.orders_for_metal > 0
+            && reached.shields_ordered > 0
             && reached.relief_arrived > 0
             && reached.relief_left > 0
             && reached.relief_left_down > 0

@@ -882,10 +882,12 @@ func _place_beam(y: float) -> void:
 
 
 func _count_crews() -> void:
-	while crews.get_child_count() > _crews_shown.size():
-		var extra := crews.get_child(-1)
-		crews.remove_child(extra)
-		extra.queue_free()
+	# A relief crew leaves from the middle of the row, and the others keep their buttons.
+	var ids := _crews_shown.map(func(crew: Dictionary) -> int: return crew.id)
+	for button in crews.get_children():
+		if button.get_meta("crew") not in ids:
+			crews.remove_child(button)
+			button.queue_free()
 	for index in _crews_shown.size():
 		var crew: Dictionary = _crews_shown[index]
 		if index == crews.get_child_count():
@@ -970,7 +972,7 @@ func _all_words_on(crew: Dictionary) -> String:
 	if crew.id in crew_notes:
 		task = tr("screen.crew.task.note").format({"note": crew_notes[crew.id], "task": task})
 	return tr("screen.crew.button").format({"number": crew.id, "crew": crew.name, "health": crew.health, "task": task}) + (
-			" " + LevelWords.of_crew(crew) if crew.has("specialist") else "")
+			" " + LevelWords.of_crew(crew) if crew.has("specialist") else " " + SupplyWords.of_crew(crew) if crew.has("relief") else "")
 
 
 func _new_crew_button() -> CrewButton:

@@ -111,6 +111,10 @@ func _appear() -> void:
 	if visible:
 		return
 	show()
+	_scroll_into_view()
+
+
+func _scroll_into_view() -> void:
 	var parent := get_parent()
 	while parent != null:
 		if parent is FitScroll:

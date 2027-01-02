@@ -381,7 +381,12 @@ impl Rules {
             ),
             (
                 "supply_orders",
-                (self.supply_orders.as_ref()).map_or(Ok(()), |all| all.check(self.chains.as_ref())),
+                (self.supply_orders.as_ref()).map_or(Ok(()), |all| {
+                    let start = self.crews.start.iter().map(|crew| &crew.name);
+                    let levels = self.levels.iter().flat_map(|rules| &rules.names);
+                    let hired = self.hiring.iter().flat_map(|rules| &rules.names);
+                    all.check(self.chains.as_ref(), start.chain(levels).chain(hired))
+                }),
             ),
             ("fighters", self.check_fighters()),
             ("rams", self.check_rams()),

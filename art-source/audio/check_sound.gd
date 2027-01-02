@@ -110,6 +110,11 @@ func _check_crews_in_zones(sound: GameSound) -> void:
 	_check("fog_endangers_crew" in GameSound.IMPORTANT, "which is heard across the whole map")
 	_check(sound.play_event({"step": 261, "type": "zone_exact", "zone": 3, "x": 1, "y": 1, "likely_size": 2, "lands_at_step": 361}).is_empty(), "a zone without a crew is silent")
 	sound.clear()
+	for warned: Array in [["truck_taken", false], ["relief_leaves_soon", true]]:
+		sound.play_event({"step": 400, "type": warned[0], "crew": 4, "truck": 1, "x": 1, "y": 1, "leaves_at_step": 600})
+		var playing := sound._voices.filter(func(voice: AudioStreamPlayer3D) -> bool: return voice.playing)
+		_check(playing.size() == 1 and playing[0].get_meta("important") == warned[1], "only the warning carries across the whole map: %s" % warned[0])
+		sound.clear()
 
 
 ## Metal that must be carried is heard once, when it counts.

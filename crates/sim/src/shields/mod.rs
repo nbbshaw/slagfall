@@ -70,11 +70,21 @@ pub(crate) fn starting_shields(rules: &Rules, pad: &Pad) -> Vec<Shield> {
 
 impl Sim {
     pub(crate) fn build_shield(&mut self, x: i32, y: i32) -> Result<(), RefusedReason> {
+        self.build_shield_for(x, y, self.shield_cost()).map(|_| ())
+    }
+
+    /// Takes this metal and rare metal, and returns the id of the shield. Nothing changes if it is
+    /// refused.
+    pub(crate) fn build_shield_for(
+        &mut self,
+        x: i32,
+        y: i32,
+        (metal, rare_metal): (u32, u32),
+    ) -> Result<u32, RefusedReason> {
         let at = on_map(x, y)?;
         if !self.is_seen(at) {
             return Err(RefusedReason::NotSeen);
         }
-        let (metal, rare_metal) = self.shield_cost();
         if self.salvage.metal < metal {
             return Err(RefusedReason::NotEnoughMetal);
         }
@@ -95,7 +105,7 @@ impl Sim {
         self.set_up_shield(id);
         // The player may have just spent what a treatment would have cost.
         self.rescue_if_stuck();
-        Ok(())
+        Ok(id)
     }
 
     pub(crate) fn move_shield(&mut self, shield: u32, x: i32, y: i32) -> Result<(), RefusedReason> {

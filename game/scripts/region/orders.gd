@@ -54,6 +54,8 @@ var placing: RegionFeature
 var new_shield_warning := ""
 ## Shows what a new shield would cover at a chosen place, and gives the order once that is confirmed.
 var shield_placer: RegionFeature
+## Whether an order for supplies pays the rare metal of the shield that waits for a place.
+var shield_with_goods := false
 ## Lays belts. The panel of a chosen building offers one from there.
 var belt_layer: ChainsFeature
 
@@ -282,10 +284,11 @@ func why_refused(reason: String) -> String:
 
 
 ## Waits for a place to build a shield at, or stops waiting. The panel of `shield_placer` says how.
-func toggle_new_shield() -> void:
+func toggle_new_shield(with_goods := false) -> void:
 	if choice == Choice.NEW_SHIELD:
 		clear()
 		return
+	shield_with_goods = with_goods
 	_choose(Choice.NEW_SHIELD, 0)
 
 

@@ -1,7 +1,7 @@
 {
   "seed": 79,
   "steps": 2300,
-  "checksum": "923234c526bb42fd",
+  "checksum": "e589dbe85a49bafc",
   "rules": {
     "phases": {
       "calm_seconds": [
@@ -345,8 +345,9 @@
     },
     {
       "step": 1600,
-      "type": "fill_supply_order",
-      "reward": "metal"
+      "type": "order_shield",
+      "x": 9000,
+      "y": 8200
     }
   ]
 }

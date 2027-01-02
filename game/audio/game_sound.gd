@@ -21,6 +21,7 @@ const SILENT: Array[String] = [
 	"shelter_alone_set",  # The switch in the settings shows it.
 	"gun_powder_set",  # The switch on the gun's panel shows it.
 	"belt_first_set",  # The same for a belt.
+	"shield_ordered",  # The new shield is heard.
 	"person_hurt",  # It comes with "crew_hurt", which is heard, or with "fog_hurt_crew".
 	"fog_hurt_crew",  # Comes every second. The fog is a loop in place_sound.gd.
 	"site_worked",  # Comes every second. The crew's work is a loop in place_sound.gd.
@@ -67,6 +68,8 @@ const IMPORTANT: Array[String] = [
 	"wave_forecast", "wave_started", "waves_weakened", "enemy_reached_pad", "charge_used",
 	"nest_hit_by_slag", "nest_broken", "person_died", "food_runs_out",
 ]
+## Events that matter as much, although they borrow a sound that does not.
+const IMPORTANT_EVENTS: Array[String] = ["relief_leaves_soon"]
 ## The music dips under these. Slag landings are left out, or it would stay down for a whole fall.
 const DIPS_MUSIC: Array[String] = ["warning_started", "wave_started", "shield_failed", "pad_damaged", "crew_down", "fog_endangers_crew"]
 ## Spoken over the radio, at a pitch of its own for each crew.
@@ -175,7 +178,8 @@ func play_event(event: Dictionary) -> String:
 		important_heard.emit()
 	var pitch := RADIO_PITCHES[(int(event.crew) - 1) % RADIO_PITCHES.size()] if sound in RADIO else 1.0
 	if event.has("x") and event.has("y"):
-		_play_at(sound, Vector3(event.x, 0, event.y) / Ground.UNITS_PER_METRE, pitch)
+		_play_at(sound, Vector3(event.x, 0, event.y) / Ground.UNITS_PER_METRE, pitch,
+				sound in IMPORTANT or event.type in IMPORTANT_EVENTS)
 	else:
 		_play_flat(sound)
 	return sound
@@ -315,13 +319,13 @@ static func sound_for(event: Dictionary) -> String:
 		"mine_set_off":
 			return "charge_used"
 		"supply_order_filled":
-			return "building_removed"  # Something leaves the outpost, and something comes back for it.
+			return "rations_delivered"  # Supplies come in, as with food.
 		"relief_leaves_soon":
-			return "food_runs_out"  # Both warn of what the next calm takes away.
+			return "truck_taken"  # A truck starts up to fetch it.
 		"relief_goes_home":
 			return "crew_ordered"  # It answers as if it had been sent.
 		"relief_left":
-			return "truck_left"  # Stand-ins for now, until relief crews have sounds of their own.
+			return "carrying_started" if event.down else "truck_left"  # Stand-ins, until relief crews have sounds of their own.
 		"person_joined", "level_bought", "relief_arrived":
 			return "crew_hired"
 		"hive_grows_nothing":
@@ -390,10 +394,9 @@ func _already_saved(event: Dictionary, sound: String) -> bool:
 	return false
 
 
-func _play_at(sound: String, at: Vector3, pitch: float) -> void:
+func _play_at(sound: String, at: Vector3, pitch: float, important: bool) -> void:
 	if _too_soon(sound):
 		return
-	var important := sound in IMPORTANT
 	var voice := _free_voice(important)
 	if voice == null:
 		return
