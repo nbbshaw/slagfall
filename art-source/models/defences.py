@@ -118,18 +118,57 @@ def shield_plate(m: Model) -> None:
     m.slab([(-0.72, 1.15), (-0.45, 1.15), (-0.25, 1.75), (-0.5, 1.75)], 1.5, (0, 0, 0), "HULL", bevel=0.05)
 
 
-def ground_gun_top() -> Model:
-    """The part that turns: it stands on the origin, and the game lifts it to the top of `ground_gun_base`."""
-    m = Model("ground_gun_top", "defences", 1000)
+def gun_body(m: Model) -> None:
+    """What every top turns on and with."""
     m.drum(0.9, 0.25, (0, 0, 0), "HULL_DARK", sides=10, bevel=0.05)
     m.box((1.5, 1.9, 0.95), (0, 0.05, 0.2), "HULL", narrow=(0.85, 0.9), bevel=0.1)
-    barrels(m)
-    shield_plate(m)
+
+
+def gun_fittings(m: Model) -> None:
+    """The drum of powder, the lit sight and the two handles."""
     m.drum(0.5, 0.75, (1.12, 0.45, 0.6), "HULL_DARK", sides=8, axis="x", bevel=0.05)
     m.box((0.5, 0.5, 0.35), (-0.35, 0.3, 1.15), "HULL", bevel=0.05)
     m.box((0.36, 0.08, 0.2), (-0.35, 0.03, 1.22), "LAMP")
     for x in (-0.45, 0.45):
         m.tube([(x, 0.95, 0.7), (x, 1.5, 0.95)], 0.09, "HULL_DARK", sides=4, caps=True)
+
+
+def ground_gun_top() -> Model:
+    """The part that turns: it stands on the origin, and the game lifts it to the top of `ground_gun_base`."""
+    m = Model("ground_gun_top", "defences", 1000)
+    gun_body(m)
+    barrels(m)
+    shield_plate(m)
+    gun_fittings(m)
+    return m
+
+
+def ground_gun_top_heavy() -> Model:
+    """Upgraded for damage: one barrel, short and as thick as a person, where the plain top has two."""
+    m = Model("ground_gun_top_heavy", "defences", 1000)
+    gun_body(m)
+    m.drum(0.5, 1.9, (0, -1.7, 0.75), "HULL_DARK", sides=10, axis="y", bevel=0.05)
+    m.drum(0.72, 0.85, (0, -2.75, 0.75), "HULL", sides=10, axis="y", bevel=0.07)
+    m.drum(0.42, 0.06, (0, -3.19, 0.75), "ASH_DARK", sides=10, axis="y")
+    m.box((1.5, 0.5, 1.15), (0, -1.5, 0.15), "HULL", bevel=0.08)
+    shield_plate(m)
+    gun_fittings(m)
+    return m
+
+
+def ground_gun_top_long() -> Model:
+    """Upgraded for reach: one thin barrel, half as long again, held up by a mast with two stays, and a weight behind it."""
+    m = Model("ground_gun_top_long", "defences", 1000)
+    gun_body(m)
+    m.drum(0.2, 5.9, (0, -3.55, 0.75), "HULL_DARK", sides=8, axis="y")
+    m.drum(0.32, 0.7, (0, -6.3, 0.75), "HULL", sides=8, axis="y")
+    m.box((0.7, 1.6, 0.6), (0, -1.9, 0.45), "HULL", bevel=0.06)
+    m.slab([(-0.75, 1.1), (-0.35, 1.1), (-0.2, 2.5), (-0.45, 2.5)], 0.3, (0, 0, 0), "HULL_DARK")
+    for end in ((0, -4.6, 0.95), (0, 1.5, 1.0)):
+        m.tube([(0, -0.33, 2.42), end], 0.07, "HULL", sides=4)
+    m.box((1.3, 0.8, 0.8), (0, 1.55, 0.3), "HULL", bevel=0.08)
+    shield_plate(m)
+    gun_fittings(m)
     return m
 
 
@@ -137,6 +176,17 @@ def ground_gun_base() -> Model:
     """The part that stands still."""
     m = Model("ground_gun_base", "defences", 1000)
     gun_feet(m)
+    return m
+
+
+def ground_gun_base_armored() -> Model:
+    """Plates that lean in close the gaps between the feet, so that from above the cross becomes a closed ring. The barrels pass over them."""
+    m = Model("ground_gun_base_armored", "defences", 1000)
+    gun_feet(m)
+    for turn in (0, 90, 180, 270):
+        a = math.radians(turn - 90)
+        m.slab([(-0.3, -1), (0.1, -1), (0.1, 0), (0.55, 1.2), (0.25, 1.2), (-0.3, 0.1)], 2.7, (2.45 * math.cos(a), 2.45 * math.sin(a), 0), "HULL", turn=turn, bevel=0.06)
+        m.slab([(-0.38, 0.2), (-0.1, 0.2), (0.28, 1.0), (0.08, 1.0)], 1.5, (2.45 * math.cos(a), 2.45 * math.sin(a), 0), "PAINT", turn=turn, bevel=0.04)
     return m
 
 
@@ -271,4 +321,7 @@ def charge() -> Model:
     return m
 
 
-MODELS = [beacon, beacon_broken, ground_gun_base, ground_gun_top, ground_gun_packed, ground_gun_broken, slag_wall_low, slag_wall, slag_wall_cracked, slag_wall_broken, charge]
+MODELS = [
+    beacon, beacon_broken, ground_gun_base, ground_gun_top, ground_gun_packed, ground_gun_broken, ground_gun_top_heavy, ground_gun_top_long, ground_gun_base_armored,
+    slag_wall_low, slag_wall, slag_wall_cracked, slag_wall_broken, charge,
+]

@@ -15,17 +15,17 @@ use slagfall_sim::{
     EnemyRules, Event, EventKind, FallKind, FetchingEvent, FetchingOrder, FetchingRules,
     FighterEvent, FighterOrder, FighterRules, FighterView, FinishedReason, FlareRules, FogRules,
     Food, GaleRules, GunEvent, GunKind, GunOrder, GunRules, HiringEvent, HiringOrder, HiringRules,
-    HiveEvent, HiveOrder, HiveRules, HiveView, HomeReason, Land, LastingEvent, LastingUpgrade,
-    LearningRules, LengthRules, LevelEvent, LevelOrder, LevelPrice, LevelRules, LossEvent,
-    LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, MapRules, NestRules,
-    Order, Outcome, PeopleRules, Phase, PowderRules, PowerEvent, PowerRules, Price, ProvingReason,
-    Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent,
-    RoadOrder, RoadRules, RoughEvent, RoughRules, Rules, ScoutingEvent, ScoutingRules, ShapeEvent,
-    ShapeRules, Sim, SiteRules, SiteView, Snapshot, Specialist, SpecialistRules, StageEvent,
-    StageOrder, StageRules, TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent,
-    UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent, WallOrder, WallRules, WallView,
-    WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView,
-    ZoneView,
+    HiveEvent, HiveOrder, HiveRules, HiveView, HomeReason, Land, LastingEvent, LastingRules,
+    LastingUpgrade, LearningRules, LengthRules, LevelEvent, LevelOrder, LevelPrice, LevelRules,
+    LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, MapRules,
+    NestRules, Order, Outcome, PeopleRules, Phase, PowderRules, PowerEvent, PowerRules, Price,
+    ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason,
+    RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent, RoughRules, Rules, ScoutingEvent,
+    ScoutingRules, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot, Specialist,
+    SpecialistRules, StageEvent, StageOrder, StageRules, TaskKind, TruckEvent, TruckOrder,
+    TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent, WallOrder,
+    WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind,
+    WeatherRules, WorkView, ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -313,6 +313,10 @@ impl Random {
                 let placed = now.buildings.iter().flat_map(|all| &all.placed);
                 let mut placed = placed.filter(|building| Some(&building.kind) == kind);
                 let building_to_fit = placed.next_back().map(|building| building.id);
+                // The outpost itself sells what is for the beacon.
+                let at_outpost = part
+                    .is_some_and(|part| part.on == UpgradeTarget::Beacon && part.kind.is_none());
+                let building_to_fit = if at_outpost { Some(0) } else { building_to_fit };
                 Order::Upgrades(UpgradeOrder::FitUpgrade {
                     upgrade: upgrade.to_owned(),
                     id: match self.between(0, 4) {
@@ -614,6 +618,7 @@ struct Reached {
     fighters_lost: u32,
     fighters_lost_to_slag: u32,
     fighters_saved: u32,
+    fighters_in_zones: u32,
     fighters_mended: u32,
     fighters_sent_home: u32,
     outposts_spared: u32,
@@ -1906,6 +1911,7 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 FighterEvent::FighterLost { .. } => reached.fighters_lost += 1,
                 FighterEvent::FighterHurt { health: 0, .. } => reached.fighters_lost_to_slag += 1,
                 FighterEvent::FighterSaved { .. } => reached.fighters_saved += 1,
+                FighterEvent::FighterInZone { .. } => reached.fighters_in_zones += 1,
                 FighterEvent::FighterMended { .. } => reached.fighters_mended += 1,
                 FighterEvent::FighterGoesHome {
                     reason: HomeReason::Damage,
@@ -2042,7 +2048,10 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     let mut carried = Carried::default();
     if seed >= charges_end + RUNS_WITH_LOADS + RUNS_WITH_FIGHTERS && !against_hive {
         let text = content("lasting").replacen("\"on\": false,", "", 1);
-        rules.lasting = Some(serde_json::from_str(&text).unwrap());
+        let mut lasting: LastingRules = serde_json::from_str(&text).unwrap();
+        // Close to the pad, where most slag comes down, or hardly any is ever destroyed.
+        lasting.lost_property[0].least_tiles_away = 2;
+        rules.lasting = Some(lasting);
         rules.pad.health = 150;
         carried.upgrades = LastingUpgrade::ALL.map(|upgrade| (upgrade, 1)).into();
         carried.danger = 3;
@@ -2256,6 +2265,7 @@ fn random_orders_never_break_a_run() {
             && reached.fighters_lost > 0
             && reached.fighters_lost_to_slag > 0
             && reached.fighters_saved > 0
+            && reached.fighters_in_zones > 0
             && reached.fighters_mended > 0
             && reached.fighters_sent_home > 0
             && reached.outposts_spared > 0
