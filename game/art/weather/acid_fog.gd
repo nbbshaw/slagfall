@@ -3,9 +3,6 @@ extends GroundWeather
 ## Acid fog: pale wisps over all the ground outside a shelter or a working shield. Clear ground
 ## has no wisps at all, and a broken line of them runs around it.
 
-## The most clear circles at once. Keep it the same as in the shader.
-const MOST_CLEAR := 16
-
 ## Half the thickness of a bar, in metres, and how many pieces it is made of.
 const THICK := 0.45
 const STEPS := 10
@@ -15,7 +12,6 @@ var edge_bars: Array[Transform3D] = []
 
 var _edge_material: ShaderMaterial
 var _edges := MultiMeshInstance3D.new()
-var _circles: Array[Vector3] = []
 
 
 func _init(size: Vector2, height_at := Callable()) -> void:
@@ -30,12 +26,11 @@ func _init(size: Vector2, height_at := Callable()) -> void:
 
 
 ## The places without fog. Each is an x, a z and a radius in metres.
-func set_clear(circles: Array[Vector3]) -> void:
-	if circles == _circles:
-		return
-	_circles = circles.duplicate()
-	_set_circles("clear", circles, MOST_CLEAR)
-	_draw_edges()
+func set_clear(circles: Array[Vector3]) -> bool:
+	var is_new := super(circles)
+	if is_new:
+		_draw_edges()
+	return is_new
 
 
 func _roll_to(reach: float) -> void:
