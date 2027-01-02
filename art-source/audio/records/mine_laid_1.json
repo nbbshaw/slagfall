@@ -1,0 +1,74 @@
+{
+  "file": "mine_laid_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.024,
+  "layers": [
+    {
+      "take": "soil_part_s22_5",
+      "seconds": [
+        0.04,
+        0.36
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 0.85,
+      "filters": "highpass=f=80,lowpass=f=5000",
+      "description": "TrackType: SFX, A shovel slaps soft loose soil twice, dull earthy thuds, realistic movie sound effect, clean, high quality",
+      "seed": 53325,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 3
+      }
+    },
+    {
+      "take": "soil_part_s22_3",
+      "seconds": [
+        0.84,
+        1.15
+      ],
+      "starts_at": 0.42,
+      "gain_db_from_equal_peaks": -1,
+      "speed": 0.85,
+      "filters": "highpass=f=80,lowpass=f=5000",
+      "description": "TrackType: SFX, A shovel slaps soft loose soil twice, dull earthy thuds, realistic movie sound effect, clean, high quality",
+      "seed": 53323,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 3
+      }
+    },
+    {
+      "take": "trigger_s20_1",
+      "seconds": [
+        0.38,
+        0.63
+      ],
+      "starts_at": 0.88,
+      "gain_db_from_equal_peaks": -10,
+      "speed": 0.9,
+      "filters": "highpass=f=150,lowpass=f=7000",
+      "description": "TrackType: SFX, A metal trigger plate snaps once, sharp steel click, realistic movie sound effect, clean, high quality",
+      "seed": 52741,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 2
+      }
+    }
+  ]
+}

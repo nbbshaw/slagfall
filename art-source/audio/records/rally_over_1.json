@@ -1,0 +1,32 @@
+{
+  "file": "rally_over_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.013,
+  "layers": [
+    {
+      "take": "drum_fast_s20_6",
+      "seconds": [
+        1.24,
+        2.5
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 0.8,
+      "filters": "highpass=f=110,lowpass=f=2500",
+      "description": "TrackType: SFX, A heavy hammer beats three fast strokes on a big steel drum, rousing and powerful, realistic movie sound effect, clean, high quality",
+      "seed": 52306,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 3
+      }
+    }
+  ]
+}

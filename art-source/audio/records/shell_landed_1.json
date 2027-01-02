@@ -1,0 +1,74 @@
+{
+  "file": "shell_landed_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.002,
+  "layers": [
+    {
+      "take": "gun_fired_loaded_s13_1",
+      "seconds": [
+        0,
+        1.1
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 1.15,
+      "filters": "highpass=f=110,highpass=f=90",
+      "description": "TrackType: SFX, A huge howitzer cannon fires once very close, massive deep heavy boom with a punch, realistic movie sound effect, clean, high quality",
+      "seed": 49081,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 3
+      }
+    },
+    {
+      "take": "shell_dirt_s20_5",
+      "seconds": [
+        0,
+        1.3
+      ],
+      "starts_at": 0.01,
+      "gain_db_from_equal_peaks": -3,
+      "speed": 0.85,
+      "filters": "highpass=f=80,lowpass=f=4000",
+      "description": "TrackType: SFX, A mortar shell hits dry ground, dull heavy explosion, dirt falls, realistic movie sound effect, clean, high quality",
+      "seed": 52465,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 3
+      }
+    },
+    {
+      "take": "soil_part_s22_1",
+      "seconds": [
+        2.0,
+        2.6
+      ],
+      "starts_at": 0.35,
+      "gain_db_from_equal_peaks": -12,
+      "speed": 0.9,
+      "filters": "highpass=f=150,lowpass=f=5000",
+      "description": "TrackType: SFX, A shovel slaps soft loose soil twice, dull earthy thuds, realistic movie sound effect, clean, high quality",
+      "seed": 53321,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 3
+      }
+    }
+  ]
+}

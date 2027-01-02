@@ -1,0 +1,53 @@
+{
+  "file": "enemy_hit_fighter_2.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.0,
+  "layers": [
+    {
+      "take": "clank_s20_3",
+      "seconds": [
+        0.05,
+        0.6
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 1.1,
+      "filters": "highpass=f=220",
+      "description": "TrackType: SFX, A heavy steel claw hits thick armour plate once, dull deep clank, realistic movie sound effect, clean, high quality",
+      "seed": 52223,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 2
+      }
+    },
+    {
+      "take": "turret_s20_8",
+      "seconds": [
+        0.25,
+        0.65
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": -7,
+      "speed": 0.8,
+      "filters": "highpass=f=250,lowpass=f=4000",
+      "description": "TrackType: SFX, A heavy steel turret locks into place, one deep clack, realistic movie sound effect, clean, high quality",
+      "seed": 52108,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 2
+      }
+    }
+  ]
+}
