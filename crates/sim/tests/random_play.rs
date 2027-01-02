@@ -14,9 +14,9 @@ use slagfall_sim::{
     ChargeOrder, ChargeRules, ColdRules, Command, CrewSight, CrewView, DustRules, EnemyKind,
     EnemyKindsRules, EnemyRules, Event, EventKind, FallKind, FetchingEvent, FetchingOrder,
     FetchingRules, FighterEvent, FighterOrder, FighterRules, FighterView, FinishedReason,
-    FlareRules, FogRules, Food, GaleRules, GunEvent, GunKind, GunOrder, GunRules, HiringEvent,
-    HiringOrder, HiringRules, HiveEvent, HiveOrder, HiveRules, HiveView, HomeReason, Land,
-    LearningRules, LengthRules, LevelEvent, LevelOrder, LevelPrice, LevelRules, LossEvent,
+    FittedView, FlareRules, FogRules, Food, GaleRules, GunEvent, GunKind, GunOrder, GunRules,
+    HiringEvent, HiringOrder, HiringRules, HiveEvent, HiveOrder, HiveRules, HiveView, HomeReason,
+    Land, LearningRules, LengthRules, LevelEvent, LevelOrder, LevelPrice, LevelRules, LossEvent,
     LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, MapRules, NestRules,
     Order, Outcome, PeopleRules, Phase, PileView, PowderRules, PowerEvent, PowerRules, Price,
     ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason,
@@ -1196,7 +1196,23 @@ fn check_fighters(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u
     let sheltered = was.all.iter().filter(|one| one.sheltered);
     let mut hidden: BTreeSet<u32> = sheltered.map(|one| one.id).collect();
     let mut on_order = was.ready_at_steps.clone();
+    let mut full: BTreeMap<u32, u32> = was.all.iter().map(|one| (one.id, one.max_health)).collect();
     for event in events {
+        if let EventKind::Upgrades(UpgradeEvent::UpgradeFitted {
+            upgrade,
+            on: UpgradeTarget::Fighter,
+            id,
+            ..
+        }) = &event.kind
+        {
+            // What a part adds is whole, and a weaker one leaves no more than it can hold.
+            let parts = &after.upgrades.as_ref().unwrap().parts;
+            let part = parts.iter().find(|part| part.upgrade == *upgrade).unwrap();
+            let now = part.max_health.unwrap();
+            let old = full.insert(*id, now).unwrap_or(is.max_health);
+            let left = all.get_mut(id).unwrap();
+            *left = (*left + now.saturating_sub(old)).min(now);
+        }
         let EventKind::Fighters(said) = &event.kind else {
             continue;
         };
@@ -1246,6 +1262,11 @@ fn check_fighters(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u
         assert!(
             one.health > 0 && (all[&one.id]..=mended).contains(&one.health),
             "seed {seed}: health changed without an event: {one:?}"
+        );
+        let most = full.get(&one.id).unwrap_or(&is.max_health);
+        assert!(
+            one.max_health == *most && one.health <= *most,
+            "seed {seed}: {one:?}"
         );
         let at_home = |one: &FighterView| (one.x, one.y) == (after.pad.x, after.pad.y);
         assert!(!one.sheltered || at_home(one), "seed {seed}: {one:?}");
@@ -1371,6 +1392,9 @@ fn check_upgrades(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u
         if let EventKind::Buildings(BuildingEvent::BuildingRemoved { building, .. }) = event.kind {
             expected.retain(|one| (one.on, one.id) != (UpgradeTarget::Building, building));
         }
+        if let EventKind::Fighters(FighterEvent::FighterLost { fighter, .. }) = event.kind {
+            expected.retain(|one| (one.on, one.id) != (UpgradeTarget::Fighter, fighter));
+        }
         if let EventKind::Upgrades(UpgradeEvent::UpgradeFitted {
             upgrade, on, id, ..
         }) = &event.kind
@@ -1391,7 +1415,11 @@ fn check_upgrades(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u
                 }
                 None => {
                     assert_eq!(*needs, None, "seed {seed}: skipped a step: {event:?}");
-                    expected.push(after.fitted.last().unwrap().clone());
+                    expected.push(FittedView {
+                        on: *on,
+                        id: *id,
+                        upgrade: upgrade.clone(),
+                    });
                 }
             }
         }
