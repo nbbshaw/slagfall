@@ -28,6 +28,7 @@
     "ignores": [],
     "roof": {
       "reach": 512,
+      "keeps_apart": 128,
       "gun_damage_percent": 30
     },
     "numbers": {

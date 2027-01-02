@@ -2,7 +2,7 @@
   "seed": 5,
   "land": "generated",
   "steps": 1750,
-  "checksum": "7641c9c2f5bbdea4",
+  "checksum": "1985172c68ecd506",
   "rules": {
     "phases": {
       "calm_seconds": [
@@ -158,6 +158,7 @@
         "ignores": [],
         "roof": {
           "reach": 768,
+          "keeps_apart": 128,
           "gun_damage_percent": 30
         },
         "numbers": {

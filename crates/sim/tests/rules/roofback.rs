@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use super::enemy_kinds::{calm_with, kinds_of, only};
 use super::fighters::rules_with_fighters;
 use super::guns::{building, gun, gun_at, rules_with_guns};
-use super::waves::{until, waves};
+use super::waves::{until, waves, with_fog_of_war};
 use super::*;
 use slagfall_sim::{
     EnemyKind, EnemyTarget, EnemyView, FighterEvent, FighterOrder, GunEvent, WaveEvent,
@@ -51,25 +51,166 @@ fn beside_the_way(sim: &Sim, far: f64, aside: f64) -> (i32, i32) {
     (pad.x + (x / long) as i32, pad.y + (y / long) as i32)
 }
 
+/// How far each of these walks in the next step.
+fn steps_of(sim: &mut Sim) -> BTreeMap<u32, f64> {
+    let before = enemies(sim);
+    sim.advance();
+    let after = enemies(sim);
+    let both = before
+        .iter()
+        .filter_map(|(id, one)| Some((*id, away(at(one), at(after.get(id)?)))));
+    both.collect()
+}
+
+/// The wave of fall 7 is 11 marchers and a roofback in the middle.
 #[test]
-fn machines_behind_a_roof_walk_at_its_speed_and_those_ahead_do_not() {
-    let (mut sim, _) = calm_with(rules_with_roofbacks());
+fn four_keep_apart_under_a_roof_and_the_others_walk_past() {
+    let mut rules = rules_with_roofbacks();
+    let wave = rules.waves.as_mut().unwrap();
+    (wave.first_count, wave.extra_count) = (3, 5);
+    kinds_of(&mut rules).points_percent = 20;
+    let (mut sim, kinds) = calm_with(rules);
+    let counts: Vec<u32> = kinds.iter().map(|one| one.count).collect();
+    assert_eq!(counts, [11, 1]);
     until(&mut sim, |now| {
         now.waves.as_ref().unwrap().here.as_ref().unwrap().to_come == 0
     });
-    let before = enemies(&sim);
-    run(&mut sim, 20);
-    let after = enemies(&sim);
-    let walked: Vec<i32> = before
-        .iter()
-        .map(|(id, one)| away(at(one), at(&after[id])).round() as i32)
-        .collect();
-    // Two seconds of 288 and 180 on a straight line, give or take the rounding.
-    for (walked, expected) in walked.iter().zip([576, 576, 360, 360]) {
-        assert!((walked - expected).abs() <= 2, "{walked} {expected}");
+    let roof = enemies(&sim)
+        .into_values()
+        .find(|one| one.kind == ROOF)
+        .unwrap();
+    let (stay, pass): (Vec<u32>, Vec<u32>) = enemies(&sim)
+        .into_keys()
+        .filter(|id| *id > roof.id)
+        .partition(|id| *id <= roof.id + 4);
+    assert!(stay.len() == 4 && !pass.is_empty(), "{pass:?}");
+    let (mut in_place, mut passing) = (0, 0);
+    while !enemies(&sim)[&roof.id].at_pad {
+        let now = enemies(&sim);
+        let under: Vec<&EnemyView> = stay.iter().map(|id| &now[id]).collect();
+        let mut ahead = &now[&roof.id];
+        for one in under.iter().filter(|one| one.covered) {
+            let gap = away(at(ahead), at(one));
+            // Give or take the rounding.
+            assert!(gap > 126.0, "{gap}");
+            ahead = one;
+        }
+        in_place += u32::from(under.iter().all(|one| {
+            let far = away(at(&now[&roof.id]), at(one));
+            one.covered && far < 514.0
+        }));
+        let steps = steps_of(&mut sim);
+        for id in &pass {
+            let after = enemies(&sim)[id].clone();
+            if !after.at_pad {
+                assert!(steps[id] > 25.0, "{}", steps[id]);
+                passing += u32::from(after.covered);
+            }
+        }
     }
-    let covered: Vec<bool> = after.values().map(|one| one.covered).collect();
-    assert_eq!(covered, [false, false, false, true]);
+    assert!(in_place > 50 && passing > 5, "{in_place} {passing}");
+    assert!(pass.iter().all(|id| enemies(&sim)[id].at_pad));
+}
+
+#[test]
+fn those_ahead_of_a_roof_never_wait_for_it() {
+    let mut rules = rules_with_roofbacks();
+    kinds_of(&mut rules).roofback.as_mut().unwrap().gap_seconds = 1;
+    let (mut sim, _) = calm_with(rules);
+    until(&mut sim, |now| {
+        let enemies = &now.waves.as_ref().unwrap().enemies;
+        enemies.iter().any(|one| one.kind == ROOF)
+    });
+    let mut covered = 0;
+    for _ in 0..30 {
+        let ahead = enemies(&sim);
+        let ahead = ahead.values().filter(|one| one.kind != ROOF && one.covered);
+        let ahead: Vec<u32> = ahead.map(|one| one.id).collect();
+        let roof = enemies(&sim).into_values().find(|one| one.kind == ROOF);
+        let roof = roof.unwrap().id;
+        let steps = steps_of(&mut sim);
+        for id in ahead.iter().filter(|id| **id < roof) {
+            covered += 1;
+            assert!(steps[id] > 25.0, "{}", steps[id]);
+        }
+    }
+    assert!(covered > 5, "{covered}");
+}
+
+/// Compared with the same run where everything is in view.
+#[test]
+fn what_is_covered_never_gives_a_hidden_roof_away() {
+    let open = rules_with_roofbacks();
+    let fog = with_fog_of_war(open.clone(), 4);
+    let ((mut open, _), (mut fog, _)) = (calm_with(open), calm_with(fog));
+    // A crew beside the way sees the roof go out of view before those behind it.
+    let (x, y) = beside_the_way(&open, 2_500.0, 900.0);
+    for sim in [&mut open, &mut fog] {
+        give(sim, move_crew(1, x, y));
+    }
+    let (mut covered, mut hidden) = (0, 0);
+    while waves(&open).here.is_some() && waves(&open).enemies.iter().any(|one| !one.at_pad)
+        || waves(&open).here.is_some_and(|here| here.to_come > 0)
+    {
+        open.advance();
+        fog.advance();
+        let (all, seen) = (enemies(&open), enemies(&fog));
+        hidden += u32::from(seen.len() < all.len());
+        for (id, one) in &seen {
+            assert_eq!((one.covered, at(one)), (all[id].covered, at(&all[id])));
+            covered += u32::from(one.covered);
+        }
+        let has_roof = seen.values().any(|one| one.kind == ROOF);
+        assert!(has_roof || seen.values().all(|one| !one.covered));
+    }
+    assert!(covered > 5 && hidden > 5, "{covered} {hidden}");
+}
+
+/// The marchers stand at the pad, in reach of the gun, as the roof comes past it.
+#[test]
+fn a_gun_leaves_a_near_roof_alone_while_it_can_hit_something_else() {
+    let mut rules = rules_with_roofbacks();
+    let with_guns = rules_with_guns();
+    (rules.guns, rules.buildings) = (with_guns.guns, with_guns.buildings);
+    kinds_of(&mut rules)
+        .roofback
+        .as_mut()
+        .unwrap()
+        .numbers
+        .building_damage_per_second = 0;
+    let marcher = &mut rules.waves.as_mut().unwrap().marcher;
+    (marcher.building_damage_per_second, marcher.health) = (0, 2_000);
+    rules.pad.health = 10_000;
+    rules.crews.speed_per_second = MAP_SIZE;
+    let mut sim = sim_with(1, rules);
+    give(&mut sim, Order::Gather { crew: 1, pile: 1 });
+    until(&mut sim, |now| (now.fall, now.phase) == (7, Phase::Calm));
+    let spot = beside_the_way(&sim, 1_500.0, 500.0);
+    let id = gun_at(&mut sim, spot);
+    let place = building(&sim, id);
+    let place = (place.x, place.y);
+    let mut nearer = 0;
+    until(&mut sim, |now| {
+        let enemies = &now.waves.as_ref().unwrap().enemies;
+        enemies.iter().any(|one| one.at_pad)
+    });
+    while !roof_and_last(&sim).is_some_and(|(roof, _)| roof.at_pad) {
+        let before = enemies(&sim);
+        for event in sim.advance() {
+            let EventKind::Guns(GunEvent::GunFired { enemy, .. }) = event.kind else {
+                continue;
+            };
+            let far = |one: &EnemyView| away(place, at(one));
+            if before[&enemy].kind == ROOF {
+                let mut open = before.values().filter(|one| one.id != enemy);
+                assert!(open.all(|one| one.covered || far(one) > 1_990.0));
+                continue;
+            }
+            let roof = before.values().find(|one| one.kind == ROOF);
+            nearer += u32::from(roof.is_some_and(|roof| far(roof) < far(&before[&enemy])));
+        }
+    }
+    assert!(nearer > 0);
 }
 
 #[test]
@@ -183,7 +324,7 @@ fn a_roof_that_is_held_up_holds_up_nobody_else() {
         slow += u32::from(step < 20.0);
         fast += u32::from(step > 27.0);
     }
-    assert!(slow > 10 && fast > 10, "{slow} {fast}");
+    assert!(slow > 5 && fast > 10, "{slow} {fast}");
 }
 
 #[test]

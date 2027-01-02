@@ -25,7 +25,7 @@ pub struct StoreKind {
     pub goods: Vec<String>,
     /// Of each.
     pub holds: u32,
-    /// How far from its middle crews that shelter take from it by themselves.
+    /// How far from its middle mortars, and crews that shelter, take from it by themselves.
     pub reach: i32,
 }
 

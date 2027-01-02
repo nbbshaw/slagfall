@@ -1,20 +1,25 @@
 //! Roofs over machines. Ground guns can't hit what is under one, and hardly harm the roof itself.
-//! Those behind it under its cover walk no faster than it can. Everything else works as usual.
-//! At the pad a roof drops, and is of no use from then on.
+//! Some of those behind it stay under its cover, one behind the other, and walk no faster than it
+//! can. The others walk past. Everything else works as usual. At the pad a roof drops, and is of no
+//! use from then on.
+
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
 use super::{Enemy, EnemyKind, WaveEvent};
-use crate::MAP_SIZE;
 use crate::point::Point;
 use crate::rules::in_range;
 use crate::sim::Sim;
+use crate::{MAP_SIZE, STEPS_PER_SECOND};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RoofRules {
     /// How far from the middle of it other enemies are under cover.
     pub reach: i32,
+    /// How far apart those that stay under it keep. As many find a place as fit within `reach`.
+    pub keeps_apart: i32,
     /// What a shot of a ground gun takes off the one with the roof, in percent of what it does
     /// otherwise, and at least 1.
     pub gun_damage_percent: u32,
@@ -23,6 +28,7 @@ pub struct RoofRules {
 impl RoofRules {
     pub(super) fn check(&self) -> Result<(), String> {
         in_range("roof reach", self.reach, 1, MAP_SIZE)?;
+        in_range("roof keeps_apart", self.keeps_apart, 1, self.reach)?;
         in_range("gun_damage_percent", self.gun_damage_percent, 1, 100)
     }
 }
@@ -32,12 +38,18 @@ pub(super) struct Roof {
     walked: u32,
     at: Point,
     reach: i32,
+    keeps_apart: i32,
     speed: u32,
 }
 
 impl Roof {
     fn covers(&self, at: Point) -> bool {
         at.within(self.reach, self.at)
+    }
+
+    /// How many can stay behind it under its cover.
+    fn places(&self) -> usize {
+        (self.reach / self.keeps_apart) as usize
     }
 }
 
@@ -57,26 +69,35 @@ impl Sim {
         }
     }
 
-    pub(super) fn roofs(&self) -> Vec<Roof> {
-        let enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
-        self.roofs_of(enemies)
-    }
-
-    pub(super) fn roofs_of<'a>(&self, enemies: impl IntoIterator<Item = &'a Enemy>) -> Vec<Roof> {
+    /// The roofs that are up among these enemies.
+    pub(super) fn roofs<'a>(&self, enemies: impl IntoIterator<Item = &'a Enemy>) -> Vec<Roof> {
         if self.rules.enemies.is_none() {
             return Vec::new();
         }
         let route = self.wave_route();
         let roof = |enemy: &Enemy| {
             let at = enemy.at(route);
+            let rules = self.roof(enemy.kind, at)?;
             Some(Roof {
                 walked: enemy.walked,
                 at,
-                reach: self.roof(enemy.kind, at)?.reach,
-                speed: self.numbers(enemy.kind)?.speed_per_second,
+                reach: rules.reach,
+                keeps_apart: rules.keeps_apart,
+                speed: self.speed(enemy.kind),
             })
         };
         enemies.into_iter().filter_map(roof).collect()
+    }
+
+    /// Those that the roof of this enemy covers. `None` if it has none.
+    pub(super) fn under_its_roof(&self, enemy: &Enemy) -> Option<impl Iterator<Item = &Enemy>> {
+        let roof = self.roofs([enemy]).pop()?;
+        let route = self.wave_route();
+        let enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
+        Some(enemies.filter(move |other| {
+            let at = other.at(route);
+            self.roof(other.kind, at).is_none() && roof.covers(at)
+        }))
     }
 
     /// Whether ground guns can't hit this enemy because of a roof. Never true for one that has a
@@ -85,18 +106,60 @@ impl Sim {
         self.roof(kind, at).is_none() && roofs.iter().any(|roof| roof.covers(at))
     }
 
-    /// How fast this enemy walks now. One that is ahead of a roof never waits for it, and a roof
-    /// that is held up holds up nobody else.
-    pub(super) fn speed_under(&self, enemy: &Enemy, at: Point, roofs: &[Roof]) -> u32 {
-        let own = self.speed(enemy.kind);
-        let behind = (roofs.iter()).filter(|roof| enemy.walked < roof.walked && roof.covers(at));
-        behind.map(|roof| roof.speed).fold(own, u32::min)
+    /// How far those that stay under a roof walk in this step, by id. Those that set off first have
+    /// the first choice of a place, so nobody loses one to somebody who walks past. One that finds
+    /// none at a roof may find one at the next. They fill the cover from the front, and never stand
+    /// still, so they get past a roof that is held up.
+    pub(super) fn paces<'a>(
+        &self,
+        enemies: impl IntoIterator<Item = &'a Enemy> + Clone,
+    ) -> BTreeMap<u32, u32> {
+        let mut roofs = self.roofs(enemies.clone());
+        if roofs.is_empty() {
+            return BTreeMap::new();
+        }
+        // The one furthest back is the first that somebody behind it meets.
+        roofs.sort_by_key(|roof| roof.walked);
+        let mut under: Vec<Vec<&Enemy>> = roofs.iter().map(|_| Vec::new()).collect();
+        // They are in the order in which they set off.
+        for enemy in enemies {
+            let place = roofs.iter().zip(&mut under).find(|(roof, under)| {
+                enemy.walked < roof.walked
+                    && self.speed(enemy.kind) > roof.speed
+                    && roof.walked - enemy.walked <= roof.reach as u32 * STEPS_PER_SECOND
+                    && under.len() < roof.places()
+            });
+            if let Some((_, under)) = place {
+                under.push(enemy);
+            }
+        }
+        let mut paces = BTreeMap::new();
+        for (roof, mut under) in roofs.iter().zip(under) {
+            // From the front. The sort keeps the order of those that are level.
+            under.sort_by_key(|enemy| std::cmp::Reverse(enemy.walked));
+            let gap = roof.keeps_apart as u32 * STEPS_PER_SECOND;
+            let mut ahead = roof.walked;
+            for enemy in under {
+                let room = (ahead + roof.speed).saturating_sub(gap + enemy.walked);
+                let pace = room.clamp(roof.speed, self.speed(enemy.kind));
+                paces.insert(enemy.id, pace);
+                ahead = enemy.walked;
+            }
+        }
+        paces
+    }
+
+    /// How far this enemy walks in this step. A step off a wall is never a short one, or the wall
+    /// would still be in its way.
+    pub(super) fn pace_of(&self, enemy: &Enemy, paces: &BTreeMap<u32, u32>) -> u32 {
+        let pace = paces.get(&enemy.id).filter(|_| enemy.on_wall_steps == 0);
+        pace.copied().unwrap_or_else(|| self.speed(enemy.kind))
     }
 
     /// What a ground gun at this place shoots at: the nearest enemy in reach that no roof covers,
     /// or else the nearest with a roof.
     pub(crate) fn enemy_for_gun(&self, from: Point, reach: i32) -> Option<u32> {
-        let roofs = self.roofs();
+        let roofs = self.roofs(self.waves.iter().flat_map(|waves| &waves.enemies));
         if roofs.is_empty() {
             return self.nearest_enemy(from, reach);
         }

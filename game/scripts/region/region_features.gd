@@ -27,6 +27,7 @@ const ALL: Array[Script] = [
 	preload("res://scripts/loss/loss_feature.gd"),
 	preload("res://scripts/stores/stores_feature.gd"),
 	preload("res://scripts/finish/finish_feature.gd"),
+	preload("res://scripts/levels/levels_feature.gd"),
 	preload("res://scripts/rigs/rigs_feature.gd"),
 ]
 
@@ -109,6 +110,14 @@ func offers() -> Array[Button]:
 	for feature: RegionFeature in get_children():
 		found.append_array(feature.offers())
 	return found
+
+
+## The feature that a tap on the outpost opens now, or null.
+func at_outpost() -> RegionFeature:
+	for feature in used():
+		if feature.opens_at_outpost():
+			return feature
+	return null
 
 
 ## What stands on the ground and throws a shadow, by name.

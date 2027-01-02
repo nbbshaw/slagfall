@@ -481,7 +481,11 @@ fn rules_that_make_no_sense_are_refused() {
             let roofback = kinds_of(rules).roofback.as_mut().unwrap();
             roofback.roof.as_mut().unwrap().gun_damage_percent = 101;
         }),
-    ] as [(&str, &dyn Fn(&mut Rules)); 12]
+        ("Roofback: roof keeps_apart", &|rules| {
+            let roofback = kinds_of(rules).roofback.as_mut().unwrap();
+            roofback.roof.as_mut().unwrap().keeps_apart = 513;
+        }),
+    ] as [(&str, &dyn Fn(&mut Rules)); 13]
     {
         let why = refused(change);
         assert!(

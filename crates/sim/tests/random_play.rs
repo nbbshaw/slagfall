@@ -121,7 +121,7 @@ impl Random {
             2
         });
         let stores = stores(now).unwrap_or_default();
-        let to = if !stores.is_empty() && !self.one_in(4) {
+        let to = if !stores.is_empty() && !self.one_in(8) {
             self.id(stores.iter().map(|store| store.building))
         } else {
             to
@@ -193,7 +193,7 @@ impl Random {
             Some(_) if !has("sulphur") && self.one_in(2) => "sulphur_drill",
             Some(_) if !has("powder") && self.one_in(2) => "powder_workshop",
             _ if now.menders.is_some() && !has("sulphur") && self.one_in(2) => "sulphur_drill",
-            _ if has_mortars && self.one_in(3) => "mortar",
+            _ if has_mortars && self.one_in(2) => "mortar",
             _ if stores(now).is_some() && self.one_in(3) => "storehouse",
             _ if has_guns && self.one_in(2) => "ground_gun",
             _ if has_masts && self.one_in(3) => "watch_mast",
@@ -515,7 +515,7 @@ impl Random {
                 let shops = shops.iter().filter(|work| any || has_some(work));
                 let building = self.id(shops.map(|work| work.building));
                 let stores = stores(now).unwrap_or_default();
-                let building = if !stores.is_empty() && !self.one_in(4) {
+                let building = if !stores.is_empty() && !self.one_in(8) {
                     self.id(stores.iter().map(|store| store.building))
                 } else {
                     building
@@ -804,6 +804,7 @@ struct Reached {
     guns_loaded: u32,
     guns_not_loaded: u32,
     shells: u32,
+    shells_from_stores: u32,
     shells_landed: u32,
     mortars_empty: u32,
     charges_from_stores: u32,
@@ -2432,7 +2433,10 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 BeaconEvent::BeaconDestroyed { .. } => reached.beacons_destroyed += 1,
             },
             EventKind::Mortars(ref event) => match event {
-                MortarEvent::MortarFired { .. } => reached.shells += 1,
+                MortarEvent::MortarFired { storehouse, .. } => {
+                    reached.shells += 1;
+                    reached.shells_from_stores += u32::from(storehouse.is_some());
+                }
                 MortarEvent::ShellLanded { .. } => reached.shells_landed += 1,
                 MortarEvent::MortarEmpty { .. } => reached.mortars_empty += 1,
             },
@@ -2660,6 +2664,13 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         rules.mortars = Some(mortars);
         if has_stores {
             rules = with_stores(rules);
+            // Quick to use, or none shoots while a storehouse has something.
+            let mortars = rules.mortars.as_mut().unwrap();
+            (
+                mortars.setup_seconds,
+                mortars.nearest,
+                mortars.shot_every_seconds,
+            ) = (1, 0, 1);
             if seed % 4 == 1 {
                 rules = with_fighters(rules);
             }
@@ -2670,7 +2681,12 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
             rules = with_charges(rules);
             let charges = rules.charges.as_mut().unwrap();
             charges.goods = "sulphur".into();
-            charges.goods_each = 1;
+            // Where a charge takes more, crews leave something for mortars.
+            charges.goods_each = if has_stores && seed.is_multiple_of(2) {
+                4
+            } else {
+                1
+            };
         } else {
             rules = with_mines(rules);
         }
@@ -3022,6 +3038,7 @@ fn random_orders_never_break_a_run() {
             && reached.guns_loaded > 0
             && reached.guns_not_loaded > 0
             && reached.shells > 0
+            && reached.shells_from_stores > 0
             && reached.shells_landed > 0
             && reached.mortars_empty > 0
             && reached.charges_from_stores > 0
