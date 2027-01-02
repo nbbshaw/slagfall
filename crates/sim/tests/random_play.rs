@@ -11,21 +11,21 @@ use shipped::shipped_rules;
 use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
     BuildingRules, CarryEvent, CarryRules, ChainEvent, ChainOrder, ChainRules, ChargeEvent,
-    ChargeOrder, ChargeRules, ColdRules, Command, CrewSight, CrewView, DustRules, EnemyRules,
-    Event, EventKind, FallKind, FetchingEvent, FetchingOrder, FetchingRules, FighterEvent,
-    FighterOrder, FighterRules, FighterView, FinishedReason, FlareRules, FogRules, Food, GaleRules,
-    GunEvent, GunKind, GunOrder, GunRules, HiringEvent, HiringOrder, HiringRules, HiveEvent,
-    HiveOrder, HiveRules, HiveView, HomeReason, Land, LearningRules, LengthRules, LevelEvent,
-    LevelOrder, LevelPrice, LevelRules, LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent,
-    MachineOrder, MachineRules, MapRules, NestRules, Order, Outcome, PeopleRules, Phase, PileView,
-    PowderRules, PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent,
-    QuestionOrder, QuestionRules, RamEvent, RamOrder, RamRules, RamView, RefusedReason,
-    RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent, RoughRules, Rules, ScoutingEvent,
-    ScoutingRules, ScrapEvent, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot,
-    Specialist, SpecialistRules, StageEvent, StageOrder, StageRules, TaskKind, TruckEvent,
-    TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent,
-    WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind,
-    WeatherRules, WorkView, ZoneView,
+    ChargeOrder, ChargeRules, ColdRules, Command, CrewSight, CrewView, DustRules, EnemyKind,
+    EnemyKindsRules, EnemyRules, Event, EventKind, FallKind, FetchingEvent, FetchingOrder,
+    FetchingRules, FighterEvent, FighterOrder, FighterRules, FighterView, FinishedReason,
+    FlareRules, FogRules, Food, GaleRules, GunEvent, GunKind, GunOrder, GunRules, HiringEvent,
+    HiringOrder, HiringRules, HiveEvent, HiveOrder, HiveRules, HiveView, HomeReason, Land,
+    LearningRules, LengthRules, LevelEvent, LevelOrder, LevelPrice, LevelRules, LossEvent,
+    LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, MapRules, NestRules,
+    Order, Outcome, PeopleRules, Phase, PileView, PowderRules, PowerEvent, PowerRules, Price,
+    ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules, RamEvent, RamOrder,
+    RamRules, RamView, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent,
+    RoughRules, Rules, ScoutingEvent, ScoutingRules, ScrapEvent, ShapeEvent, ShapeRules, Sim,
+    SiteRules, SiteView, Snapshot, Specialist, SpecialistRules, StageEvent, StageOrder, StageRules,
+    TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules,
+    UpgradeTarget, WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules,
+    WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -619,6 +619,7 @@ struct Reached {
     hungry: u32,
     rested: u32,
     wrecked_by_fighters: u32,
+    other_kinds_wrecked: u32,
     fighters_bought: u32,
     fighters_lost: u32,
     fighters_lost_to_slag: u32,
@@ -883,6 +884,18 @@ fn with_rams(mut rules: Rules) -> Rules {
     // So that slag gets to wreck some of them.
     (rams.zone_within, rams.damage) = (6_000, 1);
     rules.rams = Some(rams);
+    rules
+}
+
+/// The shipped ones, all switched on, as quick and weak as the marchers here.
+fn with_kinds(mut rules: Rules) -> Rules {
+    let text = content("enemies").replace("\"on\": false,", "");
+    let mut kinds: EnemyKindsRules = serde_json::from_str(&text).unwrap();
+    let marcher = &rules.waves.as_ref().unwrap().marcher;
+    for kind in [&mut kinds.climber, &mut kinds.roofback, &mut kinds.lobber] {
+        kind.as_mut().unwrap().numbers = marcher.clone();
+    }
+    rules.enemies = Some(kinds);
     rules
 }
 
@@ -1959,6 +1972,11 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 ChargeEvent::ChargeTaken { .. } => reached.charges_fetched += 1,
                 ChargeEvent::ChargeUsed { .. } => reached.charges_used += 1,
             },
+            EventKind::Waves(WaveEvent::EnemyWrecked { kind, .. })
+                if kind != EnemyKind::Marcher =>
+            {
+                reached.other_kinds_wrecked += 1;
+            }
             EventKind::Waves(ref event) => match event {
                 WaveEvent::EnemyHitBuilding { .. } => reached.buildings_hit += 1,
                 WaveEvent::WaveBeaten { .. } => reached.waves_beaten += 1,
@@ -2014,7 +2032,7 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     // Pairs of seeds, so that both kinds of rules meet both kinds of land.
     let charges_end = RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES + RUNS_WITH_CHARGES;
     let mut rules = if seed >= charges_end + RUNS_WITH_LOADS && !against_hive {
-        let rules = with_fighters(with_waves(easier(fall_loop)));
+        let rules = with_kinds(with_fighters(with_waves(easier(fall_loop))));
         // Half of them have fighters alone.
         if (seed / 2).is_multiple_of(2) {
             with_rams(rules)
@@ -2334,6 +2352,7 @@ fn random_orders_never_break_a_run() {
             && reached.hungry > 0
             && reached.rested > 0
             && reached.wrecked_by_fighters > 0
+            && reached.other_kinds_wrecked > 0
             && reached.fighters_bought > 0
             && reached.fighters_lost > 0
             && reached.fighters_lost_to_slag > 0
