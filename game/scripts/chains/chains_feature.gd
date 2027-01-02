@@ -56,7 +56,7 @@ func _ready() -> void:
 	orders.belt_layer = self
 	KeyBindings.add_hint(_button, &"belt")
 	_panel.lay_pressed.connect(_confirm)
-	_panel.mend_pressed.connect(_ask_for_crew)
+	_panel.mend_pressed.connect(_press_mend)
 	_panel.take_up_pressed.connect(_press_take_up)
 	camera.drag_moved.connect(_on_drag_moved)
 	camera.drag_ended.connect(_on_drag_ended)
@@ -437,8 +437,19 @@ func start_from(building: int) -> void:
 	_say_if_covered(_how_to_go_on())
 
 
-func _ask_for_crew() -> void:
-	_to_mend = _chosen
+## Sends the nearest crew that has nothing to do. If there is none, the player chooses one.
+func _press_mend() -> void:
+	var belt := _belt(_chosen)
+	if belt.is_empty():
+		var cut := _cut_belts()
+		if cut.is_empty():
+			return
+		belt = cut[0]
+	var crew := _nearest_free_crew(belt.cuts[0])
+	if crew != 0:
+		_send_to_mend(crew, belt.id)
+		return
+	_to_mend = belt.id
 	# On a phone, this brings back the crews.
 	_show_panel()
 	notice_wanted.emit(tr("chains.choose_crew"))
@@ -446,6 +457,27 @@ func _ask_for_crew() -> void:
 
 func _send_to_mend(crew: int, belt: int) -> void:
 	order_given.emit({"type": "repair_belt", "crew": crew, "belt": belt})
+
+
+## Those with a cut that no crew is on its way to.
+func _cut_belts() -> Array:
+	return _snapshot.chains.belts.filter(func(belt: Dictionary) -> bool:
+		return not belt.cuts.is_empty() and not _snapshot.crews.any(func(crew: Dictionary) -> bool:
+			return crew.task == "repair_belt" and belt.cuts.any(func(cut: Dictionary) -> bool:
+				return Vector2(crew.target_x - cut.x, crew.target_y - cut.y).length() <= 2.0 * Ground.UNITS_PER_TILE)))
+
+
+## Or 0. One in the shelter is free only when no slag comes down.
+func _nearest_free_crew(place: Dictionary) -> int:
+	var nearest := 0
+	var least := INF
+	for crew: Dictionary in _snapshot.crews:
+		var is_free: bool = crew.task == "idle" or crew.task == "shelter" and _snapshot.phase in ["calm", "salvage"]
+		var distance := Vector2(crew.x - place.x, crew.y - place.y).length()
+		if crew.health > 0 and is_free and distance < least:
+			least = distance
+			nearest = crew.id
+	return nearest
 
 
 func _press_take_up() -> void:
@@ -475,7 +507,17 @@ func _show_panel() -> void:
 		_panel.show_belt(belt, tr("chains.belt.short").format({"goods": ChainWords.goods(belt.goods)}) + " "
 				+ ChainWords.belt_state(belt, _snapshot.step, _steps_per_second), _asks)
 	else:
+		_call_for_mending()
+
+
+## While nothing is chosen and no slag comes down, a cut line says so, with a button that sends a crew.
+func _call_for_mending() -> void:
+	var cut := _cut_belts()
+	if cut.is_empty() or orders.choice != Orders.Choice.NOTHING or _to_mend != 0 or _snapshot.phase not in ["calm", "salvage"]:
 		_panel.hide()
+	else:
+		_panel.show_cut(tr_n("chains.cut", "chains.cut.many", cut.size()).format(
+				{"count": cut.size(), "goods": ChainWords.goods(cut[0].goods)}))
 
 
 func _how_to_go_on() -> String:

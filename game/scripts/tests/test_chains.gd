@@ -220,6 +220,33 @@ func test_what_a_line_brings_and_its_slowest_part() -> void:
 	_check(_feature()._belts[2].label.text == "Cut" and not _feature()._belts[2].label.gives_way, "a cut comes first")
 
 
+func test_a_cut_line_calls_for_a_crew() -> void:
+	var sim := _new_chain_run()
+	sim.state.phase = "salvage"
+	sim.lay({"cuts": [{"x": 10240, "y": 8448}]})
+	for crew: Dictionary in sim.state.crews:
+		crew.merge({"x": 10240, "y": 8448 + 500 * crew.id, "task": "gather" if crew.id == 1 else "idle"}, true)
+	_show(sim)
+	await _frames()
+	_check("belt with sulphur is cut" in _said() and not _shown("TakeUpBelt") and _shown("Crew1"), "it says so while nothing is chosen: " + _said())
+	orders.toggle_crew(3)
+	await _frames()
+	_check(not _shown("MendBelt"), "and not while the player does something else")
+	orders.clear()
+	await _frames()
+	await _tap(_centre("MendBelt"))
+	_check(sim.command.get("type") == "repair_belt" and sim.command.belt == 1 and sim.command.crew == 2, "one tap sends the nearest free crew: %s" % sim.command)
+	sim.state.crews[1].merge({"task": "repair_belt", "target_x": 10300, "target_y": 8400}, true)
+	_show(sim)
+	await _frames()
+	_check(not _shown("MendBelt"), "then it is quiet")
+	sim.state.crews[1].task = "idle"
+	sim.state.phase = "warning"
+	_show(sim)
+	await _frames()
+	_check(not _shown("MendBelt"), "nor does it call a crew out before a fall")
+
+
 func test_two_taps_do_the_same() -> void:
 	var sim := _new_chain_run()
 	await _tap_in_build("Belt")
@@ -278,7 +305,11 @@ func test_mending_and_taking_up() -> void:
 	await _frames()
 	_check("Cut in 1 place" in _said() and _feature()._belts[1].label.text == tr("chains.map.cut"), "and where it is cut")
 	_check(_feature()._belts[1]._crosses.get_child_count() == 2, "a cross marks the cut")
+	for crew: Dictionary in sim.state.crews:
+		crew.task = "gather"
+	_show(sim)
 	await _tap(_centre("MendBelt"))
+	_check(sim.command.get("type") != "repair_belt", "no crew leaves its work by itself")
 	orders.toggle_crew(2)
 	await _frames()
 	_check(sim.command.get("type") == "repair_belt" and sim.command.crew == 2 and sim.command.belt == 1, "the next crew mends it")
@@ -371,10 +402,14 @@ func test_fits_phones() -> void:
 			area.clear_part = func() -> Rect2i: return Rect2i(strip, size - strip)
 			tree.root.size = size
 			area._fit_screen()
-			for state: String in ["start", "plan", "belt", "workshop"]:
+			for state: String in ["start", "plan", "belt", "workshop", "cut"]:
 				orders.clear()
 				await _frames()
 				var parts: Array[String] = ["Build", "Cancel"]
+				sim.state.phase = "salvage" if state == "cut" else "calm"
+				if state == "cut":
+					parts = ["Build", "MendBelt", "Crew1"]
+				_show(sim)
 				if state in ["start", "plan"]:
 					parts.append("LayBelt")
 					(_control("Belt") as Button).pressed.emit()
