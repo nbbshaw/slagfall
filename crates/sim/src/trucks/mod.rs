@@ -155,6 +155,7 @@ impl Sim {
             metal,
             rare_metal,
         });
+        self.rescue_if_stuck();
         Ok(())
     }
 

@@ -451,6 +451,28 @@ fn the_last_one_up_does_not_leave_the_player_without_crews() {
 }
 
 #[test]
+fn a_truck_bought_while_it_walks_home_does_not_leave_the_player_without_crews() {
+    let mut sim = with_relief(rules(&["roads", "trucks"]));
+    to_the_end_of_salvage(&mut sim);
+    for crew in 1..=3 {
+        knock_down(&mut sim, crew);
+    }
+    let price = sim.treatment_price(1);
+    let truck = sim.rules.trucks.as_ref().unwrap().rare_metal_cost;
+    sim.salvage.metal = 100;
+    sim.salvage.rare_metal = truck.max(price);
+    stand(&mut sim, 4, 12);
+    run(&mut sim, 1);
+    assert!(sim.is_leaving(4));
+    assert!(sim.crews[..3].iter().all(|crew| crew.health == 0));
+
+    give(&mut sim, Order::Trucks(TruckOrder::BuildTruck {}));
+    assert!(sim.salvage.rare_metal < price, "too little to treat one");
+    assert!(sim.is_leaving(4));
+    assert!(sim.crews[0].health > 0, "one is back at once");
+}
+
+#[test]
 fn one_that_is_out_brings_its_metal_in_and_takes_no_more_orders() {
     let mut rules = rules(&["carry", "trucks", "roads", "charges"]);
     rules.carry.as_mut().unwrap().from_fall = 2;
@@ -780,6 +802,8 @@ fn a_shield_that_cannot_be_ordered_takes_nothing() {
     };
     nothing(ready.clone(), -1, RefusedReason::OutsideMap);
     let poor = changed(&|sim| sim.salvage.metal = metal - 1);
+    let shown = poor.supply_orders_view().unwrap().shield.refused;
+    assert_eq!(shown, Some(RefusedReason::NotEnoughMetal));
     nothing(poor, 8_000, RefusedReason::NotEnoughMetal);
     let empty = changed(&|sim| assert!(sim.take_goods(None, "powder", 6)));
     nothing(empty, 8_000, RefusedReason::NotEnoughGoods);
@@ -954,6 +978,8 @@ fn one_that_is_leaving_does_not_turn_back_to_fight() {
     stand(&mut sim, 4, 4);
     run(&mut sim, 1);
     assert!(sim.is_leaving(4));
+    // A crew that walks is never free to fight, so this one stops first.
+    stand(&mut sim, 4, 3);
     enemy_at_pad(&mut sim);
     let mut events = Vec::new();
     while sim.is_leaving(4) {
