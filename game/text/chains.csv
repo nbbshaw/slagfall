@@ -9,7 +9,11 @@ chains.choose_end,,Now choose where the {goods} should go.,Shown after choosing 
 chains.planned,,Takes {goods} to {to}. Drag its middle to bend it.,Shown while a belt is planned. {to} is a building or the outpost.
 chains.bend_here,,"Press once to lead the belt through here, for {metal} metal. Press again to lay it.",In the list of the map. Added to a place on open ground.
 chains.lay,,Lay belt,"Button. Lays the planned belt, or starts to plan one from the chosen building."
-chains.not_now,,"Belts are laid in the calm and the warning, and need metal.",Shown when the grey button Lay belt is pressed.
+chains.not_now,,"Belts need metal, and can be laid in every calm.",Shown when the grey button Lay belt is pressed.
+chains.move,,Move belt,Button. Gives a belt that lies there already another way between the same ends.
+chains.moves_in_calm,,This belt can move once the calm begins.,"Why a belt cannot move, right after a fall."
+chains.gives_back,,+{metal} metal,What comes back for a shorter way of a belt that is not laid yet. On the map.
+chains.free,,Costs nothing,The price of moving a belt to a shorter way. On the map. At most two short words.
 chains.price,,{metal} metal,The price of a belt. On a button and on the map.
 chains.mend,,Mend,Button. Sends the nearest crew that has nothing to do to a cut belt.
 chains.cut,chains.cut.many,A belt with {goods} is cut.,"Beside the button Mend, until a crew is on its way. Keep it short."
@@ -19,6 +23,10 @@ chains.take_up_for,,"Take it up?\n+{metal} metal",Button. Takes the place of Tak
 chains.on_its_way,,{crew} is on its way to mend it.,"After pressing Mend for a belt that a crew is going to already. {crew} is its name."
 chains.choose_crew,,Choose the crew that should mend it.,Shown after pressing Mend.
 chains.laid,,The belt is being laid for {metal} metal.,A message.
+chains.laid_later,,The belt will be laid when the calm begins. Paid: {metal} metal.,A message.
+chains.moved,,The belt is moving for {metal} metal.,A message.
+chains.moved_free,,The belt is moving.,A message. It costs nothing.
+chains.moved_later,,The belt will be laid this way when the calm begins.,A message. The belt is not laid yet.
 chains.taken_up,,The belt is gone. You got {metal} metal back.,A message.
 chains.makes_nothing,,{name} makes nothing that a belt could carry.,Shown when a belt cannot start at a building.
 chains.nobody_takes,,Nothing here uses {goods} yet.,Shown when a belt has nowhere to go.
@@ -27,6 +35,7 @@ chains.belt.short,,Belt with {goods}.,For the chosen belt.
 chains.belt.carries,,Carries {count} a minute.,Follows the sentence about a belt.
 chains.belt.brings,,Brings about {count} a fall.,"Follows the sentence about a belt that ends at the outpost. It is what comes from one calm to the next, if it goes on like that."
 chains.belt.not_ready,,Ready in about {seconds} seconds.,Follows the sentence about a belt.
+chains.belt.waits,,Will be laid when the calm begins. Take it up before then to get all its metal back.,Follows the sentence about a belt.
 chains.belt.cut,chains.belt.cut.many,Cut in {count} place.,Follows the sentence about a belt. Nothing moves until a crew mends it.
 ,,Cut in {count} places.,
 chains.work.working,,Working.,How a drill or workshop gets on.
@@ -41,6 +50,7 @@ chains.deposit.empty,,A deposit of {goods} is empty.,A message and in the list o
 chains.pad,,The outpost keeps {count} of {holds} {goods}.,In the list of the map.
 chains.stores,,{goods} {count}/{holds},"Under the metal in store. {goods} is a kind of goods, with a capital letter."
 chains.map.cut,,Cut,On the map above a belt. At most two short words.
+chains.map.waits,,Waits for calm,On the map above a belt that will be laid when the calm begins. At most three short words.
 chains.map.empty,,Empty,On the map above a drill or deposit. At most two short words.
 chains.map.full,,Full,On the map above a drill or workshop whose goods have nowhere to go. At most two short words.
 chains.map.lacks,,Needs {goods},On the map above a workshop. At most two short words.
@@ -53,7 +63,10 @@ screen.refused.no_deposit,,A drill has to stand on a deposit.,Why nothing can be
 screen.refused.no_such_belt,,That belt is gone.,Why an order was refused.
 screen.refused.wrong_goods,,Nothing there uses those goods.,Why a belt cannot be laid.
 screen.refused.no_route,,There is no way for a belt there.,Why a belt cannot be laid.
-screen.refused.not_now,,Belts can only be laid in a calm or during the warning.,Why an order was refused.
+screen.refused.belt_splits,,Other belts leave this one. Take them up before you move it.,Why an order was refused.
+screen.refused.belt_is_cut,,A crew has to mend this belt before it can move.,Why an order was refused.
+screen.refused.same_belt,,A belt runs that way already. Drag its middle to move it.,Why a belt cannot be laid.
+screen.refused.not_now,,Belts can't be laid now. They can in the calm.,Why an order was refused.
 screen.crew.task.repair_belt,,Mending,On a small button. The crew is mending a belt.
 screen.crew.finished.belt_removed,,{crew} stopped: the belt is gone.,
 accessibility.crew.repair_belt,,"Crew {number}, {crew}, is mending a belt. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.

@@ -489,6 +489,12 @@ pub enum RefusedReason {
     /// There is no level after this one.
     TopLevel,
     NothingToRepair,
+    /// A crew has to mend the belt before it can move.
+    BeltIsCut,
+    /// Others leave it.
+    BeltSplits,
+    /// A belt runs that way already.
+    SameBelt,
     NotEnoughMetal,
     NotEnoughRareMetal,
     /// Nobody has seen that ground yet.

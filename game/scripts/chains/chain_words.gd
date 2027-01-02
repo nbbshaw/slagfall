@@ -53,6 +53,8 @@ static func belt_state(one: Dictionary, step: int, steps_per_second: int) -> Str
 	if not one.cuts.is_empty():
 		state = TranslationServer.translate_plural("chains.belt.cut", "chains.belt.cut.many", one.cuts.size()).format(
 				{"count": one.cuts.size()})
+	elif one.waits:
+		state = _tr("chains.belt.waits")
 	elif one.ready_at_step > step:
 		state = _tr("chains.belt.not_ready").format(
 				{"seconds": MapTargets.seconds(one.ready_at_step - step, steps_per_second)})

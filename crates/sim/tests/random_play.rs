@@ -581,6 +581,11 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
                 metal -= rules.crews.repair_metal_per_second;
             }
             EventKind::Chains(ChainEvent::BeltLaid { metal: paid, .. }) => metal -= paid,
+            EventKind::Chains(ChainEvent::BeltMoved {
+                metal: paid,
+                refund,
+                ..
+            }) => metal = metal - paid + refund,
             EventKind::Chains(ChainEvent::BeltRemoved { metal: back, .. }) => metal += back,
             EventKind::Chains(ChainEvent::BeltMended { .. }) => {
                 metal -= rules.chains.as_ref().unwrap().belts.mend_metal;
@@ -722,6 +727,8 @@ struct Reached {
     stopped_by_a_flare: u32,
     went_to_defend: u32,
     belts_laid: u32,
+    belts_moved: u32,
+    belts_waited: u32,
     belts_cut: u32,
     belts_mended: u32,
     belts_split: u32,
@@ -1146,6 +1153,7 @@ fn with_chains(mut rules: Rules) -> Rules {
         kind.building.price.metal = 5;
     }
     chains.belts.cut_radius_per_size = 512;
+    chains.belts.wait_and_move = true;
     rules.chains = Some(chains);
     rules
 }
@@ -1955,6 +1963,7 @@ fn check_chains(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64
         events.iter().any(|event| {
             matches!(event.kind, EventKind::Chains(
                 ChainEvent::BeltLaid { belt, .. }
+                | ChainEvent::BeltMoved { belt, .. }
                 | ChainEvent::BeltRemoved { belt, .. }
                 | ChainEvent::BeltCut { belt, .. }
                 | ChainEvent::BeltMended { belt, .. })
@@ -1973,7 +1982,8 @@ fn check_chains(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64
         let same = was.belts.iter().find(|other| other.id == belt.id);
         assert!(
             told(belt.id)
-                || same.is_some_and(|same| same.cuts == belt.cuts || same.split != belt.split),
+                || same.is_some_and(|same| (same.cuts == belt.cuts && same.route == belt.route)
+                    || same.split != belt.split),
             "seed {seed}: {belt:?}"
         );
         assert!(
@@ -1983,6 +1993,7 @@ fn check_chains(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64
                     .is_none_or(|id| works(id) || keeps(id) || is_mortar(id)),
             "{belt:?}"
         );
+        assert!(!belt.waits || after.phase == Phase::Salvage, "{belt:?}");
         // Another belt may share the way up to a split, and be cut there or not finished.
         let mut shared = Vec::new();
         let mut split = belt.split;
@@ -1991,7 +2002,8 @@ fn check_chains(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64
             shared.push((before, at));
             split = before.split;
         }
-        let stands_still = !belt.cuts.is_empty()
+        let stands_still = belt.waits
+            || !belt.cuts.is_empty()
             || belt.ready_at_step > after.step
             || shared.iter().any(|&(before, at)| {
                 before.ready_at_step > after.step
@@ -2374,7 +2386,11 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
             EventKind::Loss(LossEvent::CrewGrieves { .. }) => reached.grieved += 1,
             EventKind::Loss(LossEvent::MemorialBuilt { .. }) => reached.memorials_built += 1,
             EventKind::Chains(ref event) => match event {
-                ChainEvent::BeltLaid { .. } => reached.belts_laid += 1,
+                ChainEvent::BeltLaid { .. } => {
+                    reached.belts_laid += 1;
+                    reached.belts_waited += u32::from(before.phase == Phase::Salvage);
+                }
+                ChainEvent::BeltMoved { .. } => reached.belts_moved += 1,
                 ChainEvent::BeltCut { .. } => reached.belts_cut += 1,
                 ChainEvent::BeltMended { .. } => reached.belts_mended += 1,
                 ChainEvent::BeltFirstSet { on, .. } => reached.belts_first += u32::from(*on),
@@ -2844,6 +2860,8 @@ fn random_orders_never_break_a_run() {
             && reached.stopped_by_a_flare > 0
             && reached.went_to_defend > 0
             && reached.belts_laid > 0
+            && reached.belts_moved > 0
+            && reached.belts_waited > 0
             && reached.belts_cut > 0
             && reached.belts_mended > 0
             && reached.belts_split > 0

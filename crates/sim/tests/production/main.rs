@@ -5,7 +5,7 @@ mod layout;
 
 use items::Items;
 use layout::{Layout, Random, Region, cuts};
-use slagfall_sim::production::{Deposit, Good, Plan, Production, Refused, Working};
+use slagfall_sim::production::{Deposit, Good, LongRun, Plan, Production, Refused, Working};
 
 const SULPHUR: Good = Good(1);
 const POWDER: Good = Good(2);
@@ -190,6 +190,94 @@ fn deliveries_match_a_model_with_every_item_on_its_belt() {
         assert!(apart * 1_000 < counted * may_differ, "{apart} of {counted}");
         assert!(worst <= worst_may, "{worst}");
     }
+}
+
+/// The flows in the long run are what comes to the pad over hours, also where stores fill and drain
+/// in turn.
+#[test]
+fn flows_in_the_long_run_are_what_arrives_over_hours() {
+    const HOURS: u32 = 10;
+    let (mut lines, mut off) = (0, 0);
+    for seed in 0..1_000 {
+        let mut random = Random(seed);
+        let mut layout = Layout::random(&mut random, 3, 5, 2);
+        for plan in &mut layout.plans {
+            if let Plan::Maker { deposit, .. } = plan {
+                *deposit = None;
+            }
+        }
+        let mut region = layout.build();
+        let pad = layout.pad();
+        let later = region.production.in_the_long_run(region.sites[pad]);
+        region.production.advance_to(50_000);
+        assert_eq!(
+            later,
+            region.production.in_the_long_run(region.sites[pad]),
+            "seed {seed}"
+        );
+        let held =
+            |region: &Region, good| region.production.goods(region.sites[pad], good).unwrap();
+        let goods: Vec<_> = (0..pad as u16).map(Good).collect();
+        let before: Vec<u32> = goods.iter().map(|&good| held(&region, good)).collect();
+        region.production.advance_to(50_000 + HOURS * 36_000);
+        for (good, before) in goods.into_iter().zip(before) {
+            let came = held(&region, good) - before;
+            let belts = layout.lines.iter().zip(&region.belts);
+            let belts = belts.filter(|(line, _)| line.to == pad && line.good == good);
+            let told: u32 = belts
+                .map(|(_, &belt)| later.goods_an_hour(belt).unwrap())
+                .sum();
+            let apart = came.abs_diff(told * HOURS);
+            lines += u32::from(came > 0);
+            // Whole goods, and an hour's worth is rounded down for each belt.
+            if apart > 2 * HOURS + 1 + came / 50 {
+                off += 1;
+                println!("seed {seed}: {came} came, not {}", told * HOURS);
+            }
+        }
+    }
+    println!("{off} of {lines}");
+    assert!(off * 200 < lines, "{off} of {lines}");
+}
+
+/// What is kept is never out of date, whatever is cut or runs dry, and following goods on their way
+/// does not work it out again.
+#[test]
+fn kept_flows_are_those_of_the_buildings_and_belts_as_they_are() {
+    for seed in 0..200 {
+        let mut random = Random(seed);
+        let layout = Layout::random(&mut random, 3, 5, 2);
+        let mut region = layout.build();
+        let pad = region.sites[layout.pad()];
+        let kept = LongRun::default();
+        for (step, belt, cut) in cuts(&mut random, layout.lines.len(), 20) {
+            for step in [step.saturating_sub(40), step] {
+                region
+                    .production
+                    .advance_to(step.max(region.production.step()));
+                let fresh = region.production.in_the_long_run(pad);
+                kept.look(&region.production, pad, |later| {
+                    assert_eq!(*later, fresh, "seed {seed}");
+                });
+            }
+            region.production.set_cut(region.belts[belt], cut).unwrap();
+        }
+    }
+}
+
+/// A store beside the pad takes its share only until it is full.
+#[test]
+fn a_store_that_fills_up_takes_nothing_in_the_long_run() {
+    let mut region = Production::new(0);
+    let drill = region.add_site(drill(Some(50))).unwrap();
+    let [pad, store] = [10, 10].map(|holds| region.add_site(pad(holds)).unwrap());
+    let good = SULPHUR;
+    let [to_pad, to_store] = [pad, store].map(|to| region.add_belt(drill, to, good, 60).unwrap());
+    let now = region.goods_an_hour(to_pad).unwrap();
+    assert_eq!(region.goods_an_hour(to_store), Ok(now));
+    let later = region.in_the_long_run(pad);
+    assert!(later.goods_an_hour(to_pad).unwrap() >= 2 * now);
+    assert_eq!(later.goods_an_hour(to_store), Ok(0));
 }
 
 #[test]

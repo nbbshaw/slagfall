@@ -75,6 +75,12 @@ func show_cuts(cuts: Array) -> void:
 			_crosses.add_child(drawn)
 
 
+## One that is ordered but not there yet looks like a plan.
+func show_waiting(waits: bool) -> void:
+	_strip.multimesh.mesh.material.albedo_color = Palette.LAMP if waits else Palette.HULL
+	_goods.visible = not waits
+
+
 func choose(chosen: bool) -> void:
 	_edge.visible = chosen
 

@@ -72,7 +72,7 @@ impl Chains {
 
     /// Whether goods can go along this belt, all the way from the building where they start.
     pub(super) fn is_open(&self, belt: &Belt, step: u32) -> bool {
-        let mut goes_on = !belt.line.is_cut() && belt.ready_on_step <= step;
+        let mut goes_on = !belt.line.is_cut() && belt.is_ready(step);
         let mut split = belt.split;
         while goes_on && let Some(Split { belt, place }) = split {
             let before = self.belt(belt).expect(KNOWN);
@@ -141,6 +141,9 @@ impl Chains {
         splits: Option<&SplitRules>,
         percent: u32,
     ) -> u32 {
+        if belt.waits {
+            return rules.price(&belt.line);
+        }
         let heirs = self.heirs(belt.id);
         if belt
             .line

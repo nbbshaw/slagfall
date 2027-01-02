@@ -43,6 +43,12 @@ pub(super) fn chain_rules() -> Rules {
     chains
 }
 
+fn with_moving() -> Rules {
+    let mut rules = chain_rules();
+    rules.chains.as_mut().unwrap().belts.wait_and_move = true;
+    rules
+}
+
 /// Crew 1 has gathered 40 metal.
 pub(super) fn rich(rules: Rules) -> Sim {
     rich_on(1, rules)
@@ -291,6 +297,28 @@ fn a_line_tells_what_it_brings_in_the_long_run() {
     assert_eq!(slowest(&view), (vec![2], vec![]));
 }
 
+/// A drill that is done sets no pace, so the other one is the one to help.
+#[test]
+fn with_two_drills_the_one_that_still_digs_is_slowest() {
+    let mut rules = chain_rules();
+    rules.chains.as_mut().unwrap().deposits[0].holds = 3;
+    let mut sim = whole_line(rules);
+    let other = (PAD - 4096, PAD + 2560);
+    for order in [place("sulphur_drill", other), lay(3, Some(2))] {
+        let events = give(&mut sim, order);
+        assert!(
+            !matches!(events[0], EventKind::OrderRefused { .. }),
+            "{events:?}"
+        );
+    }
+    run(&mut sim, 400);
+    let view = chains(&sim);
+    assert_eq!(view.works[0].state, WorkState::Empty);
+    assert_eq!(view.belts[1].goods_a_fall, 29, "one drill is left");
+    let works = view.works.iter().filter(|work| work.slowest);
+    assert_eq!(works.map(|work| work.building).collect::<Vec<_>>(), [3]);
+}
+
 /// The preview must say the same as the order, and neither may change anything.
 #[test]
 fn a_bad_belt_is_refused_with_the_reason() {
@@ -385,19 +413,201 @@ fn a_belt_between_buildings_that_touch_is_ready_at_once() {
     assert!(chains(&sim).belts[0].goods_an_hour > 0);
 }
 
+fn bent(from: u32, to: Option<u32>, (x, y): (i32, i32)) -> Order {
+    Order::Chains(ChainOrder::LayBelt {
+        from,
+        to,
+        bend_x: Some(x),
+        bend_y: Some(y),
+    })
+}
+
+/// A tile to the side of both belts of the whole line.
+const ASIDE: (i32, i32) = (DRILL.0 + 1024, DRILL.1 + 1024);
+
 #[test]
 fn belts_are_laid_only_before_a_fall() {
     let mut sim = whole_line(chain_rules());
+    give(&mut sim, remove(2));
     run_to(&mut sim, WARNING_AT + 1);
-    assert_eq!(sim.belt_route(1, Some(2), None).unwrap().refused, None);
+    assert_eq!(sim.belt_route(2, None, None).unwrap().refused, None);
     for step in [FALL_AT + 1, SALVAGE_AT + 1] {
         run_to(&mut sim, step);
-        let route = sim.belt_route(1, Some(2), None).unwrap();
+        let route = sim.belt_route(2, None, None).unwrap();
         assert_eq!(route.refused, Some(RefusedReason::NotNow));
         assert!(!route.route.is_empty(), "the route still shows");
         let not_now = refused(RefusedReason::NotNow);
-        assert_eq!(give(&mut sim, lay(1, Some(2))), not_now);
+        assert_eq!(give(&mut sim, lay(2, None)), not_now);
     }
+}
+
+/// Or it could get out of the way of slag, and would stop in the salvage.
+#[test]
+fn a_laid_belt_moves_only_in_the_calm() {
+    let mut sim = whole_line(with_moving());
+    let preview = |sim: &Sim| sim.belt_route(1, Some(2), Some(ASIDE)).unwrap();
+    assert_eq!(preview(&sim).refused, None);
+    for step in [WARNING_AT + 1, FALL_AT + 1, SALVAGE_AT + 1] {
+        run_to(&mut sim, step);
+        assert_eq!(preview(&sim).refused, Some(RefusedReason::NotNow));
+        let not_now = refused(RefusedReason::NotNow);
+        assert_eq!(give(&mut sim, bent(1, Some(2), ASIDE)), not_now);
+    }
+}
+
+#[test]
+fn changing_a_belt_that_waits_costs_nothing() {
+    let mut sim = whole_line(with_moving());
+    give(&mut sim, remove(1));
+    give(&mut sim, remove(2));
+    run_to(&mut sim, SALVAGE_AT + 1);
+    let metal = sim.snapshot().metal;
+    give(&mut sim, bent(1, Some(2), ASIDE));
+    let long = metal - sim.snapshot().metal;
+    let preview = sim.belt_route(1, Some(2), None).unwrap();
+    let events = chain_events_of(give(&mut sim, lay(1, Some(2))));
+    let [
+        ChainEvent::BeltMoved {
+            belt: 3,
+            metal: 0,
+            refund,
+            ..
+        },
+    ] = events[..]
+    else {
+        panic!("{events:?}");
+    };
+    let short = metal - sim.snapshot().metal;
+    assert_eq!((long - short, preview.refund), (refund, refund));
+    assert!(short < long);
+    give(&mut sim, bent(1, Some(2), ASIDE));
+    assert_eq!(metal - sim.snapshot().metal, long);
+    give(&mut sim, lay(1, Some(2)));
+    give(&mut sim, remove(3));
+    assert_eq!(sim.snapshot().metal, metal);
+
+    // It goes with a building at its end.
+    give(&mut sim, lay(1, Some(2)));
+    let building = sim.snapshot().buildings.unwrap().placed[1].refund;
+    give(
+        &mut sim,
+        Order::Buildings(BuildingOrder::RemoveBuilding { building: 2 }),
+    );
+    assert!(chains(&sim).belts.is_empty());
+    assert_eq!(sim.snapshot().metal, metal + building);
+}
+
+#[test]
+fn a_belt_ordered_in_the_salvage_is_laid_as_the_calm_begins() {
+    let mut sim = whole_line(with_moving());
+    give(&mut sim, remove(1));
+    give(&mut sim, remove(2));
+    run_to(&mut sim, SALVAGE_AT + 1);
+    let metal = sim.snapshot().metal;
+    give(&mut sim, lay(1, Some(2)));
+    give(&mut sim, lay(2, None));
+    let paid = metal - sim.snapshot().metal;
+    assert!(paid > 0, "it is paid for at once");
+    let view = chains(&sim);
+    assert!(view.belts.iter().all(|belt| belt.waits));
+    assert_eq!(view.belts.iter().map(|belt| belt.refund).sum::<u32>(), paid);
+
+    // Until it is laid, changing one's mind costs nothing.
+    give(&mut sim, remove(4));
+    give(&mut sim, lay(2, None));
+    assert_eq!(metal - sim.snapshot().metal, paid);
+    let (copy, _) = Sim::load(&sim.save("test", Land::Flat)).unwrap();
+    assert_eq!(chains(&copy), chains(&sim));
+
+    let calm_at = sim.snapshot().phase_ends_at_step;
+    let expected = chains(&sim).belts[0].ready_at_step;
+    let early = chain_events(run_to(&mut sim, calm_at - 1));
+    assert!(
+        !early
+            .iter()
+            .any(|(_, event)| matches!(event, ChainEvent::BeltReady { .. }))
+    );
+    assert_eq!(chains(&sim).belts[0].goods_an_hour, 0);
+    let events = chain_events(run_to(&mut sim, expected + 1));
+    let ready = |id: u32| {
+        let found = events.iter().filter(
+            |(_, event)| matches!(event, ChainEvent::BeltReady { belt, .. } if *belt == id),
+        );
+        found.map(|(step, _)| *step).collect::<Vec<_>>()
+    };
+    assert_eq!(ready(3), [expected]);
+    assert!(expected > calm_at);
+    let view = chains(&sim);
+    assert!(view.belts.iter().all(|belt| !belt.waits));
+    assert!(view.belts[0].goods_an_hour > 0);
+}
+
+#[test]
+fn nothing_is_laid_after_the_last_fall() {
+    let mut rules = with_moving();
+    rules.falls.count = 1;
+    let mut sim = whole_line(rules);
+    give(&mut sim, remove(2));
+    run_to(&mut sim, SALVAGE_AT + 1);
+    assert_eq!(give(&mut sim, lay(2, None)), refused(RefusedReason::NotNow));
+}
+
+#[test]
+fn a_belt_between_the_same_ends_moves() {
+    let mut sim = whole_line(with_moving());
+    run(&mut sim, 60);
+    let old = chains(&sim).belts[0].clone();
+    assert_eq!(
+        give(&mut sim, lay(1, Some(2))),
+        refused(RefusedReason::SameBelt)
+    );
+    let preview = sim.belt_route(1, Some(2), Some(ASIDE)).unwrap();
+    assert_eq!((preview.refused, preview.moves), (None, Some(1)));
+    assert!(preview.tiles > old.tiles && preview.metal > 0);
+
+    let metal = sim.snapshot().metal;
+    let events = chain_events_of(give(&mut sim, bent(1, Some(2), ASIDE)));
+    assert!(
+        matches!(events[..], [ChainEvent::BeltMoved { belt: 1, .. }]),
+        "{events:?}"
+    );
+    assert_eq!(
+        metal - sim.snapshot().metal,
+        preview.metal,
+        "only the rest is paid"
+    );
+    let view = chains(&sim);
+    assert_eq!(
+        (view.belts.len(), &view.belts[0].route),
+        (2, &preview.route)
+    );
+    assert_eq!(view.belts[0].goods_an_hour, 0, "it is being laid");
+    run(&mut sim, 200);
+    assert!(chains(&sim).belts[0].goods_an_hour > 0);
+
+    // Back again is free, and gives nothing back.
+    let metal = sim.snapshot().metal;
+    give(&mut sim, lay(1, Some(2)));
+    assert_eq!(chains(&sim).belts[0].route, old.route);
+    assert_eq!(sim.snapshot().metal, metal);
+    Sim::load(&sim.save("test", Land::Flat)).unwrap();
+}
+
+#[test]
+fn a_cut_belt_is_mended_before_it_moves() {
+    let mut sim = whole_line({
+        let mut rules = rules_that_cut();
+        rules.chains.as_mut().unwrap().belts.wait_and_move = true;
+        rules
+    });
+    run_to(&mut sim, SALVAGE_AT);
+    let calm_at = sim.snapshot().phase_ends_at_step;
+    run_to(&mut sim, calm_at + 1);
+    assert!(!chains(&sim).belts[0].cuts.is_empty());
+    assert_eq!(
+        give(&mut sim, bent(1, Some(2), ASIDE)),
+        refused(RefusedReason::BeltIsCut)
+    );
 }
 
 #[test]

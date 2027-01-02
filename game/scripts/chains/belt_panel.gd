@@ -23,11 +23,11 @@ func _ready() -> void:
 	_take_up.pressed.connect(take_up_pressed.emit)
 
 
-## `metal` is the price, or 0 before there is a route.
-func show_plan(words: String, metal: int, allowed: bool) -> void:
+## `metal` is the price, or 0 before there is a route. `moves` says that the belt lies there already.
+func show_plan(words: String, metal: int, allowed: bool, moves := false) -> void:
 	leaves_crews = false
 	_show_only([_lay])
-	var lay := tr("chains.lay")
+	var lay := tr("chains.move") if moves else tr("chains.lay")
 	_lay.text = lay if metal == 0 else lay + (": " if _is_low() else "\n") + tr("chains.price").format({"metal": metal})
 	_lay.disabled = not allowed
 	_say_place(words, WIDE if _is_low() else WIDTH)
