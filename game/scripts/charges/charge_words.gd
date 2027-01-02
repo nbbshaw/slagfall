@@ -27,7 +27,7 @@ static func what_for(snapshot: Dictionary) -> String:
 	var lines: Array[String] = []
 	if not gun.is_empty():
 		lines.append(_tr("charges.for_guns").format(
-				{"goods": _capital(ChainWords.goods(gun.powder.goods)), "times": GunWords.times(gun)}))
+				{"goods": ChainWords.capital(ChainWords.goods(gun.powder.goods)), "times": GunWords.times(gun)}))
 	if snapshot.has("charges"):
 		lines.append(_tr("charges.for_crews").format(
 				{"goods": ChainWords.goods(snapshot.charges.goods), "times": snapshot.charges.gather_times}))
