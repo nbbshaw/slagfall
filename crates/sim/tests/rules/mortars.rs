@@ -141,8 +141,10 @@ fn a_shell_lands_where_a_walking_machine_is_by_then() {
                     target_y,
                     lands_at_step,
                     count,
+                    storehouse,
                 } => {
                     assert_eq!((building, x, y), (id, mine.x, mine.y));
+                    assert_eq!(storehouse, None);
                     assert_eq!((lands_at_step, count), (step + 20, 2));
                     assert_eq!(mortar(&sim, id).powder, store - 2);
                     assert_eq!(at_pad(&sim), 20, "the pad gives it nothing");
@@ -335,6 +337,73 @@ fn without_powder_it_is_silent_and_says_so_once() {
     let now = mortar(&sim, id);
     assert!(!now.has_powder && now.powder == 0);
     assert_eq!(at_pad(&sim), 20, "it never takes what the pad has");
+}
+
+/// Mortar 3 and storehouse 4 are full, and no more powder comes. What each shot of a wave took,
+/// and from which storehouse, until the mortar said that it was empty.
+fn shots_beside_a_store(reach: i32) -> Vec<(u32, Option<u32>)> {
+    let mut rules = with_stores(rules_with_mortars());
+    store_rules(&mut rules).kinds[0].reach = reach;
+    // Room for two shells, or both are not full in time.
+    mortars(&mut rules).holds = 4;
+    // Or the wave is over before the powder is.
+    mortars(&mut rules).damage = 1;
+    rules.pad.health = 10_000;
+    let mut sim = calm_with_line(rules);
+    let (x, y) = beside_the_way(&sim, 100, -1500.0);
+    let id = mortar_on_a_belt(&mut sim, (x, y));
+    let placed = give(&mut sim, place(STORE, x, y + 768));
+    assert!(
+        matches!(
+            placed[0],
+            EventKind::Buildings(BuildingEvent::BuildingPlaced { building: 4, .. })
+        ),
+        "{placed:?}"
+    );
+    give(&mut sim, lay(2, Some(4)));
+    let in_store = |now: &slagfall_sim::Snapshot| {
+        now.chains.as_ref().unwrap().stores.as_ref().unwrap()[0].stocks[0].count
+    };
+    until(&mut sim, |now| {
+        let wave = now.waves.as_ref().unwrap();
+        assert!(wave.enemies.is_empty(), "it has to be full in time");
+        let placed = &now.buildings.as_ref().unwrap().placed;
+        let mortar = placed.iter().find(|one| one.id == id).unwrap();
+        mortar.mortar.as_ref().unwrap().powder == 4 && in_store(now) == 10
+    });
+    for building in [1, 2] {
+        remove(&mut sim, building);
+    }
+    assert!(mortar(&sim, id).has_powder);
+    let (mut shots, mut is_empty) = (Vec::new(), false);
+    for (_, said) in told(&until(&mut sim, wave_is_over)) {
+        match said {
+            MortarEvent::MortarFired {
+                count, storehouse, ..
+            } => {
+                assert!(!is_empty);
+                shots.push((count, storehouse));
+            }
+            MortarEvent::MortarEmpty { .. } => is_empty = true,
+            MortarEvent::ShellLanded { .. } => {}
+        }
+    }
+    let from_store = shots.iter().filter(|(_, store)| store.is_some()).count();
+    assert_eq!(
+        in_store(&sim.snapshot()),
+        10 - 2 * u32::try_from(from_store).unwrap()
+    );
+    assert_eq!(at_pad(&sim), 20, "it never takes what the pad has");
+    assert!(is_empty && !mortar(&sim, id).has_powder);
+    shots
+}
+
+#[test]
+fn a_storehouse_in_reach_feeds_it_once_its_own_powder_is_gone() {
+    let shots = shots_beside_a_store(768);
+    let own = [(2, None); 2];
+    assert_eq!(shots, [own.to_vec(), vec![(2, Some(4)); 5]].concat());
+    assert_eq!(shots_beside_a_store(767), own);
 }
 
 #[test]

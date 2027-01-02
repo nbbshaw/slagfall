@@ -3,17 +3,20 @@
 use serde::{Deserialize, Serialize};
 
 use super::GoodsPrice;
+use crate::levels::Specialist;
 
-/// Cards list them in this order.
+/// Cards list them in this order. The names are also those in the player's record, so they must
+/// never change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Training {
     Rally,
     EvacuationDrill,
+    ForemanSchool,
 }
 
 impl Training {
-    pub(super) const ALL: [Self; 2] = [Self::Rally, Self::EvacuationDrill];
+    pub const ALL: [Self; 3] = [Self::Rally, Self::EvacuationDrill, Self::ForemanSchool];
 }
 
 /// What pays besides the rare metal.
@@ -27,8 +30,16 @@ pub enum Pay {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum TrainingOrder {
-    Train { training: Training, pay: Pay },
+    Train {
+        training: Training,
+        pay: Pay,
+    },
     Rally,
+    /// Once a run, for a crew of the start.
+    SchoolCrew {
+        crew: u32,
+        specialist: Specialist,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -64,6 +75,14 @@ pub enum TrainingEvent {
         x: i32,
         y: i32,
     },
+    /// It keeps this for the rest of the run.
+    CrewSchooled {
+        crew: u32,
+        name: String,
+        specialist: Specialist,
+        x: i32,
+        y: i32,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -84,6 +103,14 @@ pub struct TrainingsView {
     /// The crews that the drill has made leave in this fall. It does so once for each. `None`
     /// without that training.
     pub drilled: Option<Vec<u32>>,
+    /// `None` without that training.
+    pub foreman_school: Option<SchoolView>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct SchoolView {
+    /// The crew that went there. Until then, the player can send one.
+    pub crew: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

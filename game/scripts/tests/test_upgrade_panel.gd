@@ -20,6 +20,12 @@ const PARTS: Array[Dictionary] = [
 			"work_percent": 200, "takes_percent": 100, "damage_per_size": 20},
 	{"upgrade": "sparing_mill", "on": "building", "kind": "powder_workshop", "needs": "tuned_mill", "metal": 30, "rare_metal": 10,
 			"work_percent": 125, "takes_percent": 50, "damage_per_size": 20},
+	{"upgrade": "heavy_barrel", "on": "building", "kind": "ground_gun", "needs": null, "metal": 30, "rare_metal": 0,
+			"reach": 2048, "max_health": 40, "damage_per_second": 15},
+	{"upgrade": "long_barrel", "on": "building", "kind": "ground_gun", "needs": "heavy_barrel", "metal": 30, "rare_metal": 10,
+			"reach": 2826, "max_health": 40, "damage_per_second": 15},
+	{"upgrade": "armored_mount", "on": "building", "kind": "ground_gun", "needs": "heavy_barrel", "metal": 30, "rare_metal": 10,
+			"reach": 2048, "max_health": 120, "damage_per_second": 15},
 	{"upgrade": "magnet_beacon", "on": "beacon", "kind": "powder_workshop", "needs": null, "metal": 60, "rare_metal": 15}]
 
 
@@ -282,6 +288,34 @@ func test_the_choice_for_a_building() -> void:
 		_sim.advanced.emit(sim.steps)
 		_check((_control("FitUpgrade") as Button).disabled and tr("screen.refused.out_of_use" if broken.has("health") else "upgrades.not_ready") in _words(),
 				"none while it is out of use: " + _words())
+
+
+func test_the_choice_for_a_gun() -> void:
+	var sim := _building_run()
+	sim.state["waves"] = {"here": null, "coming": null, "enemies": []}
+	sim.state.buildings.kinds.append({"kind": "ground_gun", "width": 1, "depth": 1, "price": {"metal": 40, "rare_metal": 0}, "build_seconds": 5,
+			"max_health": 40, "damage_per_size": 20, "setup_seconds": 10, "reach": 2048, "damage_per_second": 10})
+	sim.state.buildings.placed.append(_building(4, "ground_gun", 7000).merged({"health": 40, "max_health": 40, "reach": 2048,
+			"setup_steps_left": 0, "carried_by": null, "target": null}, true))
+	_sim.advanced.emit(sim.steps)
+	_pick_building(4)
+	await _frames()
+	await _press_key(KEY_U)
+	_check("Heavy barrel. Hits 50% harder. A crew must set it up again." in _words(), "the first step: " + _words())
+	_check("farther" not in _words() and "health" not in _words(), "only what changes is said")
+	_sim.event_received.emit({"type": "upgrade_fitted", "step": 1, "upgrade": "heavy_barrel", "on": "building", "id": 4,
+			"x": 0, "y": 0, "metal": 30, "rare_metal": 0, "ready_at_step": 1})
+	_check("A crew must set the gun up again" in _text("Notice"), "the message says it too: " + _text("Notice"))
+	sim.state.upgrades = _upgrades([{"on": "building", "id": 4, "upgrade": "heavy_barrel"}])
+	_sim.advanced.emit(sim.steps)
+	_check("Shoots 38% farther." in _words() and "Hits" not in _words(), "then the choice, compared with what is fitted: " + _words())
+	await _press_key(KEY_U)
+	_check("200% more health." in _words() and "farther" not in _words(), "and the other part: " + _words())
+	for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
+		tree.root.size = size
+		_sim.advanced.emit(sim.steps)
+		await _frames(10)
+		_check(_too_high() <= 0.0, "nothing scrolls at %s, %s" % [size, _too_high()])
 
 
 func _building_run(fitted := {}) -> FakeSim:

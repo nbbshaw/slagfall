@@ -16,6 +16,8 @@ pub enum MortarEvent {
         lands_at_step: u32,
         /// How much of its goods it took for this shell.
         count: u32,
+        /// Where it took them from. `None` if they were in the mortar itself.
+        storehouse: Option<u32>,
     },
     /// `x` and `y` are where the shell landed.
     ShellLanded { building: u32, x: i32, y: i32 },
@@ -49,7 +51,7 @@ pub struct MortarView {
     pub powder_on: bool,
     /// How much is in its store.
     pub powder: u32,
-    /// Whether there is enough powder for its next shell.
+    /// Whether there is enough powder for its next shell, in its store or in a storehouse nearby.
     pub has_powder: bool,
     /// Before this step it does not shoot again.
     pub loaded_at_step: u32,

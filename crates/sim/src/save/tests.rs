@@ -1672,11 +1672,11 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let pick = if sim.rules.blueprints.is_some() && random.below(3) == 0 {
             30
         } else if sim.rules.splits.is_some() && random.below(3) == 0 {
-            52 + random.below(2)
+            53 + random.below(2)
         } else if sim.rules.rams.is_some() && random.below(16) == 0 {
-            54
+            55
         } else {
-            random.below(52)
+            random.below(53)
         };
         let order = match pick {
             0 => Order::MoveCrew { crew, x, y },
@@ -1791,9 +1791,9 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
                 x,
                 y,
             }),
-            54 => Order::Rams(RamOrder::BuyRam),
+            55 => Order::Rams(RamOrder::BuyRam),
             45 => Order::Trainings(TrainingOrder::Train {
-                training: [Training::Rally, Training::EvacuationDrill][random.below(2) as usize],
+                training: Training::ALL[random.below(3) as usize],
                 pay: Pay::Metal,
             }),
             46 => Order::Trainings(TrainingOrder::Rally),
@@ -1815,17 +1815,21 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             }),
             50 => Order::Mines(MineOrder::LayMine { crew, x, y }),
             51 => Order::Mines(MineOrder::DigUpMine { crew, mine: truck }),
-            53 => Order::Chains(ChainOrder::SetBeltFirst {
+            54 => Order::Chains(ChainOrder::SetBeltFirst {
                 belt,
                 on: random.below(4) > 0,
             }),
-            52 => Order::Chains(ChainOrder::SplitBelt {
+            53 => Order::Chains(ChainOrder::SplitBelt {
                 belt,
                 x,
                 y,
                 to: (random.below(4) > 0).then_some(to),
                 bend_x: None,
                 bend_y: None,
+            }),
+            52 => Order::Trainings(TrainingOrder::SchoolCrew {
+                crew,
+                specialist: Specialist::ALL[random.below(2) as usize],
             }),
             37 => Order::Hive(HiveOrder::BreakNest { crew, nest: site }),
             38 => Order::Hive(HiveOrder::BreakPods { crew }),
@@ -2559,6 +2563,42 @@ fn a_save_with_impossible_trainings_is_refused() {
     }
 }
 
+#[test]
+fn a_save_with_an_impossible_schooling_is_refused() {
+    let went = |command: &Command| {
+        let order = &command.order;
+        matches!(order, Order::Trainings(TrainingOrder::SchoolCrew { .. }))
+    };
+    let replay = recordings().find(|one| one.commands.iter().any(went));
+    let mut save = None;
+    replay
+        .unwrap()
+        .watch(|sim, _| save = Some(body(sim)))
+        .unwrap();
+    let save = save.unwrap();
+    let with = |path: &str, value: Value| {
+        let mut save = save.clone();
+        *save.pointer_mut(path).expect(path) = value;
+        load(&with_header(&save.to_string(), BUILD)).map(|_| ())
+    };
+    let crew = "/trainings/state/schooled/crew";
+    // Another crew of the start could have gone as well.
+    assert_eq!(with(crew, 2.into()), Ok(()));
+    let hired = save["crews"]["rules"]["start"].as_array().unwrap().len() + 1;
+    for (what, path, value) in [
+        ("not from the start", crew, hired.into()),
+        ("nobody", crew, 0.into()),
+        (
+            "never trained",
+            "/trainings/state/taken",
+            serde_json::json!([]),
+        ),
+    ] {
+        let refused = with(path, value).expect_err(what).to_string();
+        assert!(refused.contains("went to school"), "{what}: {refused}");
+    }
+}
+
 /// Parts of guns and fighters raise the most health there can be, and belong to what is there.
 #[test]
 fn a_save_with_impossible_parts_of_guns_and_fighters_is_refused() {
@@ -2783,6 +2823,19 @@ fn impossible_lasting_upgrades_are_refused() {
     assert!(is_refused(&spared, |save| {
         save["lasting"]["rules"] = Value::Null
     }));
+    // Trainings that were passed on, but not taken, and the other way round.
+    let passed = save_when(|sim| lasting(sim).is_some_and(|all| !all.passed_on.is_empty()));
+    for change in [
+        (|save| save["trainings"]["state"]["taken"] = serde_json::json!([])) as fn(&mut Value),
+        |save| save["trainings"]["state"]["taken"] = serde_json::json!(["evacuation_drill"]),
+        |save| {
+            save["lasting"]["state"]["carried"]["trainings"] =
+                serde_json::json!(["rally", "rally"]);
+        },
+        |save| save["lasting"]["rules"]["handover_notes"] = serde_json::json!([]),
+    ] {
+        assert!(is_refused(&passed, change));
+    }
 }
 
 #[test]

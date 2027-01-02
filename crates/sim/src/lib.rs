@@ -90,9 +90,9 @@ pub use guns::{
 };
 pub use hiring::{Food, HiringEvent, HiringOrder, HiringRules, HiringView};
 pub use lasting::{
-    Carried, Cause, CauseRules, Choice, DangerRules, DangerView, GraceRules, LastingEvent,
-    LastingRules, LastingUpgrade, LastingView, LongerFormRules, Offer, PickRefused, PropertyRules,
-    PropertyView, Record, RecordView,
+    Carried, Cause, CauseRules, Choice, DangerRules, DangerView, GraceRules, HandoverRules,
+    LastingEvent, LastingRules, LastingUpgrade, LastingView, LongerFormRules, Offer, PickRefused,
+    PropertyRules, PropertyView, Record, RecordView,
 };
 pub use lengths::{LengthKind, LengthRules, MapRules, RunLength};
 pub use levels::{
@@ -140,8 +140,8 @@ pub use stores::{
     ExplosionRules, LostGoods, StoreEvent, StoreKind, StoreKindView, StoreRules, StoreView,
 };
 pub use trainings::{
-    DrillRules, GoodsPrice, Pay, RallyRules, RallyView, Training, TrainingEvent, TrainingOrder,
-    TrainingRules, TrainingsView,
+    DrillRules, GoodsPrice, Pay, RallyRules, RallyView, SchoolView, Training, TrainingEvent,
+    TrainingOrder, TrainingRules, TrainingsView,
 };
 pub use trucks::{TruckEvent, TruckOrder, TruckRules, TruckView, TrucksView};
 pub use upgrades::{

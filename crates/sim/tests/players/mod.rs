@@ -12,8 +12,8 @@ use slagfall_planet::Region;
 use slagfall_sim::{
     BuildingOrder, Command, Cover, CrewView, Event, EventKind, FallKind, FetchingOrder,
     FighterEvent, FighterOrder, HiringOrder, LossEvent, Order, Outcome, Pay, Phase, PileView,
-    RamEvent, RamOrder, Rules, ShieldView, Sim, Snapshot, StoreEvent, TaskKind, TrainingEvent,
-    TrainingOrder, UpgradeOrder, UpgradeTarget, WaveEvent, WeatherEffect, ZoneView,
+    RamEvent, RamOrder, Rules, ShieldView, Sim, Snapshot, Specialist, StoreEvent, TaskKind,
+    TrainingEvent, TrainingOrder, UpgradeOrder, UpgradeTarget, WaveEvent, WeatherEffect, ZoneView,
 };
 
 /// When a player sends crews to the shelter. Sizes are the smallest forecast size that counts.
@@ -82,8 +82,11 @@ pub struct Plan {
     pub minds_weather: bool,
     pub fights: Fight,
     pub defends: Defend,
-    /// Buys each training it can, rallies as the salvage begins, and leaves the drill to itself.
+    /// Buys each training it can, and uses it: see `training`.
     pub trains: bool,
+    /// What it lets a crew learn in foreman school. The first crew does the repairs and comes first
+    /// for walls and guns, so that one becomes the builder, and the last one the gatherer.
+    pub schools: Specialist,
     /// The most fighters it has, the free one included. With 0 it never gives one an order.
     pub fighters: usize,
     /// How many of those it buys are rams, before any other.
@@ -109,6 +112,7 @@ impl Plan {
         fights: Fight::Never,
         defends: Defend::NOTHING,
         trains: false,
+        schools: Specialist::Gatherer,
         fighters: 0,
         rams: 0,
     };
@@ -130,6 +134,7 @@ impl Plan {
         fights: Fight::All,
         defends: Defend::BOTH,
         trains: true,
+        schools: Specialist::Gatherer,
         fighters: 2,
         rams: 1,
     };
@@ -943,12 +948,20 @@ fn hires(plan: Plan, now: &Snapshot) -> Vec<Order> {
     orders
 }
 
-/// The first training on the card, as soon as it can be paid for, and a rally for the race to
-/// the slag.
-fn training(now: &Snapshot) -> Option<Order> {
+/// The first training on the card, as soon as it can be paid for. It rallies for the race to the
+/// slag.
+fn training(plan: Plan, now: &Snapshot) -> Option<Order> {
     let all = now.trainings.as_ref()?;
     let order = if now.phase == Phase::Salvage && all.rally.as_ref().is_some_and(|one| one.ready) {
         TrainingOrder::Rally
+    } else if (all.foreman_school.as_ref()).is_some_and(|school| school.crew.is_none()) {
+        TrainingOrder::SchoolCrew {
+            crew: match plan.schools {
+                Specialist::Builder => 1,
+                Specialist::Gatherer => 3,
+            },
+            specialist: plan.schools,
+        }
     } else {
         let can_pay = now.metal >= all.metal_cost && now.rare_metal >= all.rare_metal_cost?;
         TrainingOrder::Train {
@@ -994,7 +1007,7 @@ fn orders(plan: Plan, sim: &Sim, now: &Snapshot, rules: &Rules) -> Vec<Order> {
         orders.extend(generator(now, rules));
     }
     if plan.trains {
-        orders.extend(training(now));
+        orders.extend(training(plan, now));
     }
     let can_build =
         now.metal >= now.shield_metal_cost && now.rare_metal >= now.shield_rare_metal_cost;

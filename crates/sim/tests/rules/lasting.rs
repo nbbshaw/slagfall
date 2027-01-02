@@ -42,6 +42,7 @@ fn having(upgrades: &[LastingUpgrade]) -> Carried {
         run: Some(1),
         upgrades: upgrades.iter().map(|&upgrade| (upgrade, 1)).collect(),
         danger: 0,
+        trainings: Vec::new(),
     }
 }
 
@@ -609,7 +610,8 @@ fn no_more_picks_wait_than_there_are_upgrades_left() {
     let mut record = record_of(&[won, won, won, won, won]);
     let waiting = |record: &Record| record.view(&harmless()).unwrap().picks_waiting;
     assert_eq!(waiting(&record), 3);
-    for upgrade in LastingUpgrade::ALL {
+    // None of these runs had a training to pass on.
+    for upgrade in [GracePeriod, LongerForm, LostProperty] {
         record.pick(&harmless(), upgrade).unwrap();
     }
     assert_eq!(waiting(&record), 0);
@@ -850,11 +852,12 @@ fn numbers_out_of_range_are_refused() {
         |all| all.danger.waves_percent = 101,
         |all| all.danger.rare_metal_percent = 101,
         |all| all.danger.steps_for_slag = 0,
-        // Three versions make three steps, and no danger may triple anything more than that.
-        |all| all.danger.waves_percent = 67,
+        // Four versions make four steps, which may add 200 together.
+        |all| all.danger.waves_percent = 51,
         |all| all.causes.crews_down = 0,
         |all| all.grace_period[0].health_percent = 0,
         |all| all.grace_period[0].health_percent = 101,
+        |all| all.handover_notes[0].trainings = 0,
         |all| all.longer_form[0].more_choices = 0,
         |all| all.lost_property[0].metal = 0,
         |all| all.lost_property[0].gone_after_fall = 0,

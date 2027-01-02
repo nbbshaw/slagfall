@@ -80,6 +80,11 @@ impl Random {
         Self::for_fall(seed ^ 0x7069_636b_2061_6761, picked)
     }
 
+    /// Which trainings of the run on this seed are passed on first.
+    pub(crate) fn for_handover(seed: u64) -> Self {
+        Self::for_fall(seed ^ 0x6861_6e64_6f76_6572, 0)
+    }
+
     fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mut z = self.0;

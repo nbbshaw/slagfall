@@ -980,21 +980,26 @@ impl Sim {
 
     /// Where each enemy that the player sees will be after so many steps, if nothing changes.
     pub(crate) fn seen_enemies_after(&self, steps: u32) -> Vec<Point> {
-        let (route, are_stopped) = (self.wave_route(), self.are_stopped());
         let enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
         let seen = enemies.filter(|enemy| enemy.sight == Sight::Shown);
-        seen.map(|enemy| {
-            let mut enemy = enemy.clone();
-            let speed = self.speed(enemy.kind);
+        seen.map(|enemy| self.enemy_after(enemy, steps)).collect()
+    }
+
+    fn enemy_after(&self, enemy: &Enemy, steps: u32) -> Point {
+        let route = self.wave_route();
+        let (mut enemy, speed) = (enemy.clone(), self.speed(enemy.kind));
+        if !self.are_stopped() {
             for _ in 0..steps {
-                if are_stopped || self.stands(&enemy, route) {
+                if self.stands(&enemy, route) {
                     break;
                 }
-                enemy = enemy.further(speed, route);
+                enemy.on_wall_steps = self.steps_on_wall(&enemy);
+                if enemy.on_wall_steps == 0 {
+                    enemy = enemy.further(speed, route);
+                }
             }
-            enemy.at(route)
-        })
-        .collect()
+        }
+        enemy.at(route)
     }
 
     /// Whether it is where it stays for now: at the pad, or at a wall or a fighter that holds

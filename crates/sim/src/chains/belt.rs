@@ -17,7 +17,12 @@ pub(super) struct Belt {
     /// `None` is the landing pad.
     pub(super) to: Option<u32>,
     pub(super) flow: BeltId,
+    /// While it `waits`, this is when it would be ready if the salvage ends on time.
     pub(super) ready_on_step: u32,
+    /// Ordered in the salvage, and laid as the calm begins. Until then it costs nothing to change
+    /// one's mind.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) waits: bool,
     pub(super) line: Line,
     /// `None` if it starts at a building of its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -35,6 +40,13 @@ impl Belt {
 
 fn is_false(flag: &bool) -> bool {
     !flag
+}
+
+impl Belt {
+    /// Whether it is laid. It may be cut.
+    pub(super) fn is_ready(&self, step: u32) -> bool {
+        !self.waits && self.ready_on_step <= step
+    }
 }
 
 /// Each tile shares a side with the next. The first and the last lie under what the belt joins,

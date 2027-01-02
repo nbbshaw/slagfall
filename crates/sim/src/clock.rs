@@ -183,6 +183,7 @@ impl Sim {
                 self.hive_rests();
                 self.welcome_new_people();
                 self.start_carrying();
+                self.lay_waiting_belts();
                 self.ask_again_before_a_trap();
                 self.walls_begin_calm();
                 self.tell_side();

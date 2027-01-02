@@ -77,6 +77,10 @@ pub struct BeltRules {
     pub mend_seconds: u32,
     /// How near slag must land to cut a belt.
     pub cut_radius_per_size: i32,
+    /// Whether belts can be ordered in the salvage, to wait for the calm, and whether one between
+    /// the same ends moves the old one in place of lying beside it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wait_and_move: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

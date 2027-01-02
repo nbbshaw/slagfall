@@ -25,6 +25,7 @@ impl Chains {
             self.flows.set_stopped(store.flow, false).expect(KNOWN);
         }
         for belt in &mut self.belts {
+            belt.waits = false;
             belt.ready_on_step = belt.ready_on_step.min(step);
         }
         for index in 0..self.belts.len() {
@@ -205,7 +206,7 @@ impl Chains {
                     && self.work_of(belt.from).is_some()
                     && belt.id <= self.last_belt
                     && belt.line.is_sound()
-                    && belt.ready_on_step <= step
+                    && belt.is_ready(step)
                     && !others.any(|other| other.flow == belt.flow)
                     && flows
                         .joins(belt.flow)

@@ -15,7 +15,7 @@ const SPARE: u32 = 10;
 const BOTH: [Training; 2] = [Training::Rally, Training::EvacuationDrill];
 
 /// Numbers of their own, so that tuning the game never changes what tests expect.
-fn training_rules() -> TrainingRules {
+pub(super) fn training_rules() -> TrainingRules {
     let text = content("trainings").replacen("\"on\": false,", "", 1);
     let mut rules: TrainingRules = serde_json::from_str(&text).unwrap();
     rules.first_card_fall = 2;

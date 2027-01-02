@@ -341,7 +341,8 @@ func test_meet_the_machines() -> void:
 			["idle", Vector2i(4000, 8700), null, false], ["gather", Vector2i(4000, 8400), null, false],
 			["set_up_building", Vector2i(4000, 9000), {"setup_steps_left": 9}, true],
 			["shelter", Vector2i(8192, 8192), {}, true], ["shelter", Vector2i(8192, 8192), {"setup_steps_left": 9}, false],
-			["shelter", Vector2i(8192, 8192), {"health": 0}, false], ["shelter", Vector2i(8192, 8192), {"y": 11000}, false]]:
+			["shelter", Vector2i(8192, 8192), {"health": 0}, false], ["shelter", Vector2i(8192, 8192), {"y": 11000}, false],
+			["shelter", Vector2i(8192, 8192), {"y": 11000, "reach": 2826}, true]]:
 		crew.merge({"task": case[0], "target_x": case[1].x, "target_y": case[1].y}, true)
 		_fake.state.buildings.placed = [] if case[2] == null else [gun.merged(case[2], true)]
 		_check((HintRules._meet_machines(_fake.snapshot()).is_empty()) == case[3], "defended or not: %s" % [case])
@@ -501,7 +502,7 @@ func test_supply_line() -> void:
 	await tree.process_frame
 	_check(_words() == "Press Belt, then drag from the drill to the workshop.", "the first belt: " + _words())
 	chains.belts.append({"id": 1, "from": 2, "to": 1, "goods": "sulphur", "route": [{"x": 1, "y": 1}, {"x": 999, "y": 1}],
-			"tiles": 1, "goods_an_hour": 0, "goods_a_fall": 0, "cuts": [], "ready_at_step": 0, "refund": 0})
+			"tiles": 1, "goods_an_hour": 0, "goods_a_fall": 0, "cuts": [], "waits": false, "ready_at_step": 0, "refund": 0})
 	_say_event("belt_laid", {"belt": 1, "from": 2, "to": 1, "goods": "sulphur", "x": 1, "y": 1, "metal": 1, "ready_at_step": 0})
 	_look()
 	await tree.process_frame

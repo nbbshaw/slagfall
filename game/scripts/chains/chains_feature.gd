@@ -2,7 +2,7 @@ class_name ChainsFeature
 extends PlacingFeature
 ## Deposits, belts and what drills and workshops are doing. A belt is laid by dragging from the
 ## building that makes something to where it should go, and bent by dragging its middle. Two
-## taps do the same as a drag. The simulation finds the route and says what it costs.
+## taps do the same as a drag. One that lies there already moves in the same way. The simulation finds the route and says what it costs.
 
 const PANEL := preload("res://scenes/chains/belt_panel.tscn")
 ## How close a finger must be to a belt or the edge of a building to take hold, in layout units.
@@ -32,6 +32,8 @@ var _from := 0
 ## `spot` is the planned route once it has an end, with its `to` and `bend`.
 var _plan: BeltShape
 var _dragging := Drag.NOTHING
+## The belt that the plan would move, or 0.
+var _old_way := 0
 
 ## The chosen belt, or 0.
 var _chosen := 0
@@ -183,7 +185,7 @@ func words_at(kind: String, at: Vector2i) -> String:
 	if is_placing() and not spot.is_empty():
 		var bent := _route(spot.to, at)
 		if bent.refused != null:
-			return refusal(bent.refused)
+			return _why_not(bent)
 		return tr("chains.bend_here").format({"metal": bent.metal})
 	return ""
 
@@ -199,13 +201,17 @@ func show_event(event: Dictionary) -> void:
 			if is_placing() and not spot.is_empty() and event.from == _from and event.to == spot.to:
 				# Later, because the snapshot does not have it yet.
 				_go_on_from.call_deferred(event.to)
-			notice_wanted.emit(tr("chains.laid").format({"metal": event.metal}))
+			notice_wanted.emit(tr("chains.laid_later" if _snapshot.phase == "salvage" else "chains.laid").format({"metal": event.metal}))
 		"belt_first_set":
 			var belt := _belt(event.belt)
 			if not belt.is_empty():
 				var key := "chains.now_shared" if not event.on else "chains.first_later" if belt.ready_at_step > event.step else "chains.now_first.pad" if belt.to == null else "chains.now_first"
 				notice_wanted.emit(tr(key).format({"goods": ChainWords.goods(belt.goods),
 						"name": "" if belt.to == null else _name_of(belt.to)}))
+		"belt_moved":
+			if is_placing() and not spot.is_empty() and spot.moves == event.belt:
+				orders.clear.call_deferred()
+			notice_wanted.emit(tr("chains.moved_later") if _snapshot.phase == "salvage" else tr("chains.moved_free" if event.metal == 0 else "chains.moved").format({"metal": event.metal}))
 		"belt_removed":
 			if event.belt == _taken_up:
 				notice_wanted.emit(tr("chains.taken_up").format({"metal": event.metal}))
@@ -307,10 +313,33 @@ func _takes_drag(from: Vector2) -> bool:
 		if _building_under(from) != _from:
 			_dragging = Drag.MIDDLE
 			return true
+	if _takes_hold_of_belt(from):
+		return true
 	var building := _building_under(from)
 	if building == 0 or not _start_at(building):
 		return false
 	_dragging = Drag.END
+	return true
+
+
+## A belt that lies there can be bent without choosing its ends again. Beside a building the finger means
+## whichever is nearer, or nobody could take hold of a short one.
+func _takes_hold_of_belt(from: Vector2) -> bool:
+	if not _can_wait_and_move():
+		return false
+	var nearest := 0
+	var least := minf(GRIP, _nearest_building(from)[1])
+	for id in _belts:
+		var distance := _belts[id].distance_on_screen(from, camera)
+		if distance < least:
+			least = distance
+			nearest = id
+	var belt := _belt(nearest)
+	# One that left another belt has no start of its own to move.
+	if belt.is_empty() or belt.has("split") or not _start_at(belt.from):
+		return false
+	_plan_to(belt.to, Ground.to_units(camera.ground_at(from)))
+	_dragging = Drag.MIDDLE
 	return true
 
 
@@ -375,8 +404,23 @@ func _is_same(one: Dictionary, other: Dictionary) -> bool:
 
 
 func _draw_spot() -> void:
-	_draw_line(spot.route, tr("chains.price").format({"metal": spot.metal}) if spot.refused == null
-			else tr("chains.map.not_possible"))
+	var words := tr("chains.price").format({"metal": spot.metal})
+	if spot.refused != null:
+		words = tr("chains.map.not_possible")
+	elif spot.refund > 0:
+		words = tr("chains.gives_back").format({"metal": spot.refund})
+	elif spot.metal == 0 and spot.moves != null:
+		words = tr("chains.free")
+	_draw_line(spot.route, words)
+
+
+## Why the planned belt can't be laid. For one that would move, the usual reason tells too little.
+func _why_not(route: Dictionary) -> String:
+	if route.refused == "not_now" and route.moves != null and _may_lay():
+		return tr("chains.moves_in_calm")
+	if route.refused == "same_belt" and route.moves == null:
+		return tr("chains.joined_already")
+	return refusal(route.refused)
 
 
 func _draw_line(route: Array, words: String) -> void:
@@ -385,12 +429,23 @@ func _draw_line(route: Array, words: String) -> void:
 		add_child(_plan)
 	_plan.show_route(route)
 	_plan.label.text = words
+	_mark_old_way()
 
 
 func _remove_preview() -> void:
 	if _plan != null:
 		_plan.queue_free()
 		_plan = null
+	_mark_old_way()
+
+
+## So that the plan stands out from the belt that it would move.
+func _mark_old_way() -> void:
+	var moves: Variant = spot.get("moves") if _plan != null else null
+	var old_way: int = 0 if moves == null else moves
+	if old_way != _old_way:
+		_old_way = old_way
+		_show_belts()
 
 
 func _confirm_if_meant() -> void:
@@ -402,7 +457,7 @@ func _confirm() -> void:
 	if spot.is_empty():
 		return
 	if spot.refused != null:
-		notice_wanted.emit(refusal(spot.refused))
+		notice_wanted.emit(_why_not(spot))
 		return
 	var order := {"type": "lay_belt", "from": _from, "to": spot.to}
 	if spot.bend != null:
@@ -552,8 +607,8 @@ func _show_panel() -> void:
 		var words := _how_to_go_on()
 		if not spot.is_empty():
 			words = tr("chains.planned").format({"goods": ChainWords.goods(_work(_from).makes),
-					"to": ChainWords.end(spot.to, _name_of)}) if spot.refused == null else refusal(spot.refused)
-		_panel.show_plan(words, spot.get("metal", 0), not spot.is_empty() and spot.refused == null)
+					"to": ChainWords.end(spot.to, _name_of)}) if spot.refused == null else _why_not(spot)
+		_panel.show_plan(words, spot.get("metal", 0), not spot.is_empty() and spot.refused == null, spot.get("moves") != null)
 	elif not belt.is_empty() and _to_mend == 0:
 		_panel.show_belt(belt, tr("chains.belt.short").format({"goods": ChainWords.goods(belt.goods)}) + " "
 				+ ChainWords.belt_state(belt, _snapshot.step, _steps_per_second), _asks, _can_be_first(belt))
@@ -593,6 +648,7 @@ func _show_belts() -> void:
 		var shape := _belts[one.id]
 		shape.show_route(one.route)
 		shape.show_cuts(one.cuts)
+		shape.show_waiting(one.waits, one.id == _old_way)
 		var steps_left: int = one.ready_at_step - _snapshot.step
 		shape.label.text = ChainWords.brings(one)
 		if one.get("slowest", false):
@@ -601,8 +657,12 @@ func _show_belts() -> void:
 		shape.label.gives_way = one.cuts.is_empty() and steps_left <= 0
 		if not one.cuts.is_empty():
 			shape.label.text = tr("chains.map.cut")
+		elif one.waits:
+			shape.label.text = tr("chains.map.waits")
 		elif steps_left > 0:
 			shape.label.text = tr("screen.map.ready_in").format({"seconds": ceili(float(steps_left) / _steps_per_second)})
+		if one.id == _old_way:
+			shape.label.text = ""
 	for id: int in _belts.keys():
 		if id not in laid:
 			_belts[id].queue_free()
@@ -684,6 +744,11 @@ func _show_rings() -> void:
 
 ## The building at a place on the screen, or 0.
 func _building_under(place: Vector2) -> int:
+	return _nearest_building(place)[0]
+
+
+## Its id and how far its edge is, less than 0 on the building itself. With none in reach, 0 and `GRIP`.
+func _nearest_building(place: Vector2) -> Array:
 	var nearest := 0
 	var least := GRIP
 	for one: Dictionary in _snapshot.buildings.placed:
@@ -695,7 +760,7 @@ func _building_under(place: Vector2) -> int:
 		if distance < least:
 			least = distance
 			nearest = one.id
-	return nearest
+	return [nearest, least]
 
 
 func _ends(building: int) -> Array:
@@ -704,7 +769,12 @@ func _ends(building: int) -> Array:
 
 
 func _may_lay() -> bool:
-	return _snapshot.outcome == null and _snapshot.phase in ["calm", "warning"]
+	return _snapshot.outcome == null and (_snapshot.phase in ["calm", "warning"]
+			or _can_wait_and_move() and _snapshot.phase == "salvage" and _snapshot.fall < _snapshot.last_fall)
+
+
+func _can_wait_and_move() -> bool:
+	return _snapshot.chains.get("wait_and_move", false)
 
 
 func _about(belt: Dictionary) -> String:

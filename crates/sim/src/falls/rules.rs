@@ -48,7 +48,7 @@ impl FallRules {
         if self.danger_slag == 0 {
             return slag;
         }
-        // Danger brings no new zones, so it stops where they can hold no more.
+        // An ordinary fall gets no new zones, so it stops where they can hold no more.
         slag.max((slag + self.danger_slag).min(self.zones_in(fall) * self.largest_size))
     }
 }
