@@ -67,6 +67,11 @@ impl Sim {
         }));
     }
 
+    pub(crate) fn question_is_open(&self) -> bool {
+        let state = self.questions.as_ref();
+        state.is_some_and(|state| state.open.is_some())
+    }
+
     /// The prize pays for a shield, so a fall must still come after the last one that counts.
     /// Once this holds, only the player can change it, by calling the proving fall.
     fn audit_can_pay(&self) -> bool {

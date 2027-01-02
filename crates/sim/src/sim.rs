@@ -30,6 +30,7 @@ use crate::salvage::Salvage;
 use crate::scouting::{Scouting, ground_to_scout};
 use crate::shields::{Shield, starting_shields};
 use crate::stages::{StageOrder, Stages};
+use crate::trainings::Trainings;
 use crate::trucks::Trucks;
 use crate::upgrades::Upgrades;
 use crate::walls::Walls;
@@ -117,6 +118,8 @@ pub struct Sim {
     pub(crate) guns: Option<Guns>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) fighters: Option<Fighters>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) trainings: Option<Trainings>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -161,6 +164,7 @@ impl Sim {
             loads: empty_loads(&rules),
             guns: Guns::new(&rules),
             fighters: None,
+            trainings: Trainings::new(&rules),
             pad,
             ways,
             to_scout: ground_to_scout(home),
@@ -273,6 +277,7 @@ impl Sim {
             Order::Loss(ref order) => self.order_loss(order),
             Order::Hiring(ref order) => self.order_hiring(order),
             Order::Fighters(ref order) => self.order_fighters(order),
+            Order::Trainings(ref order) => self.order_training(order),
         }
     }
 
@@ -290,6 +295,7 @@ impl Sim {
         // The order of these is part of the rules: changing it changes results.
         let before: Vec<Point> = self.crews.iter().map(|crew| crew.at).collect();
         self.move_crews();
+        self.follow_rally();
         self.carry_crews();
         self.fighters_act();
         self.shields_ready();
@@ -305,6 +311,7 @@ impl Sim {
         self.zones_become_exact();
         // After cooling, so that a pile found now holds what the player is told.
         self.look_around(&before);
+        self.evacuate();
         self.stop_watcher();
         self.follow_stages();
         self.enemies_act();
@@ -407,6 +414,7 @@ impl Sim {
             waves: self.waves_view(),
             hiring: self.hiring_view(),
             fighters: self.fighters_view(),
+            trainings: self.trainings_view(),
         }
     }
 

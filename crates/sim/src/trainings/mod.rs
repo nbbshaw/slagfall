@@ -1,0 +1,490 @@
+//! Trainings: what the governor learns during a run, and keeps until it ends. The player buys
+//! them one at a time, each from a card that a calm brings.
+
+mod messages;
+mod rules;
+
+use serde::{Deserialize, Serialize};
+
+pub use messages::{Pay, RallyView, Training, TrainingEvent, TrainingOrder, TrainingsView};
+pub use rules::{DrillRules, GoodsPrice, RallyRules, TrainingRules};
+
+use crate::crews::Task;
+use crate::point::Point;
+use crate::random::Random;
+use crate::save::{ensure, is_on_map};
+use crate::sim::Sim;
+use crate::{EventKind, Phase, RefusedReason, Rules, STEPS_PER_SECOND};
+
+/// Raise this when what a save holds of this feature changes shape.
+pub(crate) const VERSION: u32 = 1;
+
+/// Sixteen directions, each 256 long.
+const DIRECTIONS: [(i32, i32); 16] = [
+    (256, 0),
+    (237, 98),
+    (181, 181),
+    (98, 237),
+    (0, 256),
+    (-98, 237),
+    (-181, 181),
+    (-237, 98),
+    (-256, 0),
+    (-237, -98),
+    (-181, -181),
+    (-98, -237),
+    (0, -256),
+    (98, -237),
+    (181, -181),
+    (237, -98),
+];
+
+/// How far apart the rings are in which a crew looks for a way out.
+const RING: i32 = 128;
+
+/// How many more rings it looks at after the first with a place to go, in case the way there is
+/// a detour.
+const MORE_RINGS: i32 = 4;
+
+/// `None` in [`Sim`] while the feature is off.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Trainings {
+    /// In the order they were bought.
+    taken: Vec<Training>,
+    /// What the player can choose from in this calm.
+    card: Vec<Training>,
+    rally: Option<Rally>,
+    /// Since the last calm began.
+    rally_used: bool,
+    drill_used: bool,
+}
+
+/// From the call until crews have caught their breath.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Rally {
+    /// The last step on which crews are fast.
+    ends_on_step: u32,
+    /// The last step on which they stand still.
+    rested_on_step: u32,
+}
+
+impl Trainings {
+    pub(crate) fn new(rules: &Rules) -> Option<Self> {
+        rules.trainings.as_ref().map(|_| Self::default())
+    }
+}
+
+/// Buying one.
+impl Sim {
+    /// As a calm begins. A calm brings one new choice, so there is no card beside a question.
+    pub(crate) fn offer_training(&mut self) {
+        let asked = self.question_is_open();
+        let (seed, fall) = (self.seed, self.clock.fall);
+        let rough = self.rules.falls.rough.as_ref();
+        let (Some(rules), Some(all)) = (&self.rules.trainings, &mut self.trainings) else {
+            return;
+        };
+        (all.rally_used, all.drill_used) = (false, false);
+        all.card.clear();
+        if asked || fall < rules.first_card_fall || all.taken.len() >= rules.most() {
+            return;
+        }
+        let mut card = Training::ALL.to_vec();
+        card.retain(|&one| rules.has(one, rough) && !all.taken.contains(&one));
+        Random::for_trainings(seed, fall).shuffle(&mut card);
+        card.truncate(rules.choices as usize);
+        card.sort_unstable();
+        if card.is_empty() {
+            return;
+        }
+        all.card.clone_from(&card);
+        self.tell_training(TrainingEvent::TrainingOffered { card });
+    }
+
+    /// As the calm ends.
+    pub(crate) fn drop_training_card(&mut self) {
+        if let Some(all) = &mut self.trainings {
+            all.card.clear();
+        }
+    }
+
+    pub(crate) fn order_training(&mut self, order: &TrainingOrder) -> Result<(), RefusedReason> {
+        match *order {
+            TrainingOrder::Train { training, pay } => self.train(training, pay),
+            TrainingOrder::Rally => self.rally(),
+        }
+    }
+
+    fn train(&mut self, training: Training, pay: Pay) -> Result<(), RefusedReason> {
+        let (Some(rules), Some(all)) = (&self.rules.trainings, &self.trainings) else {
+            return Err(RefusedReason::SwitchedOff);
+        };
+        if self.clock.phase != Phase::Calm {
+            return Err(RefusedReason::NotCalm);
+        }
+        let Some(&rare_metal) = rules.rare_metal.get(all.taken.len()) else {
+            return Err(RefusedReason::TooManyTrainings);
+        };
+        if !all.card.contains(&training) {
+            return Err(RefusedReason::NotOnCard);
+        }
+        let goods = match pay {
+            Pay::Metal => None,
+            Pay::Goods => {
+                let price = rules.instead_of_metal.clone();
+                Some(price.ok_or(RefusedReason::WrongGoods)?)
+            }
+        };
+        let metal = if goods.is_some() { 0 } else { rules.metal };
+        if self.salvage.metal < metal {
+            return Err(RefusedReason::NotEnoughMetal);
+        }
+        if self.salvage.rare_metal < rare_metal {
+            return Err(RefusedReason::NotEnoughRareMetal);
+        }
+        // Last, because it takes the goods if there are enough.
+        if let Some(GoodsPrice { goods, count }) = &goods
+            && !self.take_goods(None, goods, *count)
+        {
+            return Err(RefusedReason::NotEnoughGoods);
+        }
+        self.salvage.metal -= metal;
+        self.salvage.rare_metal -= rare_metal;
+        if let Some(all) = &mut self.trainings {
+            all.taken.push(training);
+            all.card.clear();
+        }
+        let Point { x, y } = self.pad.at;
+        self.tell_training(TrainingEvent::Trained {
+            training,
+            x,
+            y,
+            metal,
+            rare_metal,
+            goods,
+        });
+        // The player may have just spent what a treatment would have cost.
+        self.rescue_if_stuck();
+        Ok(())
+    }
+
+    fn has_taken(&self, training: Training) -> bool {
+        let all = self.trainings.as_ref();
+        all.is_some_and(|all| all.taken.contains(&training))
+    }
+
+    fn tell_training(&mut self, event: TrainingEvent) {
+        self.say(EventKind::Trainings(event));
+    }
+}
+
+/// Rally. Crews on foot walk faster, and then not at all for a moment. Work goes on as usual.
+impl Sim {
+    fn rally(&mut self) -> Result<(), RefusedReason> {
+        self.can_rally()?;
+        let (Some(rules), Some(all)) = (self.rally_rules(), &self.trainings) else {
+            return Err(RefusedReason::SwitchedOff);
+        };
+        let ends_on_step = self.clock.step + rules.seconds * STEPS_PER_SECOND;
+        let rally = Rally {
+            ends_on_step,
+            rested_on_step: ends_on_step + rules.rest_seconds * STEPS_PER_SECOND,
+        };
+        self.trainings = Some(Trainings {
+            rally: Some(rally),
+            rally_used: true,
+            ..all.clone()
+        });
+        let Point { x, y } = self.pad.at;
+        self.tell_training(TrainingEvent::Rallied {
+            x,
+            y,
+            ends_at_step: rally.ends_on_step,
+            rested_at_step: rally.rested_on_step,
+        });
+        self.pace_changes();
+        Ok(())
+    }
+
+    fn can_rally(&self) -> Result<(), RefusedReason> {
+        let all = self.trainings.as_ref().ok_or(RefusedReason::SwitchedOff)?;
+        if !self.has_taken(Training::Rally) {
+            return Err(RefusedReason::NotTrained);
+        }
+        if self.clock.phase == Phase::Calm {
+            return Err(RefusedReason::NoRallyInCalm);
+        }
+        if all.rally_used || all.rally.is_some() {
+            return Err(RefusedReason::AlreadyRallied);
+        }
+        if self.crews.iter().all(|crew| crew.health == 0) {
+            return Err(RefusedReason::CrewDown);
+        }
+        Ok(())
+    }
+
+    fn rally_rules(&self) -> Option<&RallyRules> {
+        self.rules.trainings.as_ref()?.rally.as_ref()
+    }
+
+    /// Goes right after crews have walked, so that a whole step counts at the pace it began with.
+    pub(crate) fn follow_rally(&mut self) {
+        let Some(Trainings {
+            rally: Some(rally), ..
+        }) = self.trainings
+        else {
+            return;
+        };
+        let step = self.clock.step;
+        if step == rally.ends_on_step {
+            self.tell_training(TrainingEvent::RallyOver {
+                rested_at_step: rally.rested_on_step,
+            });
+        }
+        if step == rally.rested_on_step {
+            if let Some(all) = &mut self.trainings {
+                all.rally = None;
+            }
+            self.tell_training(TrainingEvent::CrewsRested);
+        }
+        if step == rally.ends_on_step || step == rally.rested_on_step {
+            self.pace_changes();
+        }
+    }
+
+    /// Where a crew is follows from where it set off and its pace, so it sets off again with each
+    /// new one.
+    fn pace_changes(&mut self) {
+        for index in 0..self.crews.len() {
+            self.find_new_way(index);
+        }
+    }
+
+    /// The rally and its rules, if it changes how this crew walks. Not for one that drives.
+    fn rally_of(&self, index: usize) -> Option<(Rally, &RallyRules)> {
+        let rally = self.trainings.as_ref()?.rally?;
+        let drives = self.driver_rules(self.crews[index].id).is_some();
+        (!drives).then_some((rally, self.rally_rules()?))
+    }
+
+    /// How far this crew gets in a second on open ground, at this moment.
+    pub(crate) fn speed_now(&self, index: usize) -> i64 {
+        let speed = self.loaded_speed(index);
+        match self.rally_of(index) {
+            None => speed,
+            Some((rally, rules)) if self.clock.step <= rally.ends_on_step => {
+                speed * i64::from(rules.speed_percent) / 100
+            }
+            Some(_) => 0,
+        }
+    }
+
+    /// For how many steps from now this crew is fast, and then for how many it stands still.
+    fn rally_left(&self, index: usize) -> (u32, u32, i64) {
+        let speed = self.loaded_speed(index);
+        let Some((rally, rules)) = self.rally_of(index) else {
+            return (0, 0, speed);
+        };
+        let fast = rally.ends_on_step.saturating_sub(self.clock.step);
+        let still = rally.rested_on_step - self.clock.step - fast;
+        (fast, still, speed * i64::from(rules.speed_percent) / 100)
+    }
+
+    /// How many steps this crew needs for a way as long as this over open ground, if it sets off
+    /// now.
+    pub(crate) fn steps_for(&self, index: usize, length: i64) -> u32 {
+        let (fast, still, fast_speed) = self.rally_left(index);
+        let per_second = i64::from(STEPS_PER_SECOND);
+        // In tenths, so that one step at a speed is as much as the speed itself.
+        let length = length * per_second;
+        let run = fast_speed * i64::from(fast);
+        let steps = if length <= run {
+            (length + fast_speed - 1) / fast_speed
+        } else {
+            let speed = self.loaded_speed(index);
+            i64::from(fast + still) + (length - run + speed - 1) / speed
+        };
+        u32::try_from(steps).unwrap_or(u32::MAX)
+    }
+
+    /// The other way round: how far it gets in this many steps.
+    pub(crate) fn length_in(&self, index: usize, steps: u32) -> i64 {
+        let (fast, still, fast_speed) = self.rally_left(index);
+        let run = steps.min(fast);
+        let walk = steps.saturating_sub(fast + still);
+        let speed = self.loaded_speed(index);
+        (fast_speed * i64::from(run) + speed * i64::from(walk)) / i64::from(STEPS_PER_SECOND)
+    }
+}
+
+/// The evacuation drill. It knows no more than the player: where the exact zone is, when its
+/// slag lands, and the likely size.
+impl Sim {
+    /// Goes after crews have looked around, and before anything lands.
+    pub(crate) fn evacuate(&mut self) {
+        let used = self.trainings.as_ref().is_none_or(|all| all.drill_used);
+        if used || !self.has_taken(Training::EvacuationDrill) {
+            return;
+        }
+        let drill = self.rules.trainings.as_ref();
+        let Some(drill) = drill.and_then(|rules| rules.evacuation_drill.as_ref()) else {
+            return;
+        };
+        let left = drill.seconds_before * STEPS_PER_SECOND;
+        let lands = Some(self.clock.step + left);
+        let known = |index: &usize| {
+            let zone = &self.zones[*index];
+            self.is_shown(zone) && self.known_landing(zone) == lands
+        };
+        // Two can land on the same step.
+        let zones: Vec<usize> = (0..self.zones.len()).filter(known).collect();
+        for zone in zones {
+            let id = self.zones[zone].id;
+            for crew in 0..self.crews.len() {
+                if !self.must_leave(crew, zone, left) {
+                    continue;
+                }
+                if let Some(to) = self.way_out(crew) {
+                    self.leave_zone(crew, id, to);
+                }
+            }
+        }
+    }
+
+    /// Whether this crew is where slag of the zone could hurt it, and still will be as it lands.
+    fn must_leave(&self, index: usize, zone: usize, left: u32) -> bool {
+        let crew = &self.crews[index];
+        // As with slag that comes to light ahead of a crew, these go on: standing in the open
+        // could be worse.
+        let goes_on = matches!(crew.task, Task::Shelter | Task::Carry { .. });
+        if crew.health == 0 || goes_on || self.site_around(crew).is_some() {
+            return false;
+        }
+        let in_danger =
+            |at: Point| self.reaches(&self.zones[zone], at, 0) && self.shield_over(at).is_none();
+        in_danger(crew.at) && in_danger(self.place_after(index, left))
+    }
+
+    /// The place outside every zone that the player knows exactly, to which this crew gets
+    /// first.
+    fn way_out(&self, index: usize) -> Option<Point> {
+        let from = self.crews[index].at;
+        let exact = self.zones.iter();
+        let exact: Vec<_> = exact
+            .filter(|zone| self.is_shown(zone) && !self.is_rough(zone))
+            .collect();
+        // A little further than needed, because places are rounded.
+        let is_safe = |at: Point| exact.iter().all(|zone| !self.reaches(zone, at, 16));
+        let mut best: Option<(u32, Point)> = None;
+        let mut last_ring = crate::MAP_SIZE / RING;
+        let mut ring = 1;
+        while ring <= last_ring {
+            let places = DIRECTIONS.iter().map(|(x, y)| Point {
+                x: from.x + x * ring * RING / 256,
+                y: from.y + y * ring * RING / 256,
+            });
+            let ways = places
+                .filter(|&at| is_on_map(at) && is_safe(at))
+                .filter_map(|at| Some((self.steps_to_walk(index, from, at)?, at)));
+            if let Some(found) = ways.min_by_key(|&(steps, _)| steps) {
+                if best.is_none() {
+                    last_ring = last_ring.min(ring + MORE_RINGS);
+                }
+                if best.is_none_or(|(steps, _)| found.0 < steps) {
+                    best = Some(found);
+                }
+            }
+            ring += 1;
+        }
+        best.map(|(_, at)| at)
+    }
+
+    /// The crew drops what it is doing, and does not go back.
+    fn leave_zone(&mut self, index: usize, zone: u32, to: Point) {
+        if !self.send_crew(index, Task::Move, to) {
+            return;
+        }
+        if let Some(all) = &mut self.trainings {
+            all.drill_used = true;
+        }
+        let crew = self.crews[index].id;
+        // It must not stop for slag that has just come to light.
+        self.walk_on(crew);
+        self.crew_leaves_post(crew);
+        let Point { x, y } = to;
+        self.tell_training(TrainingEvent::CrewEvacuated { crew, zone, x, y });
+    }
+}
+
+/// The snapshot and saves.
+impl Sim {
+    pub(crate) fn trainings_view(&self) -> Option<TrainingsView> {
+        let (rules, all) = (self.rules.trainings.as_ref()?, self.trainings.as_ref()?);
+        let has_goods = self.rules.chains.is_some();
+        let rally = self.has_taken(Training::Rally).then(|| RallyView {
+            ready: self.clock.outcome.is_none() && self.can_rally().is_ok(),
+            ends_at_step: (all.rally)
+                .map(|rally| rally.ends_on_step)
+                .filter(|&ends| ends > self.clock.step),
+            rested_at_step: all.rally.map(|rally| rally.rested_on_step),
+        });
+        Some(TrainingsView {
+            card: all.card.clone(),
+            taken: all.taken.clone(),
+            most: rules.most() as u32,
+            metal_cost: rules.metal,
+            rare_metal_cost: rules.rare_metal.get(all.taken.len()).copied(),
+            instead_of_metal: rules.instead_of_metal.clone().filter(|_| has_goods),
+            rally,
+            drill_ready: self
+                .has_taken(Training::EvacuationDrill)
+                .then_some(!all.drill_used),
+        })
+    }
+
+    pub(crate) fn check_saved_trainings(&self) -> Result<(), String> {
+        let (Some(rules), Some(all)) = (&self.rules.trainings, &self.trainings) else {
+            return ensure(
+                self.rules.trainings.is_none() && self.trainings.is_none(),
+                "trainings without rules",
+            );
+        };
+        let rough = self.rules.falls.rough.as_ref();
+        let listed: Vec<Training> = all.taken.iter().chain(&all.card).copied().collect();
+        let fits = |(index, one): (usize, &Training)| {
+            rules.has(*one, rough) && !listed[..index].contains(one)
+        };
+        let calm = self.clock.phase == Phase::Calm;
+        ensure(
+            all.taken.len() <= rules.most()
+                && listed.iter().enumerate().all(fits)
+                && (all.card.is_empty()
+                    || calm
+                        && self.clock.fall >= rules.first_card_fall
+                        && all.taken.len() < rules.most()),
+            "the trainings",
+        )?;
+        let rallied = all.rally_used || all.rally.is_some();
+        ensure(
+            (!rallied || self.has_taken(Training::Rally))
+                && (!all.drill_used || self.has_taken(Training::EvacuationDrill))
+                && !(calm && (all.rally_used || all.drill_used)),
+            "a training that was used",
+        )?;
+        let (Some(rally), Some(rules)) = (all.rally, &rules.rally) else {
+            return Ok(());
+        };
+        let step = self.clock.step;
+        let whole = (rules.seconds + rules.rest_seconds) * STEPS_PER_SECOND;
+        ensure(
+            (step + 1..=step + whole).contains(&rally.rested_on_step)
+                && rally
+                    .rested_on_step
+                    .checked_sub(rules.rest_seconds * STEPS_PER_SECOND)
+                    == Some(rally.ends_on_step),
+            "a rally",
+        )
+    }
+}

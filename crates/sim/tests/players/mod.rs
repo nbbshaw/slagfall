@@ -9,9 +9,9 @@ use defend::Defend;
 use slagfall_planet::Region;
 use slagfall_sim::{
     BuildingOrder, Command, Cover, CrewView, Event, EventKind, FallKind, FetchingOrder,
-    FighterEvent, FighterOrder, HiringOrder, LossEvent, Order, Outcome, Phase, PileView, Rules,
-    ShieldView, Sim, Snapshot, TaskKind, UpgradeOrder, UpgradeTarget, WaveEvent, WeatherEffect,
-    ZoneView,
+    FighterEvent, FighterOrder, HiringOrder, LossEvent, Order, Outcome, Pay, Phase, PileView,
+    Rules, ShieldView, Sim, Snapshot, TaskKind, TrainingEvent, TrainingOrder, UpgradeOrder,
+    UpgradeTarget, WaveEvent, WeatherEffect, ZoneView,
 };
 
 /// When a player sends crews to the shelter. Sizes are the smallest forecast size that counts.
@@ -75,6 +75,8 @@ pub struct Plan {
     pub minds_weather: bool,
     pub fights: Fight,
     pub defends: Defend,
+    /// Buys each training it can, rallies as the salvage begins, and leaves the drill to itself.
+    pub trains: bool,
     /// The most fighters it has, the free one included. With 0 it never gives one an order.
     pub fighters: usize,
 }
@@ -96,6 +98,7 @@ impl Plan {
         minds_weather: false,
         fights: Fight::Never,
         defends: Defend::NOTHING,
+        trains: false,
         fighters: 0,
     };
     /// Shelters for every fall, then repairs and gathers.
@@ -114,6 +117,7 @@ impl Plan {
         minds_weather: true,
         fights: Fight::All,
         defends: Defend::BOTH,
+        trains: true,
         fighters: 2,
     };
     /// The same as careful, but shelters only a crew that a forecast piece could hurt.
@@ -262,6 +266,10 @@ pub struct Run {
     pub fighters: u32,
     pub fighters_lost: u32,
     pub fighter_orders: u32,
+    /// How many trainings it bought, and how often a rally or the drill was used.
+    pub trainings: u32,
+    pub rallies: u32,
+    pub drills: u32,
     pub waves: u32,
     /// Metal gathered, spent or not.
     pub metal: u32,
@@ -328,6 +336,9 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
         fighters: 0,
         fighters_lost: 0,
         fighter_orders: 0,
+        trainings: 0,
+        rallies: 0,
+        drills: 0,
         waves: 0,
         metal: 0,
         crew_fights: 0,
@@ -373,6 +384,8 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
                 Order::Hiring(HiringOrder::HireCrew) => Some(&mut run.hired),
                 Order::Fighters(FighterOrder::BuyFighter) => Some(&mut run.fighters),
                 Order::Fighters(_) => Some(&mut run.fighter_orders),
+                Order::Trainings(TrainingOrder::Train { .. }) => Some(&mut run.trainings),
+                Order::Trainings(TrainingOrder::Rally) => Some(&mut run.rallies),
                 _ => None,
             };
             let events = sim.command(&Command { step, order });
@@ -479,6 +492,7 @@ fn count(event: &Event, run: &mut Run) {
         EventKind::Loss(LossEvent::PersonDied { .. }) => run.deaths += 1,
         EventKind::MetalGathered { metal, .. } => run.metal += metal,
         EventKind::Fighters(FighterEvent::FighterLost { .. }) => run.fighters_lost += 1,
+        EventKind::Trainings(TrainingEvent::CrewEvacuated { .. }) => run.drills += 1,
         EventKind::Waves(WaveEvent::WaveStarted { .. }) => run.waves += 1,
         EventKind::Waves(WaveEvent::EnemyHitPad { damage, .. }) => {
             harm.pad_damage += damage;
@@ -830,6 +844,22 @@ fn hires(plan: Plan, now: &Snapshot) -> Vec<Order> {
     orders
 }
 
+/// The first training on the card, as soon as it can be paid for, and a rally for the race to
+/// the slag.
+fn training(now: &Snapshot) -> Option<Order> {
+    let all = now.trainings.as_ref()?;
+    let order = if now.phase == Phase::Salvage && all.rally.as_ref().is_some_and(|one| one.ready) {
+        TrainingOrder::Rally
+    } else {
+        let can_pay = now.metal >= all.metal_cost && now.rare_metal >= all.rare_metal_cost?;
+        TrainingOrder::Train {
+            training: *all.card.first().filter(|_| can_pay)?,
+            pay: Pay::Metal,
+        }
+    };
+    Some(Order::Trainings(order))
+}
+
 /// One more generator beside the pad, if shields lack power and it can be paid for.
 fn generator(now: &Snapshot, rules: &Rules) -> Option<Order> {
     let kind = &rules.power.as_ref()?.generators.first()?.building;
@@ -863,6 +893,9 @@ fn orders(plan: Plan, sim: &Sim, now: &Snapshot, rules: &Rules) -> Vec<Order> {
     let mut orders = hires(plan, now);
     if plan.powers {
         orders.extend(generator(now, rules));
+    }
+    if plan.trains {
+        orders.extend(training(now));
     }
     let can_build =
         now.metal >= now.shield_metal_cost && now.rare_metal >= now.shield_rare_metal_cost;

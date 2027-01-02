@@ -93,7 +93,7 @@ impl Sim {
     }
 
     /// A load changes only while a crew stands still, and getting out of a truck starts a new
-    /// walk, so this holds for a whole walk.
+    /// walk, so this holds for a whole walk. A rally comes on top: see [`Sim::speed_now`].
     pub(crate) fn loaded_speed(&self, index: usize) -> i64 {
         let speed = self.open_speed(index);
         let Some(carry) = self.carry_rules() else {
@@ -166,9 +166,7 @@ impl Sim {
         let route = self.route(self.crews[index].id, from, to)?;
         let starts = std::iter::once(from).chain(route.iter().map(|line| line.end));
         let length: i64 = starts.zip(&route).map(|(at, line)| line.cost(at)).sum();
-        let speed = self.loaded_speed(index);
-        let steps = (length * i64::from(STEPS_PER_SECOND) + speed - 1) / speed;
-        Some(u32::try_from(steps).unwrap_or(u32::MAX))
+        Some(self.steps_for(index, length))
     }
 
     /// Whether a crew at the pad can walk to a pile, work there for a second and be back before

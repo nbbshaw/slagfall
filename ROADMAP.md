@@ -27,6 +27,7 @@ Prove the risky technology first, then the fun, then the scale. Each milestone m
 - machines the player builds to fight, called guard rigs, so that crews can gather, build and repair
 - levels for the command outpost, each of which adds a crew of specialists and room for more rigs
 - weather that changes how a fall is played
+- trainings for the governor, bought during a run and lasting until it ends, so that each run grows its own strengths
 - upgrades for buildings and units, which show in their models
 - the people: homes, jobs, health and morale
 - special events, and the audit, a bet the player can take

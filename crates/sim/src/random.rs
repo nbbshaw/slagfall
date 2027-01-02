@@ -53,6 +53,11 @@ impl Random {
         Self::for_fall(seed ^ 0x6c65_6e67_7468_2121, 0)
     }
 
+    /// Which trainings are on the card of a calm. The constant does the same here.
+    pub(crate) fn for_trainings(seed: u64, fall: u32) -> Self {
+        Self::for_fall(seed ^ 0x7472_6169_6e69_6e67, fall)
+    }
+
     fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mut z = self.0;

@@ -24,6 +24,7 @@ use crate::questions::{QuestionEvent, QuestionOrder, QuestionsView};
 use crate::roads::{RoadEvent, RoadOrder, RoadsView};
 use crate::scouting::{ScoutingEvent, ScoutingView};
 use crate::stages::{StageEvent, StageOrder, StagesView};
+use crate::trainings::{TrainingEvent, TrainingOrder, TrainingsView};
 use crate::trucks::{TruckEvent, TruckOrder, TrucksView};
 use crate::upgrades::{UpgradeEvent, UpgradeOrder, UpgradesView};
 use crate::walls::{WallEvent, WallOrder, WallsView};
@@ -113,6 +114,8 @@ pub enum Order {
     Hiring(HiringOrder),
     #[serde(untagged)]
     Fighters(FighterOrder),
+    #[serde(untagged)]
+    Trainings(TrainingOrder),
 }
 
 /// One thing that happened, for the game to show or play a sound for.
@@ -344,6 +347,8 @@ pub enum EventKind {
     #[serde(untagged)]
     Fighters(FighterEvent),
     #[serde(untagged)]
+    Trainings(TrainingEvent),
+    #[serde(untagged)]
     Rough(RoughEvent),
 }
 
@@ -501,6 +506,17 @@ pub enum RefusedReason {
     NoSuchFighter,
     /// The command center has as many as it can lead, with those on order.
     TooManyFighters,
+    /// This training is not one the player can choose now.
+    NotOnCard,
+    /// The governor has as many trainings as fit in one run.
+    TooManyTrainings,
+    /// It takes a training that the governor does not have.
+    NotTrained,
+    /// Crews rally once a fall.
+    AlreadyRallied,
+    /// A rally is for the warning, the fall and the salvage.
+    NoRallyInCalm,
+    NotEnoughGoods,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -650,6 +666,9 @@ pub struct Snapshot {
     /// `None` while fighters are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fighters: Option<FightersView>,
+    /// `None` while trainings are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trainings: Option<TrainingsView>,
 }
 
 /// Harm done by slag of size 1. Size 2 does twice as much, and so on.

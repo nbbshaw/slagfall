@@ -17,10 +17,11 @@ use slagfall_sim::{
     GunEvent, GunKind, GunOrder, GunRules, HiringEvent, HiringOrder, HiringRules, HiveEvent,
     HiveOrder, HiveRules, HiveView, HomeReason, Land, LearningRules, LengthRules, LossEvent,
     LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, MapRules, NestRules,
-    Order, Outcome, PeopleRules, Phase, PowderRules, PowerEvent, PowerRules, Price, ProvingReason,
-    Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent,
-    RoadOrder, RoadRules, RoughEvent, RoughRules, Rules, ScoutingEvent, ScoutingRules, ShapeEvent,
-    ShapeRules, Sim, SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules, TaskKind,
+    Order, Outcome, Pay, PeopleRules, Phase, PowderRules, PowerEvent, PowerRules, Price,
+    ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason,
+    RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent, RoughRules, Rules, ScoutingEvent,
+    ScoutingRules, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot, StageEvent,
+    StageOrder, StageRules, TaskKind, Training, TrainingEvent, TrainingOrder, TrainingRules,
     TruckEvent, TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget,
     WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent,
     WeatherKind, WeatherRules, WorkView, ZoneView,
@@ -37,6 +38,8 @@ const RUNS_WITH_CHARGES: u64 = 12;
 const RUNS_WITH_LOADS: u64 = 8;
 /// The same for fighters, always with waves.
 const RUNS_WITH_FIGHTERS: u64 = 8;
+/// The same for trainings, always with zones that start out rough.
+const RUNS_WITH_TRAININGS: u64 = 8;
 const HIVE_RUNS: u64 = 12;
 
 /// SplitMix64. The simulation keeps its own to itself.
@@ -217,6 +220,23 @@ impl Random {
                 let nest = self.id(nests.map(|nest| nest.id));
                 HiveOrder::BreakNest { crew, nest }
             }),
+            _ if now.trainings.is_some() && self.one_in(8) => {
+                let training = if self.one_in(2) {
+                    Training::Rally
+                } else {
+                    Training::EvacuationDrill
+                };
+                let pay = if self.one_in(3) {
+                    Pay::Goods
+                } else {
+                    Pay::Metal
+                };
+                Order::Trainings(if self.one_in(2) {
+                    TrainingOrder::Train { training, pay }
+                } else {
+                    TrainingOrder::Rally
+                })
+            }
             _ if now.trucks.is_some() && self.one_in(5) => {
                 // Drawn only here, so that runs without trucks stay as they were.
                 let placed = now.trucks.iter().flat_map(|all| &all.placed);
@@ -456,6 +476,11 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
                 metal: paid,
                 rare_metal,
                 ..
+            })
+            | EventKind::Trainings(TrainingEvent::Trained {
+                metal: paid,
+                rare_metal,
+                ..
             }) => {
                 metal -= paid;
                 rare -= rare_metal;
@@ -598,6 +623,9 @@ struct Reached {
     fighters_saved: u32,
     fighters_mended: u32,
     fighters_sent_home: u32,
+    trained: u32,
+    rallies_over: u32,
+    crews_evacuated: u32,
 }
 
 /// The shipped ones, switched on, with a stake that random orders can pay. They hardly ever
@@ -821,6 +849,17 @@ fn with_fighters(mut rules: Rules) -> Rules {
     fighters.reach = 1_500;
     fighters.goes_home_under = 40;
     rules.fighters = Some(fighters);
+    rules
+}
+
+/// Cheap ones from the second fall on.
+fn with_trainings(mut rules: Rules) -> Rules {
+    let text = content("trainings").replacen("\"on\": false,", "", 1);
+    let mut trainings: TrainingRules = serde_json::from_str(&text).unwrap();
+    trainings.metal = 5;
+    trainings.rare_metal = vec![0, 1];
+    trainings.instead_of_metal.as_mut().unwrap().count = 1;
+    rules.trainings = Some(trainings);
     rules
 }
 
@@ -1861,6 +1900,12 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 } => reached.fighters_sent_home += 1,
                 _ => {}
             },
+            EventKind::Trainings(ref event) => match event {
+                TrainingEvent::Trained { .. } => reached.trained += 1,
+                TrainingEvent::CrewsRested => reached.rallies_over += 1,
+                TrainingEvent::CrewEvacuated { .. } => reached.crews_evacuated += 1,
+                _ => {}
+            },
             EventKind::SlagLanded { size: 4, .. } => reached.huge_pieces += 1,
             EventKind::RunEnded { outcome, .. } => match outcome {
                 Outcome::Survived => reached.survived += 1,
@@ -1880,7 +1925,10 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     let fall_loop = fall_loop_rules();
     // Pairs of seeds, so that both kinds of rules meet both kinds of land.
     let charges_end = RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES + RUNS_WITH_CHARGES;
-    let mut rules = if seed >= charges_end + RUNS_WITH_LOADS && !against_hive {
+    let fighters_end = charges_end + RUNS_WITH_LOADS + RUNS_WITH_FIGHTERS;
+    let mut rules = if seed >= fighters_end && !against_hive {
+        with_trainings(with_roads(with_chains(easier(fall_loop))))
+    } else if seed >= charges_end + RUNS_WITH_LOADS && !against_hive {
         with_fighters(with_waves(easier(fall_loop)))
     } else if seed >= charges_end && !against_hive {
         let mut rules = with_waves(with_chains(easier(fall_loop)));
@@ -1941,7 +1989,7 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         }
     }
     // For two of every five, zones start out rough, from the first or the second fall.
-    if seed % 5 < 2 {
+    if seed % 5 < 2 || rules.trainings.is_some() {
         rules.falls.rough = Some(RoughRules {
             first_fall: 1 + (seed % 5) as u32,
             radius: 1_536,
@@ -2090,7 +2138,7 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
 fn random_orders_never_break_a_run() {
     let mut reached = Reached::default();
     let others = RUNS_WITH_SITES + RUNS_WITH_WAVES + RUNS_WITH_CHARGES + RUNS_WITH_LOADS;
-    for seed in 0..RUNS + others + RUNS_WITH_FIGHTERS {
+    for seed in 0..RUNS + others + RUNS_WITH_FIGHTERS + RUNS_WITH_TRAININGS {
         play(seed, false, &mut reached);
     }
     println!("{reached:?}");
@@ -2190,7 +2238,10 @@ fn random_orders_never_break_a_run() {
             && reached.fighters_lost_to_slag > 0
             && reached.fighters_saved > 0
             && reached.fighters_mended > 0
-            && reached.fighters_sent_home > 0,
+            && reached.fighters_sent_home > 0
+            && reached.trained > 0
+            && reached.rallies_over > 0
+            && reached.crews_evacuated > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }

@@ -181,9 +181,12 @@ impl Sim {
                 self.tell_side();
                 self.feed_crews();
                 self.ask_question();
+                // After the question, which comes first if both are due.
+                self.offer_training();
             }
             Phase::Warning => {
                 self.drop_question();
+                self.drop_training_card();
                 self.crumble_walls();
                 self.forecast_fall();
                 self.watcher_leaves();

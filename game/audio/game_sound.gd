@@ -37,6 +37,7 @@ const SILENT: Array[String] = [
 	"rations_bought", "crews_kept_fed",  # The player's own choice, and the panel shows it.
 	"rations_eaten", "crew_food_changed",  # "food_runs_out" warned of hunger a calm before.
 	"road_cut",  # The slag that made the cut is heard landing.
+	"crews_rested",  # Crews walk again, which shows. "rally_over" was heard three seconds before.
 	"wreck_left",  # Comes with "enemy_wrecked" or "fighter_lost", which are heard.
 	"zone_exact",  # Up to fifteen in a fall. "crew_in_zone" is heard when one matters to a crew.
 	"fall_announced",  # Comes with the start of calm, which has its own sound.
@@ -224,6 +225,16 @@ static func sound_for(event: Dictionary) -> String:
 			return "truck_broken"
 		"fighter_mended":
 			return "shield_repaired"
+		"training_offered":
+			return "question_asked"
+		"trained":
+			return "upgrade_fitted"
+		"rallied":
+			return "power_back"
+		"rally_over":
+			return "power_short"
+		"crew_evacuated":
+			return "crew_ordered"  # The crew answers as if it had been sent.
 		"crew_defends":
 			return "crew_ordered"  # It answers as if it had been sent.
 		"site_broken":

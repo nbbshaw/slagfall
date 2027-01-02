@@ -48,6 +48,8 @@ pub struct Guide {
     pub hiring: String,
     /// The same for fighters, once one shoots.
     pub fighters: String,
+    /// The same for trainings, during a rally.
+    pub trainings: String,
 }
 
 pub fn to_text(message: &impl Serialize) -> String {
@@ -125,6 +127,12 @@ pub fn guide() -> Guide {
                     && guide.fighters.is_empty()
                 {
                     guide.fighters = to_text(&fighters);
+                }
+                if let Some(trainings) = sim.snapshot().trainings
+                    && (trainings.rally.as_ref()).is_some_and(|rally| rally.ends_at_step.is_some())
+                    && guide.trainings.is_empty()
+                {
+                    guide.trainings = to_text(&trainings);
                 }
                 if let Some(hiring) = sim.snapshot().hiring
                     && hiring.eaten_each_calm > 0

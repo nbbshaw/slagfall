@@ -12,9 +12,9 @@ use crate::random::Random;
 use crate::stages::{StageOrder, StageRules};
 use crate::{
     BeaconOrder, BuildingOrder, ChainOrder, ChargeOrder, Command, FetchingOrder, FighterOrder,
-    GunOrder, HiringOrder, HiveOrder, LossOrder, MAP_SIZE, MachineOrder, Order, Phase, Question,
-    QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim, TaskKind, TruckOrder, UpgradeOrder,
-    WallOrder,
+    GunOrder, HiringOrder, HiveOrder, LossOrder, MAP_SIZE, MachineOrder, Order, Pay, Phase,
+    Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim, TaskKind, Training,
+    TrainingOrder, TruckOrder, UpgradeOrder, WallOrder,
 };
 
 const BUILD: &str = "test";
@@ -1425,7 +1425,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let pick = if sim.rules.blueprints.is_some() && random.below(3) == 0 {
             30
         } else {
-            random.below(44)
+            random.below(46)
         };
         let order = match pick {
             0 => Order::MoveCrew { crew, x, y },
@@ -1537,6 +1537,11 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
                 x,
                 y,
             }),
+            44 => Order::Trainings(TrainingOrder::Train {
+                training: [Training::Rally, Training::EvacuationDrill][random.below(2) as usize],
+                pay: Pay::Metal,
+            }),
+            45 => Order::Trainings(TrainingOrder::Rally),
             37 => Order::Hive(HiveOrder::BreakNest { crew, nest: site }),
             38 => Order::Hive(HiveOrder::BreakPods { crew }),
             _ => Order::Gather { crew, pile },
@@ -1927,6 +1932,91 @@ fn a_save_with_impossible_fighters_is_refused() {
         ),
         ("too many given out", &ordered, "/last_id", 9999.into()),
         ("fighters are off", &driving, "", Value::Null),
+    ] {
+        assert!(!with(save, path, value), "{what}");
+    }
+}
+
+/// Each change makes a good save say something about trainings that no run can.
+#[test]
+fn a_save_with_impossible_trainings_is_refused() {
+    let replay = recordings().find(|r| r.rules.trainings.is_some()).unwrap();
+    // One save while there is a card with both, and one during the rally.
+    let (mut choosing, mut rallying) = (None, None);
+    replay
+        .watch(|sim, _| {
+            let view = sim.snapshot().trainings.unwrap();
+            if choosing.is_none() && view.card.len() == 2 {
+                choosing = Some(body(sim));
+            }
+            let is_fast = |rally: crate::RallyView| rally.ends_at_step.is_some();
+            if rallying.is_none() && view.rally.is_some_and(is_fast) {
+                rallying = Some(body(sim));
+            }
+        })
+        .unwrap();
+    // The card is gone again in the step after it came, because the recording takes one at once.
+    let (choosing, rallying) = (choosing.unwrap(), rallying.unwrap());
+    let loads = |save: &Value| load(&with_header(&save.to_string(), BUILD)).is_ok();
+    assert!(loads(&choosing) && loads(&rallying));
+    let with = |save: &Value, path: &str, value: Value| {
+        let mut save = save.clone();
+        let path = format!("/trainings/state{path}");
+        *save.pointer_mut(&path).expect(&path) = value;
+        loads(&save)
+    };
+    assert!(with(&choosing, "/card", serde_json::json!(["rally"])));
+    let step = rallying["clock"]["state"]["step"].as_u64().unwrap();
+    for (what, save, path, value) in [
+        (
+            "one twice",
+            &choosing,
+            "/card",
+            serde_json::json!(["rally", "rally"]),
+        ),
+        (
+            "has one on offer",
+            &choosing,
+            "/taken",
+            serde_json::json!(["rally"]),
+        ),
+        (
+            "a card in the fall",
+            &rallying,
+            "/card",
+            serde_json::json!(["rally"]),
+        ),
+        (
+            "rallies untrained",
+            &rallying,
+            "/taken",
+            serde_json::json!([]),
+        ),
+        (
+            "used the drill untrained",
+            &rallying,
+            "/taken",
+            serde_json::json!(["rally"]),
+        ),
+        (
+            "used in calm",
+            &choosing,
+            "/rally_used",
+            serde_json::json!(true),
+        ),
+        (
+            "rested already",
+            &rallying,
+            "/rally/rested_on_step",
+            serde_json::json!(step),
+        ),
+        (
+            "ends too late",
+            &rallying,
+            "/rally/ends_on_step",
+            serde_json::json!(step + 99_999),
+        ),
+        ("trainings are off", &rallying, "", Value::Null),
     ] {
         assert!(!with(save, path, value), "{what}");
     }

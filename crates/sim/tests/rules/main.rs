@@ -36,6 +36,7 @@ mod settled;
 mod shapes;
 mod shields;
 mod stages;
+mod trainings;
 mod trucks;
 mod upgrades;
 mod walls;
