@@ -40,6 +40,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `fighters/` | Machines the player buys to fight enemies, called guard rigs in the game: sending them, sheltering, mending and wrecks. Off for now |
 | `mortars/` | Mortars that throw shells at groups of enemies and take goods for each from a store that a belt fills. A crew sets them up by the code in `guns/`. Off for now |
 | `trainings/` | What the governor learns during a run: the cards in calm, and what each training does. Off for now |
+| `lobbers/` | What sets lobbers apart from other enemies: standing out of reach, throwing shells and walking away. Off for now |
 | `lasting/` | The upgrades that last from run to run. `record.rs` is what is kept between runs, and a run never looks at it: it is started with a `Carried`, as with a seed. Off for now |
 | `menders/` | Small drones that mend belts, guns or walls by themselves: looking for work, paying for it, sheltering and falling. Off for now |
 | `mines/` | Mines that crews bury on the way of an announced wave. Off for now |

@@ -657,6 +657,13 @@ impl Sim {
             .map(|(_, id)| id)
     }
 
+    /// The middle of a building that is not broken.
+    pub(crate) fn standing_building(&self, id: u32) -> Option<Point> {
+        let mut placed = self.placed().iter();
+        let building = placed.find(|building| building.id == id && building.health > 0);
+        building.map(|building| building.tiles.middle())
+    }
+
     /// Takes this off a building, and says how much it was and what is left.
     pub(crate) fn hit_building(&mut self, id: u32, most: u32) -> (u32, u32) {
         let index = self.find_building(id).expect("only what stands is hit");

@@ -17,19 +17,19 @@ use slagfall_sim::{
     FinishedReason, FittedView, FlareRules, FogRules, Food, GaleRules, GunEvent, GunKind, GunOrder,
     GunRules, HiringEvent, HiringOrder, HiringRules, HiveEvent, HiveOrder, HiveRules, HiveView,
     HomeReason, Land, LastingEvent, LastingUpgrade, LearningRules, LengthRules, LevelEvent,
-    LevelOrder, LevelPrice, LevelRules, LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent,
-    MachineOrder, MachineRules, MapRules, MastRules, MenderEvent, MenderHomeReason, MenderJob,
-    MenderOrder, MenderRules, MenderView, Mends, MineEvent, MineOrder, MineRules, MortarEvent,
-    MortarRules, NestRules, Order, Outcome, Pay, PeopleRules, Phase, PileView, PowderRules,
-    PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder,
-    QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent,
-    RoughRules, Rules, ScoutingEvent, ScoutingRules, ScrapEvent, ShapeEvent, ShapeRules, Sim,
-    SiteRules, SiteView, Snapshot, Specialist, SpecialistRules, SplitRules, StageEvent, StageOrder,
-    StageRules, StoreEvent, StoreRules, StoreView, TaskKind, Training, TrainingEvent,
-    TrainingOrder, TrainingRules, TruckEvent, TruckOrder, TruckRules, UncoveredEvent,
-    UncoveredRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, UpgradesView,
-    WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent,
-    WeatherKind, WeatherRules, WorkView, ZoneView,
+    LevelOrder, LevelPrice, LevelRules, LobberEvent, LobberRules, LossEvent, LossOrder, LossRules,
+    MAP_SIZE, MachineEvent, MachineOrder, MachineRules, MapRules, MastRules, MenderEvent,
+    MenderHomeReason, MenderJob, MenderOrder, MenderRules, MenderView, Mends, MineEvent, MineOrder,
+    MineRules, MortarEvent, MortarRules, NestRules, Order, Outcome, Pay, PeopleRules, Phase,
+    PileView, PowderRules, PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent,
+    QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules,
+    RoughEvent, RoughRules, Rules, ScoutingEvent, ScoutingRules, ScrapEvent, ShapeEvent,
+    ShapeRules, Sim, SiteRules, SiteView, Snapshot, Specialist, SpecialistRules, SplitRules,
+    StageEvent, StageOrder, StageRules, StoreEvent, StoreRules, StoreView, TaskKind, Training,
+    TrainingEvent, TrainingOrder, TrainingRules, TruckEvent, TruckOrder, TruckRules,
+    UncoveredEvent, UncoveredRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget,
+    UpgradesView, WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules,
+    WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -835,6 +835,9 @@ struct Reached {
     wrecked_by_fighters: u32,
     other_kinds_wrecked: u32,
     walls_climbed: u32,
+    lobber_hits: u32,
+    lobber_misses: u32,
+    lobbers_left: u32,
     fighters_bought: u32,
     fighters_lost: u32,
     fighters_lost_to_slag: u32,
@@ -1135,6 +1138,11 @@ fn with_kinds(mut rules: Rules) -> Rules {
         (walls.health, walls.health_per_metal, walls.crumbles) = (200, 60, 0);
     }
     rules.enemies = Some(kinds);
+    let text = content("lobbers").replacen("\"on\": false,", "", 1);
+    let mut lobbers: LobberRules = serde_json::from_str(&text).unwrap();
+    // In such short phases, or few would throw.
+    (lobbers.throws_every_seconds, lobbers.shells) = (1, 5);
+    rules.lobbers = Some(lobbers);
     rules
 }
 
@@ -2532,6 +2540,12 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 WaveEvent::EnemyWrecked { zone: Some(_), .. } => reached.wrecked_by_slag += 1,
                 _ => {}
             },
+            EventKind::Lobbers(ref event) => match event {
+                LobberEvent::LobberShellLanded { hit: true, .. } => reached.lobber_hits += 1,
+                LobberEvent::LobberShellLanded { .. } => reached.lobber_misses += 1,
+                LobberEvent::LobberLeft { .. } => reached.lobbers_left += 1,
+                _ => {}
+            },
             EventKind::Fighters(ref event) => match event {
                 FighterEvent::FighterBought { .. } => reached.fighters_bought += 1,
                 FighterEvent::FighterLost { .. } => reached.fighters_lost += 1,
@@ -3004,6 +3018,9 @@ fn random_orders_never_break_a_run() {
             && reached.wrecked_by_fighters > 0
             && reached.other_kinds_wrecked > 0
             && reached.walls_climbed > 0
+            && reached.lobber_hits > 0
+            && reached.lobber_misses > 0
+            && reached.lobbers_left > 0
             && reached.fighters_bought > 0
             && reached.fighters_upgraded > 0
             && (["double_armor", "long_gun", "long_barrel", "armored_mount"].iter())

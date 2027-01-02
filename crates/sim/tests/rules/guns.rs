@@ -10,7 +10,7 @@ use slagfall_sim::{
     WaveEvent,
 };
 
-const GUN: &str = "ground_gun";
+pub(super) const GUN: &str = "ground_gun";
 
 /// The shipped gun, but cheap and twice as strong, and crews that are anywhere at once and rich.
 pub(super) fn rules_with_guns() -> Rules {
