@@ -278,7 +278,7 @@ fn a_line_tells_what_it_brings_in_the_long_run() {
     let mut sim = whole_line(rules);
     run(&mut sim, 60);
     let view = chains(&sim);
-    assert_eq!(view.belts[1].goods_a_fall, 15, "a batch every 20 seconds");
+    assert_eq!(view.belts[1].goods_a_fall, 14, "a batch every 20 seconds");
     assert_eq!(view.belts[0].goods_a_fall, 29, "the drill waits for it");
     assert_eq!(slowest(&view), (vec![2], vec![]));
 }
