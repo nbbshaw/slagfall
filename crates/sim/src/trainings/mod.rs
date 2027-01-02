@@ -3,11 +3,16 @@
 
 mod messages;
 mod rules;
+mod school;
 
 use serde::{Deserialize, Serialize};
 
-pub use messages::{Pay, RallyView, Training, TrainingEvent, TrainingOrder, TrainingsView};
+pub use messages::{
+    Pay, RallyView, SchoolView, Training, TrainingEvent, TrainingOrder, TrainingsView,
+};
 pub use rules::{DrillRules, GoodsPrice, RallyRules, TrainingRules};
+
+use school::Schooled;
 
 use crate::crews::Task;
 use crate::point::Point;
@@ -17,7 +22,7 @@ use crate::sim::Sim;
 use crate::{EventKind, Phase, RefusedReason, Rules, STEPS_PER_SECOND};
 
 /// Raise this when what a save holds of this feature changes shape.
-pub(crate) const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 2;
 
 /// Sixteen directions, each 256 long.
 const DIRECTIONS: [(i32, i32); 16] = [
@@ -50,7 +55,7 @@ const MORE_RINGS: i32 = 4;
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Trainings {
-    /// In the order they were bought.
+    /// Those that were passed on, and then the others in the order they were bought.
     taken: Vec<Training>,
     /// What the player can choose from in this calm.
     card: Vec<Training>,
@@ -59,6 +64,7 @@ pub(crate) struct Trainings {
     rally_used: bool,
     /// The crews that the drill has made leave since then, in that order.
     drilled: Vec<Drilled>,
+    schooled: Option<Schooled>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,8 +91,20 @@ impl Rally {
 }
 
 impl Trainings {
-    pub(crate) fn new(rules: &Rules) -> Option<Self> {
-        rules.trainings.as_ref().map(|_| Self::default())
+    /// The run begins with those that were passed on from the one before.
+    pub(crate) fn new(rules: &Rules, passed_on: &[Training]) -> Option<Self> {
+        rules.trainings.as_ref().map(|_| Self {
+            taken: passed_on.to_vec(),
+            ..Self::default()
+        })
+    }
+}
+
+impl Training {
+    /// Whether a run with these rules can have it.
+    pub(crate) fn can_be_had(self, rules: &Rules) -> bool {
+        let trainings = rules.trainings.as_ref();
+        trainings.is_some_and(|trainings| trainings.has(self, rules))
     }
 }
 
@@ -97,7 +115,6 @@ impl Sim {
         let asked = self.question_is_open();
         let more = self.more_training_choices();
         let (seed, fall) = (self.seed, self.clock.fall);
-        let rough = self.rules.falls.rough.as_ref();
         let (Some(rules), Some(all)) = (&self.rules.trainings, &mut self.trainings) else {
             return;
         };
@@ -108,7 +125,7 @@ impl Sim {
             return;
         }
         let mut card = Training::ALL.to_vec();
-        card.retain(|&one| rules.has(one, rough) && !all.taken.contains(&one));
+        card.retain(|&one| rules.has(one, &self.rules) && !all.taken.contains(&one));
         Random::for_trainings(seed, fall).shuffle(&mut card);
         card.truncate((rules.choices + more) as usize);
         card.sort_unstable();
@@ -130,6 +147,7 @@ impl Sim {
         match *order {
             TrainingOrder::Train { training, pay } => self.train(training, pay),
             TrainingOrder::Rally => self.rally(),
+            TrainingOrder::SchoolCrew { crew, specialist } => self.school_crew(crew, specialist),
         }
     }
 
@@ -184,6 +202,11 @@ impl Sim {
         // The player may have just spent what a treatment would have cost.
         self.rescue_if_stuck();
         Ok(())
+    }
+
+    /// In the order the player got them.
+    pub(crate) fn trainings_taken(&self) -> &[Training] {
+        self.trainings.as_ref().map_or(&[], |all| &all.taken)
     }
 
     fn has_taken(&self, training: Training) -> bool {
@@ -478,8 +501,7 @@ impl Sim {
         let (rules, all) = (self.rules.trainings.as_ref()?, self.trainings.as_ref()?);
         let has_goods = self.rules.chains.is_some();
         // There can be fewer trainings than prices.
-        let rough = self.rules.falls.rough.as_ref();
-        let can_come = |one: &&Training| rules.has(**one, rough) && !all.taken.contains(one);
+        let can_come = |one: &&Training| rules.has(**one, &self.rules) && !all.taken.contains(one);
         let left = Training::ALL.iter().filter(can_come).count();
         let left = left.min(rules.most() - all.taken.len());
         let rally = self.has_taken(Training::Rally).then(|| RallyView {
@@ -500,6 +522,7 @@ impl Sim {
             drilled: self
                 .has_taken(Training::EvacuationDrill)
                 .then(|| all.drilled.iter().map(|one| one.crew).collect()),
+            foreman_school: self.school_view(),
         })
     }
 
@@ -510,10 +533,9 @@ impl Sim {
                 "trainings without rules",
             );
         };
-        let rough = self.rules.falls.rough.as_ref();
         let listed: Vec<Training> = all.taken.iter().chain(&all.card).copied().collect();
         let fits = |(index, one): (usize, &Training)| {
-            rules.has(*one, rough) && !listed[..index].contains(one)
+            rules.has(*one, &self.rules) && !listed[..index].contains(one)
         };
         let calm = self.clock.phase == Phase::Calm;
         ensure(
@@ -539,6 +561,7 @@ impl Sim {
                 && all.drilled.iter().enumerate().all(once),
             "a training that was used",
         )?;
+        self.check_saved_school(all.schooled)?;
         let (Some(rally), Some(rules)) = (all.rally, &rules.rally) else {
             return Ok(());
         };

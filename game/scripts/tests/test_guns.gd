@@ -162,6 +162,15 @@ func test_moving() -> void:
 	await _tap_in_build("Kind_ground_gun")
 	await _frames()
 	_check(_text("BuildHere") == tr("buildings.build_here"), "a new gun is built again, not moved")
+	orders.clear()
+	sim.state.buildings.placed[-1]["reach"] = 9999
+	_show(sim)
+	await _tap(_at(FREE))
+	await _frames()
+	await _tap(_centre("MoveGun"))
+	await _tap(_at(OTHER))
+	await _frames()
+	_check(_feature()._kind.reach == 9999 and (_feature()._preview as GunShape)._far == 9999, "a gun with a long barrel keeps its reach in the preview")
 
 
 func test_a_crew_and_a_tap() -> void:

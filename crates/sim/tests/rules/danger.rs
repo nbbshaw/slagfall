@@ -6,7 +6,8 @@ use super::masts::{mast_rules, put_up};
 use super::settled::settling_rules;
 use super::*;
 use slagfall_sim::{
-    Carried, DangerView, Land, LastingUpgrade, LengthRules, MapRules, Record, WaveEvent,
+    Carried, DangerView, FallKind, Land, LastingUpgrade, LengthRules, MapRules, Record, ShapeEvent,
+    WaveEvent,
 };
 
 /// A run with one of each upgrade, so that the player may choose up to three.
@@ -15,6 +16,7 @@ fn facing(danger: u32) -> Carried {
         run: Some(1),
         upgrades: LastingUpgrade::ALL.map(|upgrade| (upgrade, 1)).into(),
         danger,
+        trainings: Vec::new(),
     }
 }
 
@@ -164,6 +166,58 @@ fn only_every_third_step_brings_more_slag() {
     rules.falls.first_zones = 2;
     rules.falls.first_slag = 2 * rules.falls.largest_size;
     assert_eq!(slag(&rules, 3), slag(&rules, 0));
+}
+
+/// With everything that the game ships switched on.
+#[test]
+fn the_most_danger_fits_the_rules_of_the_game() {
+    let mut kinds = [0; 3];
+    for seed in 0..12 {
+        let falls = |danger| {
+            let mut rules = with_lasting(shipped_rules());
+            rules.pad.health = 10_000;
+            let mut sim = Sim::start_with(
+                seed,
+                rules.clone(),
+                Land::Generated.region(seed),
+                facing(danger),
+            )
+            .unwrap();
+            let mut told = Vec::new();
+            while sim.outcome().is_none() {
+                for event in sim.advance() {
+                    if let EventKind::Shape(ShapeEvent::FallAnnounced(news)) = event.kind {
+                        told.push((news.kind, news.total_size, news.pieces));
+                    }
+                }
+                if sim.step().is_multiple_of(1900) {
+                    let (loaded, _) = Sim::load(&sim.save("test", Land::Generated)).unwrap();
+                    assert_eq!(loaded, sim, "seed {seed}");
+                    assert!(loaded.plays_by(&rules));
+                }
+            }
+            told
+        };
+        let (plain, harder) = (falls(0), falls(3));
+        assert!(!plain.is_empty());
+        assert_eq!(plain.len(), harder.len());
+        for (before, after) in plain.iter().zip(harder) {
+            assert_eq!((before.0, before.1 + 1), (after.0, after.1), "seed {seed}");
+            let more = after.2 - before.2;
+            let kind = match after.0 {
+                FallKind::Ordinary => 0,
+                FallKind::Shower => 1,
+                FallKind::Hammer => 2,
+            };
+            match kind {
+                0 => assert_eq!(more, 0),
+                1 => assert_eq!(more, 1),
+                _ => assert!(more <= 1),
+            }
+            kinds[kind] += 1;
+        }
+    }
+    assert!(kinds.iter().all(|&count| count > 0), "{kinds:?}");
 }
 
 #[test]

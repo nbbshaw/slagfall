@@ -11,9 +11,12 @@
 //! [`crate::chains`] ties it to the buildings and belts on the map.
 
 mod flow;
+mod kept;
 mod saved;
 
 use serde::{Deserialize, Serialize};
+
+pub use kept::LongRun;
 
 use crate::STEPS_PER_SECOND;
 
@@ -494,6 +497,11 @@ impl Production {
     pub fn goods_an_hour(&self, belt: BeltId) -> Result<u32, Refused> {
         let steps = u64::from(3600 * STEPS_PER_SECOND);
         Ok((self.belt(belt)?.now * steps / GRAINS) as u32)
+    }
+
+    /// Whether any goods move on a belt now, also if that is less than one in an hour.
+    pub fn carries(&self, belt: BeltId) -> Result<bool, Refused> {
+        Ok(self.belt(belt)?.now > 0)
     }
 
     /// How many goods a building makes in an hour now. 0 for one that only keeps goods.

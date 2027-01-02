@@ -5,6 +5,11 @@ extends Node3D
 
 const MODEL := "res://art/vehicles/fighter_"
 const WRECK := MODEL + "broken.glb"
+## The legs and the top that go with each upgrade. What is not here stays as it is.
+const BASES: Dictionary[String, String] = {"extra_plates": "base_plated", "double_armor": "base_armored"}
+const TOPS: Dictionary[String, String] = {"long_gun": "top_long"}
+## The wide armor would hide the ring of a warning, so it is this much larger then.
+const ARMORED_RING := 1.4
 ## How high the finished top stands on the finished legs, in metres.
 const TOP_HEIGHT := 1.3
 ## How fast the top and the whole rig turn, in radians a second.
@@ -36,6 +41,7 @@ var _corners: Array[Vector3] = []
 ## Where the enemy is that it shoots at, or null.
 var _aim: Variant = null
 var _model := ""
+var _upgrade := ""
 var _heading := 0.0
 var _top_heading := 0.0
 var _body := Node3D.new()
@@ -72,6 +78,16 @@ func _init(rig: Dictionary) -> void:
 		add_child(_land_path)
 
 
+## Call this before `update`.
+func show_upgrade(upgrade: String) -> void:
+	_upgrade = upgrade
+	_warning.scale = Vector3.ONE * (ARMORED_RING if upgrade == "double_armor" else 1.0)
+	if not Looks.models:
+		# Plain boxes change their outline too.
+		(_base.get_child(0) as Node3D).scale = Vector3(1.5, 1.2, 1.5) if upgrade == "double_armor" else Vector3(1.25, 1.0, 1.25) if upgrade == "extra_plates" else Vector3.ONE
+		(_top.get_child(1) as Node3D).scale.z = 1.8 if upgrade == "long_gun" else 1.0
+
+
 ## Takes in a new snapshot. `moved` is false when it is for the same step as the last. `aim` is
 ## where its enemy is, or null, and `place` its place in the row above the shelter.
 func update(rig: Dictionary, max_health: int, moved: bool, aim: Variant, place: int) -> void:
@@ -94,8 +110,8 @@ func update(rig: Dictionary, max_health: int, moved: bool, aim: Variant, place: 
 	badge.show_health(float(rig.health) / max_health)
 	_model = "_damaged" if rig.health <= max_health * LOOKS_HURT else ""
 	if Looks.models:
-		(_base.get_child(0) as FinishedModel).show_model(MODEL + "base%s.glb" % _model)
-		(_top.get_child(0) as FinishedModel).show_model(MODEL + "top%s.glb" % _model)
+		(_base.get_child(0) as FinishedModel).show_model(MODEL + BASES.get(_upgrade, "base") + _model + ".glb")
+		(_top.get_child(0) as FinishedModel).show_model(MODEL + TOPS.get(_upgrade, "top") + _model + ".glb")
 
 
 ## Rigs in the shelter are all in one place. Their badges stand in rows above those of the crews.
@@ -155,7 +171,7 @@ func muzzle() -> Vector3:
 
 ## What throws its shadow, by a name that also says which model is drawn.
 func solids(id: int) -> Dictionary[String, Node3D]:
-	return {} if not _base.visible else {"rig %d%s" % [id, _model]: _base}
+	return {} if not _base.visible else {"rig %d%s%s" % [id, _upgrade, _model]: _base}
 
 
 static func wreck(at: Vector3, id: int) -> Node3D:

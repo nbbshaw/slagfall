@@ -61,8 +61,9 @@ impl Sim {
     /// `None` for a crew that is as good at everything.
     pub(crate) fn specialist(&self, crew: u32) -> Option<Specialist> {
         let crews = &self.levels.as_ref()?.crews;
-        let found = crews.iter().find(|one| one.crew == crew)?;
-        Some(found.specialist)
+        let found = crews.iter().find(|one| one.crew == crew);
+        let found = found.map(|one| one.specialist);
+        found.or_else(|| self.schooled_as(crew))
     }
 
     fn specialist_rules(&self, crew: u32) -> Option<SpecialistRules> {

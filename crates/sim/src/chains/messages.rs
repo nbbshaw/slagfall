@@ -62,6 +62,16 @@ pub enum ChainEvent {
         metal: u32,
         ready_at_step: u32,
     },
+    /// It has another route now, and the same ends. `metal` is what that cost, and `refund` what
+    /// one that still waits gave back for a shorter route.
+    BeltMoved {
+        belt: u32,
+        x: i32,
+        y: i32,
+        metal: u32,
+        refund: u32,
+        ready_at_step: u32,
+    },
     BeltReady {
         belt: u32,
         x: i32,
@@ -119,9 +129,22 @@ pub struct ChainsView {
     /// What a split costs on top of its belt. `None` while belts cannot split.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub split_metal: Option<u32>,
+    /// What the belts of each building give back when it is removed. `None` while belts cannot
+    /// split.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub belt_refunds: Option<Vec<BeltRefundView>>,
     /// Left out while storehouses are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stores: Option<Vec<StoreView>>,
+    /// Whether belts can wait for the calm and move. Left out while that is off.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub wait_and_move: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct BeltRefundView {
+    pub building: u32,
+    pub metal: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -197,6 +220,8 @@ pub struct BeltView {
     pub slowest: bool,
     pub cuts: Vec<Spot>,
     pub ready_at_step: u32,
+    /// Paid for in the salvage, and laid as the calm begins.
+    pub waits: bool,
     /// The metal that taking it up would give back now.
     pub refund: u32,
     /// Where it leaves another belt. `None` if it starts at `from` itself.
@@ -233,7 +258,12 @@ pub struct BeltRoute {
     /// Empty if there is no way.
     pub route: Vec<Spot>,
     pub tiles: u32,
+    /// For one that moves, only what the new route costs more than the old.
     pub metal: u32,
+    /// What comes back for a shorter route of a belt that still waits.
+    pub refund: u32,
+    /// The belt between these ends that would move, or `None` for a new one.
+    pub moves: Option<u32>,
     /// Why an order to lay it now would be refused, or `None` if it would not.
     pub refused: Option<RefusedReason>,
 }
@@ -244,6 +274,8 @@ impl BeltRoute {
             route: Vec::new(),
             tiles: 0,
             metal: 0,
+            refund: 0,
+            moves: None,
             refused: Some(why),
         }
     }

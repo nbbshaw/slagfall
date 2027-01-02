@@ -6,12 +6,14 @@
 
 use std::collections::BTreeMap;
 
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::{Carried, Cause, Choice, LastingRules, LastingUpgrade, Offer, PickRefused, RecordView};
 use crate::random::Random;
 use crate::save::{ensure, nothing_left, read, sections, with_header, write};
+use crate::trainings::{Training, TrainingRules};
 use crate::{LoadError, Rules, Sim};
 
 const FORMAT: &str = "slagfall-progress";
@@ -39,6 +41,10 @@ pub struct Record {
     wins_in_a_row: u32,
     /// The danger of the last run that counted.
     danger: u32,
+    /// The names of the trainings of that run, in the order in which Handover notes pass them on.
+    /// One that this build does not know stays here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    trainings: Vec<String>,
     /// Runs whose pick the player has not made yet, the oldest first.
     owed: Vec<Owed>,
 }
@@ -50,6 +56,9 @@ struct Owed {
     seed: u64,
     /// The name of a `Cause`. One that this build does not know stays here, and fits nothing.
     cause: String,
+    /// Whether it had a training. Without one, Handover notes are not offered.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    trained: bool,
 }
 
 impl Record {
@@ -78,7 +87,7 @@ impl Record {
             "the upgrades",
         )?;
         ensure(
-            self.wins_in_a_row <= self.runs && self.danger <= MOST,
+            self.wins_in_a_row <= self.runs && self.danger <= MOST && self.trainings.len() <= 1000,
             "the last runs",
         )?;
         ensure(
@@ -107,16 +116,32 @@ impl Record {
     /// What the next run starts with. Says what is wrong if the player may not choose this danger.
     /// Nothing while lasting upgrades are off.
     pub fn carry(&self, rules: &Rules, danger: u32) -> Result<Carried, String> {
-        let Some(rules) = &rules.lasting else {
+        let Some(own) = &rules.lasting else {
             return Ok(Carried::default());
         };
         let carried = Carried {
             run: Some(self.runs + 1),
-            upgrades: self.upgrades(rules),
+            upgrades: self.upgrades(own),
             danger,
+            trainings: self.to_pass_on(rules),
         };
-        carried.check(rules)?;
+        carried.check(rules, own)?;
         Ok(carried)
+    }
+
+    /// The trainings that the next run begins with. Those that it could not have are passed over.
+    fn to_pass_on(&self, rules: &Rules) -> Vec<Training> {
+        let notes = rules.lasting.as_ref().and_then(|own| {
+            let version = self.upgrades(own).get(&LastingUpgrade::HandoverNotes)? - 1;
+            own.handover_notes.get(version as usize)
+        });
+        let places = rules.trainings.as_ref().map_or(0, TrainingRules::most);
+        let most = notes.map_or(0, |notes| places.min(notes.trainings as usize));
+        let known = self.trainings.iter().filter_map(|name| known(name));
+        known
+            .filter(|one: &Training| one.can_be_had(rules))
+            .take(most)
+            .collect()
     }
 
     /// Counts a run that is over, or one that the player gives up now, and returns whether that
@@ -132,40 +157,64 @@ impl Record {
         }
         self.runs = run;
         self.danger = sim.danger();
+        let mut trainings = sim.trainings_taken().to_vec();
+        Random::for_handover(sim.seed).shuffle(&mut trainings);
+        self.trainings = trainings.into_iter().map(name).collect();
+        let trained = !self.trainings.is_empty();
         self.wins_in_a_row = match cause {
             Cause::Won => self.wins_in_a_row + 1,
             _ => 0,
         };
-        let left = rules.lasting.as_ref().map_or(0, |rules| {
-            let all = self.open(rules).into_iter();
-            all.map(|upgrade| rules.versions(upgrade) - self.version(upgrade))
-                .sum()
-        });
         // A pick that could never offer anything would wait for good.
-        if self.owed.len() < left as usize {
+        if rules
+            .lasting
+            .as_ref()
+            .is_some_and(|rules| self.has_room(rules, trained))
+        {
             self.owed.push(Owed {
                 run,
                 seed: sim.seed,
                 cause: name(cause),
+                trained,
             });
         }
         true
     }
 
-    /// The upgrades that have a version the player does not have yet.
-    fn open(&self, rules: &LastingRules) -> Vec<LastingUpgrade> {
+    /// Whether enough is left to pick for one more run, after all that wait already.
+    fn has_room(&self, rules: &LastingRules, trained: bool) -> bool {
+        let left = |trained| {
+            let open = self.open(rules, trained).into_iter();
+            open.map(|upgrade| rules.versions(upgrade) - self.version(upgrade))
+                .sum::<u32>() as usize
+        };
+        let untrained = self.waiting(rules).filter(|owed| !owed.trained);
+        self.waiting(rules).count() < left(true) && (trained || untrained.count() < left(false))
+    }
+
+    /// The upgrades that have a version the player does not have yet, and that can be offered after
+    /// a run with or without a training.
+    fn open(&self, rules: &LastingRules, trained: bool) -> Vec<LastingUpgrade> {
         let all = LastingUpgrade::ALL.into_iter();
-        all.filter(|&upgrade| self.version(upgrade) < rules.versions(upgrade))
+        all.filter(|&upgrade| upgrade != LastingUpgrade::HandoverNotes || trained)
+            .filter(|&upgrade| self.version(upgrade) < rules.versions(upgrade))
             .collect()
+    }
+
+    /// The picks that have something to offer. One without is passed over, so that it does not keep
+    /// those after it from the player.
+    fn waiting(&self, rules: &LastingRules) -> impl Iterator<Item = &Owed> {
+        let all = self.owed.iter();
+        all.filter(|owed| !self.open(rules, owed.trained).is_empty())
     }
 
     /// The pick that waits for the player. It stays the same until they make it.
     fn offer(&self, rules: &LastingRules) -> Option<Offer> {
-        let owed = self.owed.first()?;
-        let mut open = self.open(rules);
+        let owed = self.waiting(rules).next()?;
+        let mut open = self.open(rules, owed.trained);
         let picked = self.upgrades.values().sum();
         Random::for_pick(owed.seed, picked).shuffle(&mut open);
-        let cause: Option<Cause> = serde_json::from_value(owed.cause.as_str().into()).ok();
+        let cause: Option<Cause> = known(&owed.cause);
         let fits = |upgrade: LastingUpgrade| cause.and_then(Cause::fits) == Some(upgrade);
         // Keeps the order of the others.
         open.sort_by_key(|&upgrade| !fits(upgrade));
@@ -175,7 +224,7 @@ impl Record {
             version: self.version(upgrade) + 1,
             fits: fits(upgrade),
         };
-        (!open.is_empty()).then(|| Offer {
+        Some(Offer {
             cause,
             choices: open.into_iter().map(choice).collect(),
         })
@@ -183,19 +232,21 @@ impl Record {
 
     /// Takes one of the upgrades on offer, for every later run.
     pub fn pick(&mut self, rules: &Rules, upgrade: LastingUpgrade) -> Result<(), PickRefused> {
-        let rules = rules.lasting.as_ref();
-        let offer = rules.and_then(|rules| self.offer(rules));
-        let offer = offer.ok_or(PickRefused::NoPickWaiting)?;
+        let rules = rules.lasting.as_ref().ok_or(PickRefused::NoPickWaiting)?;
+        let offer = self.offer(rules).ok_or(PickRefused::NoPickWaiting)?;
         let mut choices = offer.choices.iter();
         let choice = choices.find(|choice| choice.upgrade == upgrade);
         let choice = choice.ok_or(PickRefused::NotOffered)?;
-        self.upgrades.insert(name(upgrade), choice.version);
-        self.owed.remove(0);
+        let version = choice.version;
+        let run = self.waiting(rules).next().map_or(0, |owed| owed.run);
+        self.upgrades.insert(name(upgrade), version);
+        self.owed.retain(|owed| owed.run != run);
         Ok(())
     }
 
     /// `None` while lasting upgrades are off.
     pub fn view(&self, rules: &Rules) -> Option<RecordView> {
+        let to_pass_on = self.to_pass_on(rules);
         let rules = rules.lasting.as_ref()?;
         let upgrades = self.upgrades(rules);
         let offer = self.offer(rules);
@@ -209,14 +260,20 @@ impl Record {
                 .collect(),
             suggested_danger: suggested.then_some(harder),
             upgrades,
-            picks_waiting: offer.as_ref().map_or(0, |_| self.owed.len() as u32),
+            to_pass_on,
+            picks_waiting: self.waiting(rules).count() as u32,
             offer,
         })
     }
 }
 
-/// An upgrade or a cause, as it stands in the file.
+/// An upgrade, a cause or a training, as it stands in the file.
 fn name(of: impl Serialize) -> String {
     let name = serde_json::to_value(of).expect("a name always serialises");
     name.as_str().expect("a name is a word").to_owned()
+}
+
+/// `None` if this build has no such thing.
+fn known<T: DeserializeOwned>(name: &str) -> Option<T> {
+    serde_json::from_value(name.into()).ok()
 }

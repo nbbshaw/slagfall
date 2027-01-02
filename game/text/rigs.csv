@@ -3,6 +3,7 @@ rigs.button,,Rigs,Second line of the button that shows all guard rigs. Guard rig
 rigs.button.all_words,,Guard rigs: {count},What a screen reader says for that button.
 rigs.all,,Select\nall rigs,Button in two lines. Chooses every guard rig for the next order.
 rigs.all.short,,All\nrigs,The same button while the text is large.
+rigs.upgrade.short,,Fit\npart,Button in two lines. Shows the upgrades of the one chosen guard rig where the word Upgrade has no room.
 rigs.close,,Close,Button that puts the guard rigs away again.
 rigs.none,,The outpost has no guard rig.,Why a button is greyed out.
 rigs.offer,,Guard rig\n{metal} metal,Button in two lines that buys a guard rig at once. {metal} is the price.

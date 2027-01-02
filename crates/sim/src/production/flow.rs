@@ -89,32 +89,77 @@ impl Production {
         }
     }
 
-    /// The same buildings and belts once every store in between has filled or run low, when goods
-    /// that only are kept have endless room and no deposit runs dry. What lies in them now makes no
+    /// The same buildings and belts once every store in between has filled or run low, when
+    /// `endless` has room for everything and no deposit runs dry. What lies in them now makes no
     /// difference, so its flows say what the lines are good for.
-    pub fn in_the_long_run(&self) -> Self {
-        /// Each store changes only a few times until then.
-        const MOST_CHANGES: u32 = 64;
-        /// What takes longer comes only from rounding.
-        const LONG: u32 = 100 * 3600 * STEPS_PER_SECOND;
-        let mut later = self.clone();
-        later.step = 0;
-        for site in later.sites.iter_mut().flatten() {
+    ///
+    /// Where belts split and meet, stores can fill and drain in turn for ever. Each belt then
+    /// carries the average of a long stretch.
+    pub fn in_the_long_run(&self, endless: SiteId) -> Self {
+        self.emptied(endless).settled_down()
+    }
+
+    /// The same buildings and belts before anything has flowed. It changes only with them, and as a
+    /// deposit runs dry.
+    pub(super) fn emptied(&self, endless: SiteId) -> Self {
+        let mut first = self.clone();
+        first.step = 0;
+        first.next_change = None;
+        for (index, site) in first.sites.iter_mut().enumerate() {
+            let Some(site) = site else { continue };
             for stock in &mut site.stocks {
-                stock.grains = 0;
-                if site.work.is_none() {
+                (stock.grains, stock.into, stock.out) = (0, 0, 0);
+                if index == endless.0 {
                     stock.room = u64::MAX / 2;
                 }
             }
             if let Some(work) = &mut site.work {
                 work.left = work.left.filter(|&left| left == 0);
+                work.now = 0;
             }
         }
+        for belt in first.belts.iter_mut().flatten() {
+            belt.now = 0;
+        }
+        first
+    }
+
+    /// See [`Production::in_the_long_run`].
+    pub(super) fn settled_down(&self) -> Self {
+        /// Almost every line settles after far fewer.
+        const MOST_CHANGES: u32 = 64;
+        /// How many more to take the average of.
+        const STRETCH: u32 = 256;
+        /// A change that is further away than this comes only from rounding.
+        const LONG: u32 = 100 * 3600 * STEPS_PER_SECOND;
+        let mut later = self.clone();
         later.settle();
+        let goes_on = |later: &Self| {
+            let soon = |step: &u32| step - later.step < LONG;
+            later.next_change.filter(soon)
+        };
         for _ in 0..MOST_CHANGES {
-            match later.next_change {
-                Some(step) if step < LONG => later.advance_to(step),
-                _ => break,
+            let Some(step) = goes_on(&later) else {
+                return later;
+            };
+            later.advance_to(step);
+        }
+        let start = later.step;
+        let mut carried = vec![0; later.belts.len()];
+        for _ in 0..STRETCH {
+            let Some(step) = goes_on(&later) else {
+                return later;
+            };
+            let steps = u64::from(step - later.step);
+            for (sum, belt) in carried.iter_mut().zip(&later.belts) {
+                *sum += belt.as_ref().map_or(0, |belt| belt.now) * steps;
+            }
+            later.advance_to(step);
+        }
+        let steps = u64::from(later.step - start).max(1);
+        for (sum, belt) in carried.into_iter().zip(&mut later.belts) {
+            if let Some(belt) = belt {
+                belt.now = sum / steps;
             }
         }
         later

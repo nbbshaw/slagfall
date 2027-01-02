@@ -17,7 +17,8 @@ pub use messages::{
 };
 pub use record::Record;
 pub use rules::{
-    CauseRules, DangerRules, GraceRules, LastingRules, LongerFormRules, PropertyRules,
+    CauseRules, DangerRules, GraceRules, HandoverRules, LastingRules, LongerFormRules,
+    PropertyRules,
 };
 
 use crate::falls::{Zone, place_by_risk_if_any};
@@ -28,22 +29,29 @@ use crate::salvage::Pile;
 use crate::save::ensure;
 use crate::shields::Toll;
 use crate::sim::Sim;
+use crate::trainings::{Training, TrainingRules};
 use crate::{EventKind, Outcome, Rules, STEPS_PER_SECOND, UNITS_PER_TILE};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
-pub(crate) const VERSION: u32 = 2;
+pub(crate) const VERSION: u32 = 3;
 
 /// The names are also those in the player's record, so they must never change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LastingUpgrade {
     GracePeriod,
+    HandoverNotes,
     LongerForm,
     LostProperty,
 }
 
 impl LastingUpgrade {
-    pub const ALL: [Self; 3] = [Self::GracePeriod, Self::LongerForm, Self::LostProperty];
+    pub const ALL: [Self; 4] = [
+        Self::GracePeriod,
+        Self::HandoverNotes,
+        Self::LongerForm,
+        Self::LostProperty,
+    ];
 }
 
 /// How a run ended, as far as it matters for the pick that follows. The names are also those in
@@ -68,6 +76,7 @@ impl Cause {
     /// The upgrade that helps against it, once that is built. Longer form helps against none.
     fn fits(self) -> Option<LastingUpgrade> {
         match self {
+            Self::Machines => Some(LastingUpgrade::HandoverNotes),
             Self::NoMetal => Some(LastingUpgrade::LostProperty),
             Self::BigHit => Some(LastingUpgrade::GracePeriod),
             _ => None,
@@ -85,6 +94,9 @@ pub struct Carried {
     /// The version of each upgrade, from 1. Those the player does not have are left out.
     pub upgrades: BTreeMap<LastingUpgrade, u32>,
     pub danger: u32,
+    /// What Handover notes pass on from the last run. It is there from the start.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trainings: Vec<Training>,
 }
 
 impl Carried {
@@ -93,7 +105,7 @@ impl Carried {
         self.upgrades.values().sum()
     }
 
-    fn check(&self, rules: &LastingRules) -> Result<(), String> {
+    fn check(&self, all: &Rules, rules: &LastingRules) -> Result<(), String> {
         for (&upgrade, &version) in &self.upgrades {
             if version == 0 || version > rules.versions(upgrade) {
                 return Err(format!("there is no version {version} of {upgrade:?}"));
@@ -101,6 +113,16 @@ impl Carried {
         }
         if self.danger > self.most_danger() {
             return Err("the danger is higher than the upgrades allow".to_owned());
+        }
+        let passed_on = &self.trainings;
+        let notes = version_of(&rules.handover_notes, LastingUpgrade::HandoverNotes, self);
+        let places = all.trainings.as_ref().map_or(0, TrainingRules::most);
+        let most = notes.map_or(0, |notes| places.min(notes.trainings as usize));
+        let fits = |(index, one): (usize, &Training)| {
+            one.can_be_had(all) && !passed_on[..index].contains(one)
+        };
+        if passed_on.len() > most || !passed_on.iter().enumerate().all(fits) {
+            return Err("these trainings cannot be passed on".to_owned());
         }
         Ok(())
     }
@@ -149,12 +171,17 @@ impl Lasting {
         self.carried.danger
     }
 
+    /// The trainings that the run begins with.
+    pub(crate) fn trainings(&self) -> &[Training] {
+        &self.carried.trainings
+    }
+
     /// `None` while the feature is off. Then nothing is carried into a run.
     pub(crate) fn new(rules: &Rules, carried: Carried) -> Result<Option<Self>, String> {
-        let Some(rules) = &rules.lasting else {
+        let Some(own) = &rules.lasting else {
             return Ok(None);
         };
-        carried.check(rules)?;
+        carried.check(rules, own)?;
         Ok(Some(Self {
             carried,
             spared_until: None,
@@ -444,6 +471,7 @@ impl Sim {
         Some(LastingView {
             upgrades: state.carried.upgrades.clone(),
             danger: state.carried.danger,
+            passed_on: state.carried.trainings.clone(),
             danger_adds: rules.danger.adds(state.carried.danger),
             can_spare_outpost: self.grace().is_some() && state.spared_until.is_none(),
             spared_until_step: state.spared_until.filter(|_| self.is_pad_spared()),
@@ -464,7 +492,11 @@ impl Sim {
             (Some(rules), Some(state)) => (rules, state),
             _ => return ensure(false, "lasting upgrades without their rules"),
         };
-        state.carried.check(rules)?;
+        state.carried.check(&self.rules, rules)?;
+        ensure(
+            self.trainings_taken().starts_with(state.trainings()),
+            "the trainings that were passed on",
+        )?;
         let grace = self.grace();
         let longest = grace.map_or(0, |grace| grace.spared_seconds * STEPS_PER_SECOND);
         ensure(

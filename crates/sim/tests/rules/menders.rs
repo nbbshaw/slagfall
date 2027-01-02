@@ -12,7 +12,7 @@ use slagfall_sim::{
 };
 
 /// The shipped ones, but so cheap that the price is no matter, and with nothing kept back.
-fn with_menders(mut rules: Rules) -> Rules {
+pub(super) fn with_menders(mut rules: Rules) -> Rules {
     let text = content("menders").replacen("\"on\": false,", "", 1);
     let mut menders: MenderRules = serde_json::from_str(&text).unwrap();
     (menders.metal_cost, menders.metal_floor) = (1, 0);
@@ -26,7 +26,7 @@ fn change(mut rules: Rules, change: impl Fn(&mut MenderRules)) -> Rules {
     rules
 }
 
-fn buy(job: MenderJob) -> Order {
+pub(super) fn buy(job: MenderJob) -> Order {
     Order::Menders(MenderOrder::BuyMender { job })
 }
 

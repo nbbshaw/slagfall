@@ -206,7 +206,7 @@ impl Sim {
             fighters: None,
             rams: None,
             mortars: Mortars::new(&rules),
-            trainings: Trainings::new(&rules),
+            trainings: Trainings::new(&rules, lasting.as_ref().map_or(&[], Lasting::trainings)),
             lobbers: Lobbers::new(&rules),
             lasting,
             masts: Masts::new(&rules),

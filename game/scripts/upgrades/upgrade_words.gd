@@ -29,6 +29,9 @@ static func changes(part: Dictionary, now: Dictionary) -> String:
 	_add(lines, part, now, "hot_gather_percent", "upgrades.cuts_faster", "upgrades.cuts_slower")
 	_add(lines, part, now, "work_percent", "upgrades.works_faster", "upgrades.works_slower")
 	_add(lines, part, now, "takes_percent", "upgrades.takes_more", "upgrades.takes_less")
+	_add(lines, part, now, "damage_per_second", "upgrades.hits_harder", "upgrades.hits_softer")
+	_add(lines, part, now, "reach", "upgrades.reaches_further", "upgrades.reaches_less_far")
+	_add(lines, part, now, "max_health", "upgrades.more_health", "upgrades.less_health")
 	_add(lines, part, now, "damage_per_size", "upgrades.weaker." + part.on, "upgrades.tougher." + part.on)
 	return " ".join(lines)
 
