@@ -426,6 +426,25 @@ func test_the_magnet() -> void:
 	hud.notice.hide()
 
 
+## A mouse has its preview in sight, so one click pays. Not while the words are about the upgrade.
+func test_a_click_leads_back_from_the_magnet() -> void:
+	var sim := _new_beacon_run()
+	_sell_magnet(sim)
+	_sim.advanced.emit(sim.steps)
+	await _tap_in_build("Beacon")
+	sim.command = {}
+	hud.notice.hide()
+	await _press_key(KEY_U)
+	_check("35 metres" in _said() and not _control("NoticePanel").visible, "the key shows the upgrade, and no other message")
+	await _move_mouse(_on_screen(GOOD.x, GOOD.y))
+	_look_at_preview()
+	await _click(_on_screen(GOOD.x, GOOD.y))
+	_check(sim.command.is_empty(), "the first click pays for nothing: %s" % sim.command)
+	_check(_control("PlaceBeacon").visible and "23 metres" not in _said() and "35 metres" not in _said(), "it marks the place: " + _said())
+	await _tap(_centre("PlaceBeacon"))
+	_check(sim.command.get("type") == "place_beacon", "the button puts it there: %s" % sim.command)
+
+
 func test_every_refusal_has_words() -> void:
 	for key: String in ["screen.refused.too_late", "screen.refused.switched_off"]:
 		_check(tr(key) != key, key + " has words")

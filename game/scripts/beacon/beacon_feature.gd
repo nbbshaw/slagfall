@@ -213,9 +213,13 @@ func start_placing() -> void:
 	_looks_at_magnet = false
 
 
-## A place on the map leads back from the upgrade.
+## A place on the map leads back from the upgrade. Until then the words were not about a place, so
+## this only marks it, also with a mouse.
 func place(at: Vector2i, thing: Dictionary) -> void:
-	_looks_at_magnet = false
+	if _looks_at_magnet:
+		_looks_at_magnet = false
+		_mouse = Vector2.INF
+		_marked = {}
 	super(at, thing)
 
 

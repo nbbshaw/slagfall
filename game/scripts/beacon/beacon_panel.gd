@@ -40,7 +40,7 @@ func show_place(words: String, allowed: bool, moves: bool) -> void:
 func offer_magnet(part: Dictionary) -> void:
 	_magnet.visible = not part.is_empty()
 	if _magnet.visible:
-		_magnet.text = UpgradeWords.title(part.upgrade)
+		_magnet.text = tr("beacon.magnet_short") if TextSize.factor >= OrderBar.LARGE_TEXT else UpgradeWords.title(part.upgrade)
 		TextSize.wrap_button(_magnet, SafeArea.room(self).x, 72.0)
 
 
