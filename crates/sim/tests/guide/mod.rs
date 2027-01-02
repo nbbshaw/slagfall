@@ -36,6 +36,8 @@ pub struct Guide {
     pub hive: String,
     /// The same for trucks.
     pub trucks: String,
+    /// The same for vents, once one is open.
+    pub vents: String,
     /// The same for charges.
     pub charges: String,
     /// One memorial, which the snapshot has only while loss is on.
@@ -259,6 +261,12 @@ pub fn guide() -> Guide {
                     && guide.trucks.is_empty()
                 {
                     guide.trucks = to_text(&trucks);
+                }
+                if let Some(vents) = sim.snapshot().vents
+                    && vents.pile.is_some()
+                    && guide.vents.is_empty()
+                {
+                    guide.vents = to_text(&vents);
                 }
                 if let Some(charges) = sim.snapshot().charges
                     && !charges.crews.is_empty()

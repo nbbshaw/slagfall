@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::Cover;
+use crate::rules::is_zero;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -32,6 +33,8 @@ pub enum TruckEvent {
         x: i32,
         y: i32,
         metal: u32,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        rare_metal: u32,
     },
     /// With `back_to_pile`, the crew goes back to work there at once.
     TruckTaken {
@@ -81,6 +84,9 @@ pub enum TruckEvent {
 pub struct TrucksView {
     /// The price of the next one.
     pub truck_metal_cost: u32,
+    /// Left out where trucks cost none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub truck_rare_metal_cost: u32,
     pub road_speed_percent: u32,
     pub open_speed_percent: u32,
     pub damage_per_size: u32,

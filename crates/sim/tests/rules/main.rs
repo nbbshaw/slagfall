@@ -58,6 +58,7 @@ mod trainings_and_others;
 mod trucks;
 mod uncovered;
 mod upgrades;
+mod vents;
 mod walls;
 mod waves;
 mod ways;

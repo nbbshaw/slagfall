@@ -43,6 +43,7 @@ const SILENT: Array[String] = [
 	"crews_rested",  # Crews walk again, which shows. "rally_over" was heard three seconds before.
 	"scrap_left",  # The shield that stopped the slag is heard.
 	"metal_uncovered",  # It comes as salvage begins, which is heard.
+	"vents_stir", "vent_opened", "vent_closed",  # They come with the start of calm or salvage, which is heard.
 	"wreck_left",  # Comes with "enemy_wrecked" or "fighter_lost", which are heard.
 	"enemy_shoved",  # Needs a sound of its own before rams are switched on.
 	"shoved_enemy_wrecked",  # Comes with "enemy_wrecked", which is heard.

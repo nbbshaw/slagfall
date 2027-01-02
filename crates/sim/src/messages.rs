@@ -30,7 +30,7 @@ use crate::power::{PowerEvent, PowerView};
 use crate::questions::{QuestionEvent, QuestionOrder, QuestionsView};
 use crate::rams::{RamEvent, RamOrder, RamsView};
 use crate::roads::{RoadEvent, RoadOrder, RoadsView};
-use crate::salvage::{ScrapEvent, UncoveredEvent};
+use crate::salvage::{ScrapEvent, UncoveredEvent, VentEvent, VentsView};
 use crate::scouting::{ScoutingEvent, ScoutingView};
 use crate::stages::{StageEvent, StageOrder, StagesView};
 use crate::stores::StoreEvent;
@@ -389,6 +389,8 @@ pub enum EventKind {
     Scrap(ScrapEvent),
     #[serde(untagged)]
     Uncovered(UncoveredEvent),
+    #[serde(untagged)]
+    Vent(VentEvent),
     #[serde(untagged)]
     Lasting(LastingEvent),
     #[serde(untagged)]
@@ -767,6 +769,9 @@ pub struct Snapshot {
     /// `None` while lasting upgrades are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lasting: Option<LastingView>,
+    /// `None` while vents are off, or there are none on this land.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vents: Option<VentsView>,
     /// `None` while menders are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub menders: Option<MendersView>,
@@ -909,4 +914,7 @@ pub struct PileView {
     /// Whether slag uncovered it. Left out for all other piles.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub uncovered: bool,
+    /// Whether it is what the open vent holds. Left out for all other piles.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub vent: bool,
 }

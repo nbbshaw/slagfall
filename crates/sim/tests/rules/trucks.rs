@@ -7,7 +7,8 @@ use crate::roads::{PAD, lay, refused, rich, steps_to_arrive, with_roads};
 
 const TRUCKS: TruckRules = TruckRules {
     metal_cost: 50,
-    metal_cost_rise: 40,
+    metal_cost_rise: 0,
+    rare_metal_cost: 30,
     road_speed_percent: 300,
     open_speed_percent: 150,
     health: 60,
@@ -21,6 +22,8 @@ pub fn with_trucks(mut rules: Rules) -> Rules {
     rules = with_roads(rules);
     rules.trucks = Some(TruckRules {
         metal_cost: 10,
+        metal_cost_rise: 40,
+        rare_metal_cost: 0,
         ..TRUCKS
     });
     rules
@@ -51,6 +54,7 @@ pub fn with_truck(rules: Rules) -> Sim {
         x: PAD,
         y: PAD,
         metal: 10,
+        rare_metal: 0,
     });
     assert_eq!(give(&mut sim, build()), [built]);
     sim
@@ -153,6 +157,60 @@ fn a_bad_order_is_refused_with_the_reason() {
             (mend(2, 1), RefusedReason::TruckTaken),
         ],
     );
+}
+
+#[test]
+fn a_truck_can_cost_rare_metal_too() {
+    let mut rules = with_trucks(rules());
+    let trucks = rules.trucks.as_mut().unwrap();
+    trucks.metal_cost_rise = 0;
+    trucks.rare_metal_cost = 1;
+    let mut sim = rich(rules);
+    let refusal = refused(RefusedReason::NotEnoughRareMetal);
+    let poor = sim.snapshot();
+    assert_eq!(poor.rare_metal, 0);
+    assert_eq!(give(&mut sim, build()), refusal);
+    assert_eq!(sim.snapshot().metal, poor.metal);
+
+    // Only slag that has just come down holds any.
+    let until_salvage = SALVAGE_AT - sim.step();
+    run(&mut sim, until_salvage);
+    let piles = sim.snapshot().piles;
+    let hot = piles.iter().max_by_key(|pile| pile.rare_metal).unwrap();
+    let pile = hot.id;
+    give(&mut sim, Order::Gather { crew: 1, pile });
+    let until_calm = CYCLE - sim.step() % CYCLE;
+    run(&mut sim, until_calm);
+    let before = sim.snapshot();
+    let view = before.trucks.unwrap();
+    assert_eq!((view.truck_metal_cost, view.truck_rare_metal_cost), (10, 1));
+    let built = EventKind::Trucks(TruckEvent::TruckBuilt {
+        truck: 1,
+        x: PAD,
+        y: PAD,
+        metal: 10,
+        rare_metal: 1,
+    });
+    assert_eq!(give(&mut sim, build()), [built]);
+    let paid = sim.snapshot();
+    assert_eq!(paid.metal, before.metal - 10);
+    assert_eq!(paid.rare_metal, before.rare_metal - 1);
+    assert_eq!(paid.trucks.unwrap().truck_metal_cost, 10);
+}
+
+#[test]
+fn only_trucks_that_cost_metal_may_stay_at_one_price() {
+    let checked = |metal_cost, metal_cost_rise| {
+        let mut rules = with_trucks(rules());
+        rules.trucks = Some(TruckRules {
+            metal_cost,
+            metal_cost_rise,
+            ..TRUCKS
+        });
+        Sim::new(1, rules, Region::flat()).is_ok()
+    };
+    assert!(checked(50, 0) && checked(0, 1));
+    assert!(!checked(0, 0));
 }
 
 #[test]
