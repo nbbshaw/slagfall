@@ -4,6 +4,7 @@
 //! land and the rules, so that is not state to keep. All enemies of a wave walk the same way, so
 //! each one only remembers how far it has come.
 
+mod climbing;
 mod defending;
 mod kinds;
 mod messages;
@@ -24,13 +25,14 @@ use kinds::counts;
 use crate::clock::Clock;
 use crate::crews::{Crew, Task};
 use crate::falls::Zone;
+use crate::lasting::Blow;
 use crate::machines::MainSite;
 use crate::paths::{Ways, centre, tile_of};
 use crate::point::Point;
 use crate::random::Random;
 use crate::save::ensure;
 use crate::sim::Sim;
-use crate::{Corner, EventKind, Outcome, Phase, STEPS_PER_SECOND, UNITS_PER_TILE};
+use crate::{Corner, EventKind, Phase, STEPS_PER_SECOND, UNITS_PER_TILE};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
 pub(crate) const VERSION: u32 = 6;
@@ -102,6 +104,13 @@ struct Enemy {
     /// Left out for a marcher.
     #[serde(default, skip_serializing_if = "EnemyKind::is_marcher")]
     kind: EnemyKind,
+    /// How long it still stands on the wall that it climbs. Left out while it climbs none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    on_wall_steps: u32,
+}
+
+fn is_zero(number: &u32) -> bool {
+    *number == 0
 }
 
 /// Whether the player sees an enemy. Kept, so that one stays on show for the whole step in which
@@ -121,8 +130,10 @@ enum Sight {
 pub(crate) enum By {
     Crew(u32),
     Slag(u32),
-    Gun(u32),
+    /// A gun, or a storehouse that blew up.
+    Building(u32),
     Fighter(u32),
+    Mine(u32),
 }
 
 /// A wave of this run, whether or not it has started.
@@ -170,6 +181,28 @@ impl Enemy {
             left -= length;
         }
         route.last().copied().expect("a wave has a way to walk")
+    }
+
+    /// The straight lines it walked in its last step, this long, round every corner on the way.
+    fn last_step(&self, length: u32, route: &[Point]) -> Vec<Point> {
+        let before = Self {
+            walked: self.walked.saturating_sub(length),
+            ..self.clone()
+        };
+        let passed = |corner: i64| {
+            let corner = corner * i64::from(STEPS_PER_SECOND);
+            (i64::from(before.walked) + 1..i64::from(self.walked)).contains(&corner)
+        };
+        let mut places = vec![before.at(route)];
+        let mut corner = 0;
+        for line in route.windows(2) {
+            corner += line[0].distance(line[1]);
+            if passed(corner) {
+                places.push(line[1]);
+            }
+        }
+        places.push(self.at(route));
+        places
     }
 }
 
@@ -391,6 +424,7 @@ impl Sim {
                     told_to_stay: None,
                 });
             }
+            self.mortars_meet_wave();
             self.tell_of_wave(WaveEvent::WaveStarted {
                 fall,
                 timing: starts,
@@ -466,6 +500,11 @@ impl Sim {
         self.kind(kind).map(|rules| &rules.numbers).or(marcher)
     }
 
+    fn speed(&self, kind: EnemyKind) -> u32 {
+        let numbers = self.numbers(kind);
+        numbers.map_or(0, |numbers| numbers.speed_per_second)
+    }
+
     fn ignores(&self, kind: EnemyKind, target: EnemyTarget) -> bool {
         let rules = self.kind(kind);
         rules.is_some_and(|rules| rules.ignores.contains(&target))
@@ -522,6 +561,7 @@ impl Sim {
         // After all have moved, and before anything does harm.
         self.lose_sight_of_enemies();
         self.notice_enemies();
+        self.enemies_set_off_mines();
         self.idle_crews_defend();
         if self.clock.step.is_multiple_of(STEPS_PER_SECOND) {
             let stood = |sim: &Self| sim.crews.iter().map(|crew| crew.health > 0).collect();
@@ -540,7 +580,7 @@ impl Sim {
 
     /// Calm began without these crews being down, so what it does for those that are comes now.
     /// After every enemy has hit, or a crew that comes back could be hit again at once.
-    fn care_for_downed(&mut self, stood: &[bool]) {
+    pub(crate) fn care_for_downed(&mut self, stood: &[bool]) {
         self.rescue_if_stuck();
         for (index, _) in stood.iter().enumerate().filter(|(_, stood)| **stood) {
             self.ask_for_treatment(index);
@@ -582,6 +622,16 @@ impl Sim {
         self.coming_wave().is_some() || self.has_wave_here() && !self.wave_is_on_its_way()
     }
 
+    /// The nearest place to this one on the way of a wave that is here or has been announced.
+    /// `None` without such a wave.
+    pub(crate) fn nearest_on_announced_way(&self, at: Point) -> Option<Point> {
+        let coming = self.coming_wave().map_or(&[][..], |plan| plan.route);
+        let lines = [self.wave_route(), coming].into_iter();
+        let lines = lines.flat_map(|route| route.windows(2));
+        let places = lines.map(|line| at.nearest_on_line(line[0], line[1]));
+        places.min_by_key(|place| at.squared_distance(*place))
+    }
+
     /// How far this place is from the way of the wave that is here, squared.
     pub(crate) fn distance_to_wave_route(&self, at: Point) -> i64 {
         let lines = self.wave_route().windows(2);
@@ -594,6 +644,11 @@ impl Sim {
         if self.ignores(enemy.kind, EnemyTarget::Wall) {
             return None;
         }
+        self.wall_before(enemy, route)
+    }
+
+    /// The side of the wall that is in the way of its next step, also if walls don't hold it up.
+    fn wall_before(&self, enemy: &Enemy, route: &[Point]) -> Option<u32> {
         let speed = self.numbers(enemy.kind)?.speed_per_second;
         let next = Enemy {
             walked: enemy.walked + speed,
@@ -639,25 +694,22 @@ impl Sim {
         if self.are_stopped() {
             return;
         }
-        let speed = |enemy: &Enemy| {
-            let numbers = self.numbers(enemy.kind);
-            numbers.map_or(0, |numbers| numbers.speed_per_second)
-        };
         let route = self.wave_route();
         let walking = self.waves.iter().flat_map(|waves| &waves.enemies);
         let moved: Vec<(u32, u32, Point)> = walking
-            .filter(|enemy| !self.at_pad(enemy.at(route)))
-            .filter(|enemy| self.held_by_wall(enemy, route).is_none())
-            .filter(|enemy| self.held_by_fighter(enemy.kind, enemy.at(route)).is_none())
+            .filter(|enemy| !self.stands(enemy, route))
             .map(|enemy| {
                 let further = Enemy {
-                    walked: enemy.walked + speed(enemy),
+                    walked: enemy.walked + self.speed(enemy.kind),
                     ..enemy.clone()
                 };
                 (enemy.id, further.walked, further.at(route))
             })
             .collect();
         for (id, walked, Point { x, y }) in moved {
+            if self.climbs(id) {
+                continue;
+            }
             self.enemy_mut(id).walked = walked;
             self.notice_enemy(id);
             if self.at_pad(Point { x, y }) {
@@ -700,6 +752,7 @@ impl Sim {
             health: numbers.health,
             sight: Sight::Never,
             kind,
+            on_wall_steps: 0,
         });
         let at = self.wave_route()[0];
         let Point { x, y } = at;
@@ -738,15 +791,21 @@ impl Sim {
             || self.is_in_reach_of_a_fighter(at)
             || self.held_by_fighter(enemy.kind, at).is_some()
             || self.held_by_wall(enemy, route).is_some()
+            || enemy.on_wall_steps > 0
     }
 
     /// Shows an enemy that has come into view, and tells of it the first time.
     fn notice_enemy(&mut self, id: u32) {
         let enemy = self.enemy(id);
-        let before = enemy.sight;
-        if before == Sight::Shown || !self.can_see_enemy(enemy) {
+        if enemy.sight == Sight::Shown || !self.can_see_enemy(enemy) {
             return;
         }
+        self.show_enemy(id);
+    }
+
+    fn show_enemy(&mut self, id: u32) {
+        let enemy = self.enemy(id);
+        let before = enemy.sight;
         let (Point { x, y }, kind) = (enemy.at(self.wave_route()), enemy.kind);
         self.enemy_mut(id).sight = Sight::Shown;
         if before == Sight::Never {
@@ -757,6 +816,30 @@ impl Sim {
                 y,
             });
         }
+    }
+
+    /// Up to `most` of the enemies this near, the nearest first, and of those at the same distance
+    /// the one that came first. The player sees them in this step even if nothing else shows them.
+    pub(crate) fn show_nearest_enemies(&mut self, most: u32, reach: i32, at: Point) -> Vec<u32> {
+        let mut near = self.enemies_at();
+        near.retain(|(_, enemy)| enemy.within(reach, at));
+        near.sort_by_key(|(id, enemy)| (enemy.squared_distance(at), *id));
+        let near: Vec<u32> = near
+            .into_iter()
+            .map(|(id, _)| id)
+            .take(most as usize)
+            .collect();
+        for &id in &near {
+            self.show_enemy(id);
+        }
+        near
+    }
+
+    /// Asks only about those on show, so that the answer gives no hidden one away.
+    pub(crate) fn sees_enemy_within(&self, reach: i32, at: Point) -> bool {
+        let shown = self.enemies_with(|enemy| enemy.sight == Sight::Shown);
+        let mut near = shown.into_iter().map(|id| self.enemy_there(id).0);
+        near.any(|enemy| enemy.within(reach, at))
     }
 
     /// Also at the end of every step and order, because both can bring something to see from.
@@ -785,10 +868,44 @@ impl Sim {
         enemy.expect("the enemy was just there")
     }
 
-    fn enemies_at(&self) -> Vec<(u32, Point)> {
+    pub(crate) fn enemies_at(&self) -> Vec<(u32, Point)> {
         let route = self.wave_route();
         let enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
         enemies.map(|enemy| (enemy.id, enemy.at(route))).collect()
+    }
+
+    /// Where each enemy that the player sees will be after so many steps, if nothing changes.
+    pub(crate) fn seen_enemies_after(&self, steps: u32) -> Vec<Point> {
+        let (route, are_stopped) = (self.wave_route(), self.are_stopped());
+        let enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
+        let seen = enemies.filter(|enemy| enemy.sight == Sight::Shown);
+        seen.map(|enemy| {
+            let mut enemy = enemy.clone();
+            let speed = self.speed(enemy.kind);
+            for _ in 0..steps {
+                if are_stopped || self.stands(&enemy, route) {
+                    break;
+                }
+                enemy.walked += speed;
+            }
+            enemy.at(route)
+        })
+        .collect()
+    }
+
+    /// Whether it is where it stays for now: at the pad, or at a wall or a fighter that holds
+    /// it up.
+    fn stands(&self, enemy: &Enemy, route: &[Point]) -> bool {
+        let at = enemy.at(route);
+        self.at_pad(at)
+            || self.held_by_wall(enemy, route).is_some()
+            || self.held_by_fighter(enemy.kind, at).is_some()
+    }
+
+    pub(crate) fn enemies_within(&self, reach: i32, at: Point) -> Vec<u32> {
+        let enemies = self.enemies_at().into_iter();
+        let near = enemies.filter(|(_, enemy)| at.within(reach, *enemy));
+        near.map(|(id, _)| id).collect()
     }
 
     /// Each hits one thing: the wall that holds it up, or else the nearest fighter, or else the pad
@@ -818,7 +935,11 @@ impl Sim {
                 continue;
             }
             if at_pad {
-                let damage = rules.pad_damage_per_second.min(self.pad.health);
+                let damage = if self.is_pad_spared() {
+                    0
+                } else {
+                    rules.pad_damage_per_second.min(self.pad.health)
+                };
                 self.pad.health -= damage;
                 let health = self.pad.health;
                 self.tell_of_wave(WaveEvent::EnemyHitPad {
@@ -828,8 +949,8 @@ impl Sim {
                     damage,
                     health,
                 });
-                if health == 0 {
-                    self.end(Outcome::PadLost);
+                self.pad_was_hit(damage, Blow::Machine);
+                if self.clock.outcome.is_some() {
                     return;
                 }
                 continue;
@@ -917,6 +1038,22 @@ impl Sim {
             .map(|(id, _)| id)
     }
 
+    /// The enemy that came nearest to this place on its last step, if that was this near. Where it
+    /// stopped is not enough to ask, because a fast one could step over the place.
+    pub(crate) fn nearest_to_come_by(&self, at: Point, reach: i32) -> Option<u32> {
+        let route = self.wave_route();
+        let enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
+        let passed = enemies.filter_map(|enemy| {
+            let step = self.numbers(enemy.kind)?.speed_per_second;
+            let lines = enemy.last_step(step, route);
+            let lines = lines.windows(2);
+            let places = lines.map(|line| at.nearest_on_line(line[0], line[1]));
+            let nearest = places.map(|place| at.squared_distance(place)).min()?;
+            (nearest <= i64::from(reach).pow(2)).then_some((nearest, enemy.id))
+        });
+        passed.min().map(|(_, id)| id)
+    }
+
     pub(crate) fn hurt_enemy(&mut self, id: u32, most: u32, by: By) {
         let route = self.wave_route();
         let mut enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
@@ -928,12 +1065,14 @@ impl Sim {
         let damage = most.min(enemy.health);
         let health = enemy.health - damage;
         self.enemy_mut(id).health = health;
-        let (mut crew, mut zone, mut building, mut fighter) = (None, None, None, None);
+        let (mut crew, mut zone, mut building) = (None, None, None);
+        let (mut fighter, mut mine) = (None, None);
         match by {
             By::Crew(id) => crew = Some(id),
             By::Slag(id) => zone = Some(id),
-            By::Gun(id) => building = Some(id),
+            By::Building(id) => building = Some(id),
             By::Fighter(id) => fighter = Some(id),
+            By::Mine(id) => mine = Some(id),
         }
         if shown {
             self.tell_of_wave(WaveEvent::EnemyHurt {
@@ -942,6 +1081,7 @@ impl Sim {
                 zone,
                 building,
                 fighter,
+                mine,
                 x,
                 y,
                 damage,
@@ -965,6 +1105,7 @@ impl Sim {
                 zone,
                 building,
                 fighter,
+                mine,
                 x,
                 y,
             });
@@ -1017,11 +1158,9 @@ impl Sim {
     /// Those that this slag hurts.
     fn enemies_under(&self, zone: &Zone) -> Vec<u32> {
         let blast = zone.size as i32 * self.rules.falls.blast_radius_per_size;
-        let enemies = self.enemies_at().into_iter();
-        let near = enemies.filter(|&(id, at)| {
-            at.within(blast, zone.lands_at) && self.slag_damage(zone, self.enemy(id).kind) > 0
-        });
-        near.map(|(id, _)| id).collect()
+        let mut near = self.enemies_within(blast, zone.lands_at);
+        near.retain(|&id| self.slag_damage(zone, self.enemy(id).kind) > 0);
+        near
     }
 
     /// Until when this phase goes on if a wave is not beaten earlier. Calm waits for that, and so
@@ -1085,6 +1224,7 @@ impl Sim {
                 y: at.y,
                 at_pad: self.at_pad(at),
                 at_wall: self.held_by_wall(enemy, route),
+                on_wall: self.wall_climbed(enemy, route),
                 stopped: self.are_stopped() && !self.at_pad(at),
                 health: enemy.health,
                 max_health: (self.numbers(enemy.kind)).map_or(0, |numbers| numbers.health),
@@ -1233,6 +1373,7 @@ impl Sim {
                 enemy.kind == kind
                     && (1..=numbers.health).contains(&enemy.health)
                     && i64::from(enemy.walked) <= furthest
+                    && enemy.on_wall_steps <= self.climb_steps(kind)
             })
         };
         let ids = waves.enemies.iter().map(|enemy| enemy.id);

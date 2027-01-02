@@ -8,6 +8,7 @@ signal crew_pressed(crew: int)
 signal add_crews_toggled(on: bool)
 signal all_crews_pressed
 signal shelter_pressed
+signal gather_pressed
 signal treat_pressed
 signal repair_pad_pressed
 signal repair_shield_pressed
@@ -34,7 +35,7 @@ const MOST := 132.0
 const WIDE := 500.0
 ## With this much for each, at the normal text size, the orders for a crew need no button in front
 ## of them and stand beside the others.
-const ROOMY := 96.0
+const ROOMY := 88.0
 ## Below this width or height, in layout units, the map needs all the room it can get.
 const SMALL_SCREEN := 480.0
 const LARGE_TEXT := 1.5
@@ -58,6 +59,10 @@ var shows_orders := false:
 
 ## A few signs for some crews by id, which stand before what the crew is doing.
 var crew_notes: Dictionary[int, String] = {}
+## Those whose note tells them to leave at once.
+var crews_to_move: Array[int] = []
+## For where those are too wide.
+var short_notes: Dictionary[int, String] = {}
 var _refits_soon := false
 ## The crews that wait for an order while there is time to work.
 var idle: Array = []
@@ -67,6 +72,8 @@ var charged: Array = []
 var menu := BuildMenu.new()
 ## Holds the orders for a crew while the bar has no room for them.
 var crew_menu := WrapRow.new()
+## Holds the buttons for the groups of things to build, in a row above all others.
+var _tabs := Control.new()
 var build_shield := _new_button("BuildShield", "")
 
 ## For crews without a price of their own.
@@ -82,6 +89,7 @@ var _run_over := false
 var _crew_is_down := false
 var _pad_is_whole := true
 var _shields_are_whole := true
+var _has_piles := true
 ## Whether the orders for a crew are behind one button.
 var _folded := false
 ## Whether pause and More have words, or only signs.
@@ -103,6 +111,11 @@ var _rows: Array[Array] = []
 var _heights: Array[float] = []
 ## The first row that lies on the steel beam.
 var _beam_from := 0
+## The buttons for guard rigs. Null without that feature.
+var rigs: RigRow
+## By row, the buttons that take its place at other times. They count for its height, so that the
+## bar stays as high.
+var _stand_ins: Dictionary[int, Array] = {}
 
 @onready var pace: PaceBar = %PaceBar
 @onready var crews: Control = %Crews
@@ -110,6 +123,7 @@ var _beam_from := 0
 @onready var _actions: Control = %Actions
 @onready var _crew_orders: Control = %CrewOrders
 @onready var _shelter: Button = %Shelter
+@onready var _gather: Button = %Gather
 @onready var _treat: Button = %Treat
 @onready var _repair_pad: Button = %RepairPad
 @onready var _repair_shield: Button = %RepairShield
@@ -117,7 +131,13 @@ var _beam_from := 0
 
 
 func _ready() -> void:
-	for group: Control in [pace, _actions, _crew_orders, crews]:
+	_tabs.name = "BuildGroups"
+	_tabs.mouse_filter = MOUSE_FILTER_IGNORE
+	_tabs.hide()
+	add_child(_tabs)
+	for tab: Button in menu.tabs.values():
+		_tabs.add_child(tab)
+	for group: Control in [pace, _actions, _crew_orders, crews, _tabs]:
 		group.child_entered_tree.connect(_watch)
 		for button in group.get_children():
 			_watch(button)
@@ -131,6 +151,7 @@ func _ready() -> void:
 	_add_crews.toggled.connect(add_crews_toggled.emit)
 	_all_crews.pressed.connect(all_crews_pressed.emit)
 	_shelter.pressed.connect(shelter_pressed.emit)
+	_gather.pressed.connect(gather_pressed.emit)
 	_treat.pressed.connect(treat_pressed.emit)
 	_repair_pad.pressed.connect(repair_pad_pressed.emit)
 	_repair_shield.pressed.connect(repair_shield_pressed.emit)
@@ -146,6 +167,7 @@ func _ready() -> void:
 	menu.opened.connect(_on_menu_opened)
 	menu.refused.connect(refused.emit)
 	menu.visibility_changed.connect(_on_menu_changed)
+	menu.group_changed.connect(_on_menu_changed)
 	add_to_group(TextSize.GROUP)
 	get_viewport().size_changed.connect(refit)
 	refit()
@@ -157,6 +179,19 @@ func hold_panels(row: FlowContainer, others: Array[FlowContainer]) -> void:
 	row.add_child(menu)
 	row.add_child(crew_menu)
 	menu.gather([build_shield])
+
+
+## Takes the buttons for guard rigs. They take the places of the orders, or stand above the crews.
+func hold_rigs(row: RigRow) -> void:
+	rigs = row
+	add_child(row)
+	row.child_entered_tree.connect(_watch)
+	for button in row.get_children():
+		_watch(button)
+	row.changed.connect(refit)
+	row.opened.connect(func() -> void:
+		menu.close()
+		pace.open_more(false))
 
 
 ## Puts a feature's panel above the bar.
@@ -183,6 +218,8 @@ func cancel() -> void:
 		menu.close()
 	elif unfold.button_pressed:
 		unfold.button_pressed = false
+	elif _rigs_open() and not _can_cancel:
+		rigs.open(false)
 	else:
 		cancel_pressed.emit()
 
@@ -218,6 +255,7 @@ func show_snapshot(snapshot: Dictionary) -> void:
 	_pad_is_whole = snapshot.pad.health >= snapshot.pad.max_health
 	_shields_are_whole = not snapshot.shields.any(
 			func(shield: Dictionary) -> bool: return shield.health < shield.max_health)
+	_has_piles = not snapshot.piles.is_empty()
 	_show_repairs()
 	menu.is_run_over = _run_over
 	if _run_over:
@@ -230,6 +268,7 @@ func show_snapshot(snapshot: Dictionary) -> void:
 
 func _show_repairs() -> void:
 	var down := tr("screen.refused.crew_down") if _crew_is_down else ""
+	_set_off(_gather, down if _has_piles else tr("screen.order.nothing_to_gather"))
 	_set_off(_repair_pad, tr("screen.order.outpost_whole") if _pad_is_whole else down)
 	_set_off(_repair_shield, tr("screen.shield.none_damaged") if _shields_are_whole else down)
 
@@ -296,6 +335,8 @@ static func explain(button: Button, tell: Signal) -> void:
 ## A crew stays chosen, because it may be the one to build. Anything else would take the next tap.
 func _on_menu_opened() -> void:
 	unfold.button_pressed = false
+	if rigs != null:
+		rigs.open(false)
 	if _choice.size() == 4 and _choice[0] == 0 and _can_cancel:
 		cancel_pressed.emit()
 
@@ -355,6 +396,8 @@ func refit() -> void:
 	_set_off(_cancel, "" if _can_cancel or menu.visible else tr("screen.order.nothing_chosen"))
 	_set_off(unfold, "" if _has_crew() else tr("screen.crew.choose"))
 	var width := SafeArea.room(self).x
+	_place_gather(width)
+	_stand_ins.clear()
 	_rows = _narrow_rows(width) if width < WIDE else _wide_rows(width)
 	var showing := {}
 	for row in _rows:
@@ -367,15 +410,58 @@ func refit() -> void:
 	unfold.text = "screen.order.back" if unfold.button_pressed and not _folded else _last_words()
 	crews.visible = crews.get_children().any(func(button: Button) -> bool: return button in showing)
 	_actions.visible = menu.opener in showing or _cancel in showing
+	menu.is_covered = shows_orders and menu.opener not in showing
 	_crew_orders.visible = not _folded and _orders_for_crew().any(func(button: Button) -> bool: return button in showing)
+	if rigs != null:
+		for button: Button in rigs.get_children():
+			button.visible = button in showing
 	pace.show_words(_with_words)
 	_show_crews()
 	_heights.clear()
-	for row in _rows:
-		_heights.append(row.reduce(func(most: float, spec: Array) -> float:
+	for index in _rows.size():
+		_heights.append((_rows[index] + _stand_ins.get(index, [])).reduce(func(most: float, spec: Array) -> float:
 			return maxf(most, ceilf(_height(spec[0]))), FINGER))
 	update_minimum_size()
 	queue_sort()
+	_add_tabs(width)
+
+
+## The groups of things to build, right below what is in the chosen one. Cancel joins them where it
+## has a row of its own, if there is room. Comes after the heights of the other rows are known, so
+## that those need not know of this.
+func _add_tabs(width: float) -> void:
+	_tabs.visible = menu.has_tabs()
+	if not _tabs.visible:
+		return
+	var specs := _shown(_tabs)
+	if _beam_from > 0 and _rows[0].size() == 1 and _rows[0][0][0] == _cancel and _needed(specs + _rows[0]) <= width:
+		specs += _rows.pop_front()
+		_heights.pop_front()
+		_beam_from -= 1
+	var per_row := specs.size() if _needed(specs) <= width else ceili(specs.size() / 2.0)
+	for from in range(0, specs.size(), per_row):
+		var row := specs.slice(from, from + per_row)
+		_rows.insert(from / per_row, row)
+		_heights.insert(from / per_row, row.reduce(func(most: float, spec: Array) -> float:
+			return maxf(most, ceilf(_height(spec[0]))), FINGER))
+		_beam_from += 1
+
+
+## Gather stands beside the repairs, or first among the orders for the chosen crew where the row has
+## no room for one more.
+func _place_gather(width: float) -> void:
+	var others := _shown(_actions).filter(func(spec: Array) -> bool: return spec[0] != _gather)
+	var row: Array = others + [_spec(_gather)]
+	if width >= WIDE:
+		_with_words = true
+		row += _pace_specs() + [[unfold, _last_width(), true]]
+	var to: Node = _actions if _needed(row) <= width else crew_menu if _folded else _crew_orders
+	if _gather.get_parent() == to:
+		return
+	_gather.get_parent().remove_child(_gather)
+	to.add_child(_gather)
+	to.move_child(_gather, _shelter.get_index() + 1 if to == _actions else 0)
+	_gather.custom_minimum_size = Vector2(72.0, FINGER) if to == crew_menu else Vector2.ZERO
 
 
 ## The speeds and the crews, above pause, More and the orders. What is only for the chosen crew
@@ -392,16 +478,19 @@ func _wide_rows(width: float) -> Array[Array]:
 	var all := _roomy_row(in_bar, width)
 	if not all.is_empty():
 		_fold(false)
-		var beside := width - _needed(speeds) - GAP
+		var beside := width - _needed(speeds) - GAP - _rigs_room()
 		_words_of_crews = _crew_words(beside, [CrewWords.NAMES, CrewWords.SHORT, CrewWords.NUMBER])
 		var in_row := _crews_per_row(beside)
 		var both := _more_crew_rows(in_row, width)
-		both.append_array([speeds + _crew_specs(0, in_row), all])
+		var instead := _rigs_face(all, _needed(all))
+		if not instead.is_empty():
+			_stand_ins[both.size() + 1] = all if _rigs_open() else instead
+		both.append_array([speeds + _crew_specs(0, in_row) + _rigs_opener(), instead if _rigs_open() else all])
 		return both
 	var lower: Array = []
 	var fits := false
-	for after: Array in [[_cancel, unfold], [_last_button()]]:
-		for with_words: bool in [true, false]:
+	for with_words: bool in [true, false]:
+		for after: Array in [[_cancel, unfold], [_last_button()]]:
 			if not fits:
 				_with_words = with_words
 				lower = _pace_specs() + _shown(_actions) + after.map(
@@ -415,15 +504,59 @@ func _wide_rows(width: float) -> Array[Array]:
 		lower.pop_back()
 		_last_is_above = true
 	_fold(for_crew.is_empty())
-	var last: Array = [] if fits else [[_last_button(), _last_width(), false]]
+	# While the rigs take the places of the orders, a second press on one does the same as Cancel.
+	var last: Array = [] if fits else [[null if _rigs_open() else _last_button(), _last_width(), false]]
+	# The button for the rigs is the last of the crews.
+	width -= _rigs_room()
 	_words_of_crews = _crew_words(width - _needed(speeds) - GAP - (0.0 if fits else _last_width() + GAP),
 			[CrewWords.ONE_LINE, CrewWords.NUMBER] if is_flat() else [CrewWords.NAMES, CrewWords.SHORT, CrewWords.NUMBER])
 	# More crews than that get rows of their own above.
 	var per_row := _crews_per_row(width - _needed(speeds) - GAP - (0.0 if fits else _last_width() + GAP))
-	var upper := speeds + _crew_specs(0, per_row) + last
+	var upper := speeds + _crew_specs(0, per_row) + _rigs_opener() + last
 	var rows := _more_crew_rows(per_row, width)
-	rows.append_array([upper, for_crew if unfold.button_pressed and not _folded else lower])
+	width += _rigs_room()
+	var face := _rigs_face(lower, width)
+	if not face.is_empty():
+		_stand_ins[rows.size() + 1] = lower if _rigs_open() else face
+	rows.append_array([upper, for_crew if unfold.button_pressed and not _folded else face if _rigs_open() else lower])
 	return rows
+
+
+func _rigs_used() -> bool:
+	return rigs != null and rigs.is_used
+
+
+func _rigs_open() -> bool:
+	return _rigs_used() and rigs.is_open
+
+
+func _rigs_opener() -> Array:
+	return [[rigs.opener, rigs.opener_width(), false]] if _rigs_used() else []
+
+
+## What the button for the rigs takes from the crews.
+func _rigs_room() -> float:
+	return rigs.opener_width() + GAP if _rigs_used() else 0.0
+
+
+## The rigs and "Select all rigs" in the places after More, which stays where it is. All are as
+## wide, and a place without a rig stays empty.
+func _rigs_face(lower: Array, width: float) -> Array:
+	if not _rigs_used():
+		return []
+	var widths := _widths(lower, width)
+	var places := rigs.places() + [rigs.all]
+	var room := width - widths[0] - widths[1] - 2 * GAP
+	var each := minf(floorf((room + GAP) / places.size() - GAP), MOST * TextSize.factor)
+	rigs.fit_words(each)
+	var row: Array = [[lower[0][0], widths[0], false], [lower[1][0], widths[1], false]]
+	for button: Button in places:
+		row.append([button, each, false])
+	# The row stays as wide, because on a large screen it stands in the middle.
+	var left := room - places.size() * (each + GAP)
+	if left > 0.0:
+		row.append([null, left, false])
+	return row
 
 
 ## Every order at once, all as wide, if a large screen has room for that. Empty otherwise.
@@ -476,32 +609,64 @@ func _narrow_rows(width: float) -> Array[Array]:
 	var is_tight := _needed(orders) > width
 	_fold(is_tight)
 	var rows: Array[Array] = []
-	if not is_tight:
+	if not is_tight and _rigs_open():
+		rows.assign(_rigs_rows(width))
+	elif not is_tight:
 		var for_crew: Array = [_cancel] if _can_cancel or menu.visible else []
 		# A panel needs the room more.
 		if _has_crew() and not makes_room and not menu.visible:
 			for_crew += _orders_for_crew()
-		var per_row := maxi(floori((width + GAP) / (SLOT * TextSize.factor + GAP)), 1)
-		if for_crew.size() > per_row:
-			per_row = ceili(for_crew.size() / 2.0)
-		for from in range(0, for_crew.size(), per_row):
-			rows.append(for_crew.slice(from, from + per_row).map(
-					func(button: Button) -> Array: return [button, SLOT * TextSize.factor, true]))
+		var count := 1
+		rows = _crew_order_rows(for_crew, count, width)
+		while count < for_crew.size() and rows.any(func(row: Array) -> bool: return _needed(row) > width):
+			count += 1
+			rows = _crew_order_rows(for_crew, count, width)
 	_beam_from = rows.size()
 	if not makes_room:
+		width -= _rigs_room()
 		_words_of_crews = _crew_words(width, [CrewWords.NAME_ONLY, CrewWords.NUMBER] if TextSize.factor >= LARGE_TEXT
 				else [CrewWords.NAMES, CrewWords.SHORT, CrewWords.NUMBER])
 		var per_row := _crews_per_row(width)
 		rows.append_array(_more_crew_rows(per_row, width))
-		rows.append(_crew_specs(0, per_row))
+		rows.append(_crew_specs(0, per_row) + _rigs_opener())
+		width += _rigs_room()
 	if is_tight:
 		orders.append([_last_button(), _last_width(), true])
-		rows.append(orders.slice(0, 3))
-		rows.append(orders.slice(3))
+		var pair: Array[Array] = [orders.slice(0, 3), orders.slice(3)]
+		if _rigs_used():
+			# Here the rigs take the place of the orders.
+			var of_rigs := _rigs_rows(width)
+			for index in 2:
+				_stand_ins[rows.size() + index] = pair[index] if rigs.is_open else of_rigs[index]
+			if rigs.is_open:
+				pair.assign(of_rigs)
+		rows.append_array(pair)
 	else:
 		rows.append(orders)
 	rows.append(pace_row)
 	return rows
+
+
+## The orders for the chosen crew in so many rows. All in a row are as wide, unless one has words
+## too long for that.
+func _crew_order_rows(buttons: Array, count: int, width: float) -> Array[Array]:
+	var rows: Array[Array] = []
+	var per_row := maxi(ceili(buttons.size() / float(count)), 1)
+	for from in range(0, buttons.size(), per_row):
+		var row := buttons.slice(from, from + per_row)
+		var each := (width + GAP) / row.size() - GAP
+		var fits := each >= SLOT * TextSize.factor and row.all(func(button: Button) -> bool: return _least(button) <= each)
+		rows.append(row.map(func(button: Button) -> Array: return [
+				button, SLOT * TextSize.factor if fits else maxf(SLOT * TextSize.factor, _least(button)), true]))
+	return rows
+
+
+## All the rigs, and below them what is for all of them.
+func _rigs_rows(width: float) -> Array[Array]:
+	var places := rigs.places()
+	var each := minf(floorf((width + GAP) / places.size() - GAP), MOST * TextSize.factor)
+	rigs.fit_words(each)
+	return [places.map(func(button: Button) -> Array: return [button, each, false]), [_spec(rigs.all), _spec(rigs.close)]]
 
 
 func _pace_row() -> Array:
@@ -604,7 +769,7 @@ func _height(button: Button) -> float:
 	if button in [_cancel, unfold]:
 		# They may share a place, which must not change the height of the row.
 		return maxf(_cancel.get_minimum_size().y, _last_height())
-	return button.get_combined_minimum_size().y if button.get_parent() == crews else button.get_minimum_size().y
+	return button.get_combined_minimum_size().y if button is CrewButton else button.get_minimum_size().y
 
 
 ## Of "Crew orders", also while it says "Back".
@@ -648,12 +813,17 @@ func _start() -> float:
 	return floorf(maxf(size.x - maxf(widest, _places * (MOST * TextSize.factor + GAP) - GAP), 0.0) / 2.0)
 
 
+## Whether the bar stands away from the edge, so that what opens above it is in the middle too.
+func _is_away() -> bool:
+	return _start() > GAP
+
+
 func _place() -> void:
-	for group: Control in [pace, crews, _actions, _crew_orders]:
+	for group: Control in [pace, crews, _actions, _crew_orders, _tabs]:
 		fit_child_in_rect(group, Rect2(Vector2.ZERO, size))
 	# When the bar stands away from the edge, so does what opens above it.
 	for panels in _over_bar:
-		panels.alignment = (FlowContainer.ALIGNMENT_CENTER if _start() >= 48.0 else FlowContainer.ALIGNMENT_BEGIN)
+		panels.alignment = (FlowContainer.ALIGNMENT_CENTER if _is_away() else FlowContainer.ALIGNMENT_BEGIN)
 	var y := 0.0
 	for index in _rows.size():
 		if index == _beam_from:
@@ -665,6 +835,9 @@ func _place() -> void:
 func _place_row(row: Array, y: float, height: float) -> void:
 	var widths := _widths(row, size.x)
 	var x := _start()
+	if _is_away() and row[0][0] in menu.tabs.values():
+		# The groups stay below the things they hold.
+		x = floorf((size.x - _sum(widths)) / 2.0)
 	for index in row.size():
 		if row[index][0] != null:
 			row[index][0].position = Vector2(x, y)
@@ -719,7 +892,12 @@ func _show_crews() -> void:
 ## what a feature has to say, that the crew is down, or the health of a hurt one.
 func _words_on(crew: Dictionary) -> String:
 	var note: String = crew_notes.get(crew.id, "")
+	if crew.id in short_notes:
+		var is_one_line: bool = crew.id in crews_to_move or _words_of_crews not in [CrewWords.NAMES, CrewWords.SHORT]
+		note = _first_with_room([note, short_notes[crew.id]], "%d " % crew.id if is_one_line else "\n")
 	var health := _health_of(crew)
+	if crew.id in crews_to_move and _words_of_crews in [CrewWords.NAMES, CrewWords.SHORT]:
+		return "%d %s\n%s" % [crew.id, note, crew.name if _words_of_crews == CrewWords.NAMES else _short_task(crew)]
 	match _words_of_crews:
 		CrewWords.NAMES:
 			var task := tr(_task(crew))
@@ -764,9 +942,9 @@ func _has_room(words: String) -> bool:
 
 
 ## The last one if none has room.
-func _first_with_room(choices: Array[String]) -> String:
+func _first_with_room(choices: Array[String], before := "") -> String:
 	for words in choices:
-		if _has_room(words):
+		if _has_room(before + words):
 			return words
 	return choices[-1]
 

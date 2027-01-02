@@ -91,12 +91,17 @@ impl Settled {
             };
             save::write(&mut out, name, save::version_of(name), rules, state);
         }
-        save::with_header(FORMAT, &Value::Object(out).to_string(), build)
+        save::with_header(
+            FORMAT,
+            save::VERSION,
+            &Value::Object(out).to_string(),
+            build,
+        )
     }
 
     /// Reads a region back. It goes on exactly as the saved one would.
     pub fn load(text: &str) -> Result<(Self, Land), LoadError> {
-        let (build, saved) = save::sections(FORMAT, text)?;
+        let (build, saved) = save::sections(FORMAT, save::VERSION, text)?;
         Self::from_sections(saved).map_err(|why| why.naming_build(&build))
     }
 
@@ -165,7 +170,7 @@ impl Settled {
 
     /// Refuses any state that the rest of the code could not go on from. The rules are checked.
     fn check_saved(&self) -> Result<(), String> {
-        let (Some(rules), Some(chain_rules)) = (&self.rules.settled, &self.rules.chains) else {
+        let (Some(rules), Some(_)) = (&self.rules.settled, &self.rules.chains) else {
             return Err("a settled region needs rules for belts and for itself".into());
         };
         ensure(
@@ -173,7 +178,7 @@ impl Settled {
             "the fall it was settled after",
         )?;
         ensure(self.shields.iter().all(|&at| is_on_map(at)), "a shield")?;
-        self.chains.check_settled(chain_rules, self.step)?;
+        self.chains.check_settled(&self.rules, self.step)?;
 
         let fall_steps = self.rules.phases.fall_seconds * STEPS_PER_SECOND;
         let fall_fits = match self.fall_starts {

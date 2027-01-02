@@ -16,9 +16,14 @@ use crate::fetching::Fetching;
 use crate::fighters::Fighters;
 use crate::guns::Guns;
 use crate::hiring::Hiring;
+use crate::lasting::{Carried, Lasting};
 use crate::levels::Levels;
 use crate::loss::Loss;
 use crate::machines::Machines;
+use crate::masts::Masts;
+use crate::menders::Menders;
+use crate::mines::Mines;
+use crate::mortars::Mortars;
 use crate::opponents::Hold;
 use crate::pad::Pad;
 use crate::paths::{HomeWays, Ways};
@@ -120,6 +125,16 @@ pub struct Sim {
     pub(crate) guns: Option<Guns>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) fighters: Option<Fighters>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) mortars: Option<Mortars>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) lasting: Option<Lasting>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) masts: Option<Masts>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) menders: Option<Menders>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) mines: Option<Mines>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -127,7 +142,19 @@ pub struct Sim {
 
 impl Sim {
     pub fn new(seed: u64, rules: Rules, region: Region) -> Result<Self, String> {
+        Self::start_with(seed, rules, region, Carried::default())
+    }
+
+    /// The same, with what the player keeps from earlier runs. While lasting upgrades are off,
+    /// that changes nothing.
+    pub fn start_with(
+        seed: u64,
+        rules: Rules,
+        region: Region,
+        carried: Carried,
+    ) -> Result<Self, String> {
         rules.check()?;
+        let lasting = Lasting::new(&rules, carried)?;
         let rules = rules.for_run(seed, &region);
         let pad = Pad::new(&rules, &region);
         let ways = Ways::for_rules(&rules, &region);
@@ -165,6 +192,11 @@ impl Sim {
             loads: empty_loads(&rules),
             guns: Guns::new(&rules),
             fighters: None,
+            mortars: Mortars::new(&rules),
+            lasting,
+            masts: Masts::new(&rules),
+            menders: Menders::new(&rules),
+            mines: Mines::new(&rules),
             pad,
             ways,
             to_scout: ground_to_scout(home),
@@ -175,6 +207,7 @@ impl Sim {
             walls: Walls::new(&rules),
             rules,
         };
+        sim.leave_lost_property();
         sim.start_scouting();
         sim.tell_side();
         sim.start_machines();
@@ -279,6 +312,8 @@ impl Sim {
             Order::Hiring(ref order) => self.order_hiring(order),
             Order::Levels(ref order) => self.order_level(order),
             Order::Fighters(ref order) => self.order_fighters(order),
+            Order::Menders(ref order) => self.order_mender(order),
+            Order::Mines(order) => self.order_mine(order),
         }
     }
 
@@ -298,6 +333,7 @@ impl Sim {
         self.move_crews();
         self.carry_crews();
         self.fighters_act();
+        self.move_menders();
         self.shields_ready();
         self.buildings_ready();
         self.move_goods();
@@ -315,6 +351,10 @@ impl Sim {
         self.follow_stages();
         self.enemies_act();
         if self.clock.outcome.is_none() {
+            // Not while they act, because an explosion can wreck some of them. Before the mortars,
+            // so that none shoots with powder that is lost.
+            self.broken_stores_explode();
+            self.mortars_act();
             self.guns_hurt_nests();
             self.land_slag();
         }
@@ -323,6 +363,8 @@ impl Sim {
             // After both, so that it also sees the harm that weather does.
             self.watch_audit();
             self.work();
+            // After crews, who get the last of the metal.
+            self.menders_work();
             // Before the next phase, which can start a wave.
             self.watch_factory();
             self.hold_phase();
@@ -333,6 +375,7 @@ impl Sim {
             }
             self.rest_crews();
         }
+        self.watch_pad();
         // Again, because slag can end the factory and the run at once.
         self.watch_factory();
         self.watch_power();
@@ -415,6 +458,10 @@ impl Sim {
             hiring: self.hiring_view(),
             levels: self.levels_view(),
             fighters: self.fighters_view(),
+            mortars: self.mortars_view(),
+            lasting: self.lasting_view(),
+            menders: self.menders_view(),
+            mines: self.mines_view(),
         }
     }
 

@@ -195,6 +195,17 @@ impl Sim {
         (sure, maybe)
     }
 
+    /// Whether the beacon that stands now could still call this zone, from what the player knows.
+    /// It calls as the fall begins, and never after.
+    pub(crate) fn beacon_may_take(&self, zone: u32) -> bool {
+        let standing = self.standing_beacon();
+        self.clock.phase == Phase::Warning
+            && standing.is_some_and(|beacon| {
+                let (sure, maybe) = self.zones_foreseen(beacon.at);
+                sure.iter().chain(&maybe).any(|other| other.id == zone)
+            })
+    }
+
     /// The same as [`Sim::expected`] when nobody can tell yet whether `maybe` are in reach.
     fn expected_at_most(&self, at: Point, sure: &[&Zone], maybe: &[&Zone]) -> BeaconCall {
         let hold = self.rules.beacon.as_ref().map_or(0, |rules| rules.hold);

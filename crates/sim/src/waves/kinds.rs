@@ -4,13 +4,13 @@
 use serde::{Deserialize, Serialize};
 
 use super::halved;
-use super::messages::{EnemyCount, EnemyKind, EnemyKindView, EnemyTarget};
+use super::messages::{EnemyCount, EnemyKind, EnemyKindView, EnemyTarget, WaveTiming};
 use super::rules::{EnemyRules, WaveRules};
 use crate::random::Random;
 use crate::rules::{if_on, in_range};
 
 /// Raise this when the rules in a save change shape or meaning.
-pub(crate) const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 2;
 
 /// The price of a marcher in points, so that a kind can cost half as much.
 const MARCHER: u32 = 2;
@@ -51,8 +51,14 @@ pub struct EnemyKindRules {
     pub points: u32,
     /// How long after the one before it one sets off. The first of a wave sets off on time.
     pub gap_seconds: u32,
+    /// Whether it also comes in waves that march through a fall. Marchers take its place there.
+    pub comes_through_a_fall: bool,
     /// What it neither stops for nor hits.
     pub ignores: Vec<EnemyTarget>,
+    /// How long it stands on top of a wall that it climbs over. Needs `wall` in `ignores`. Without
+    /// it, a kind that ignores walls passes them as if they were not there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub climb_seconds: Option<u32>,
     pub numbers: EnemyRules,
 }
 
@@ -60,6 +66,10 @@ impl EnemyKindRules {
     /// How many come together, so that what is left of a wave always buys whole marchers.
     fn group(&self) -> u32 {
         1 + self.points % 2
+    }
+
+    fn comes_in(&self, timing: WaveTiming) -> bool {
+        self.comes_through_a_fall || timing == WaveTiming::InCalm
     }
 
     fn price_of_group(&self) -> u32 {
@@ -90,10 +100,16 @@ impl EnemyKindsRules {
         // The second wave is the first with another kind. None may be too small for that.
         let least = halved(waves.count(1)) * MARCHER;
         for (kind, rules) in self.all() {
-            let named = |why| format!("{kind:?}: {why}");
+            let named = |why: String| format!("{kind:?}: {why}");
             in_range("points", rules.points, 1, least).map_err(named)?;
             in_range("points of a pair", rules.price_of_group(), 1, least).map_err(named)?;
             in_range("gap_seconds", rules.gap_seconds, 1, 60).map_err(named)?;
+            if let Some(seconds) = rules.climb_seconds {
+                in_range("climb_seconds", seconds, 1, 60).map_err(named)?;
+                if !rules.ignores.contains(&EnemyTarget::Wall) {
+                    return Err(named("it must ignore the wall that it climbs".into()));
+                }
+            }
             rules.numbers.check().map_err(named)?;
         }
         Ok(())
@@ -103,8 +119,8 @@ impl EnemyKindsRules {
     /// Empty if they are all marchers.
     ///
     /// The first wave is all marchers. Each one after it brings one kind that is new, and no other
-    /// but marchers. Once all are known, waves mix them. The last stand brings nothing new,
-    /// because the player can call it before the wave that would have.
+    /// but marchers. If none is left that can come in it, it mixes those that are known. The last
+    /// stand brings nothing new, because the player can call it before the wave that would have.
     pub(super) fn line_up(
         &self,
         waves: &WaveRules,
@@ -116,12 +132,21 @@ impl EnemyKindsRules {
         let mut kinds: Vec<(EnemyKind, &EnemyKindRules)> = self.all().collect();
         Random::for_kinds(seed, 0).shuffle(&mut kinds);
         kinds.truncate(self.most_in_a_run as usize);
-        let earlier = waves.waves_before(fall) as usize;
-        let known = earlier.saturating_sub(1).min(kinds.len());
-        let can_come = match kinds.get(known) {
-            Some(_) if earlier > 0 && !last_stand => &kinds[known..=known],
-            _ => &kinds[..known],
+        let number = waves.waves_before(fall);
+        let mut known = Vec::new();
+        for earlier in 1..number {
+            known.extend(take_new(&mut kinds, waves.timing(earlier)));
+            if kinds.is_empty() {
+                break;
+            }
+        }
+        let timing = if last_stand {
+            WaveTiming::ThroughTheFall
+        } else {
+            waves.timing(number)
         };
+        let new = (number > 0 && !last_stand).then(|| take_new(&mut kinds, timing));
+        let can_come = new.flatten().map_or(known, |new| vec![new]);
         let all = worth * MARCHER;
         let share = all * self.points_percent / 100;
         let mut random = Random::for_kinds(seed, fall);
@@ -131,7 +156,9 @@ impl EnemyKindsRules {
         loop {
             let most = if spent == 0 { all } else { share };
             let fits = |(_, rules): &&(EnemyKind, &EnemyKindRules)| {
-                spent + rules.price_of_group() <= most && rules.group() <= free
+                rules.comes_in(timing)
+                    && spent + rules.price_of_group() <= most
+                    && rules.group() <= free
             };
             let fitting: Vec<_> = can_come.iter().filter(fits).collect();
             if fitting.is_empty() {
@@ -154,6 +181,7 @@ impl EnemyKindsRules {
         let view = |(kind, rules): (EnemyKind, &EnemyKindRules)| EnemyKindView {
             kind,
             ignores: rules.ignores.clone(),
+            climb_seconds: rules.climb_seconds,
             max_health: rules.numbers.health,
             speed_per_second: rules.numbers.speed_per_second,
             reach: rules.numbers.reach,
@@ -165,6 +193,15 @@ impl EnemyKindsRules {
         };
         self.all().map(view).collect()
     }
+}
+
+/// The first of these that can come in such a wave. It is then no longer among them.
+fn take_new<'a>(
+    kinds: &mut Vec<(EnemyKind, &'a EnemyKindRules)>,
+    timing: WaveTiming,
+) -> Option<(EnemyKind, &'a EnemyKindRules)> {
+    let place = (kinds.iter()).position(|(_, rules)| rules.comes_in(timing))?;
+    Some(kinds.remove(place))
 }
 
 /// These groups among marchers, as evenly as that goes. A marcher leads, if there is one.

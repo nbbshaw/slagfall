@@ -5,6 +5,7 @@ art/slag/*,"Slag landing, crater and cooling effects",Slagfall contributors,"Wri
 art/repainted.gd,Copies of models in other colours,Slagfall contributors,"Written with Claude, https://github.com/nbbshaw/slagfall",MPL-2.0,yes
 art/weather/*,Look of the weather,Slagfall contributors,"Written with Claude, https://github.com/nbbshaw/slagfall",MPL-2.0,yes
 art/crews/crew*,Crew figures,Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
+art/crews/soldier*,Soldier figures,Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
 art/crews/landing_pad_low.glb,Low landing pad,Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
 art/kaykit/*,"Space Base Bits, repainted",Kay Lousberg,https://kaylousberg.itch.io/space-base-bits,CC0-1.0,no
 art/quaternius/*,"Sci-Fi Essentials Kit, repainted",Quaternius,https://quaternius.com/packs/scifiessentialskit.html,CC0-1.0,no
@@ -16,9 +17,9 @@ art/icons/*,Interface icons,Slagfall contributors,"Drawn as code by Claude (Anth
 art/plates/*,Steel plates for the interface,Slagfall contributors,"Drawn by a script that Claude Code wrote, https://github.com/nbbshaw/slagfall",MPL-2.0,yes
 art/line_icons/*,Line icons for buttons,Slagfall contributors,"Drawn by a script that Claude Code wrote, https://github.com/nbbshaw/slagfall",MPL-2.0,yes
 art/app_icon/*,App icon (broken moon),Slagfall contributors,"Drawn in Blender and as code by scripts that Claude Code wrote, art-source/app_icon: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
-art/buildings/*,Drills and workshops,Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
+art/buildings/*,"Drills, workshops and other buildings",Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
 art/colony/*,Homes and colony buildings,Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
-art/defences/*,"Beacon, shield posts, slag walls and ground gun",Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
+art/defences/*,"Beacon, shield posts, slag walls, guns, mines and watch mast",Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
 art/deposits/*,Deposits,Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
 art/goods/*,Goods on belts,Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
 art/hive/*,Hive nests and creatures,Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
@@ -26,7 +27,7 @@ art/machines/*,Machines,Slagfall contributors,"Built with Blender by a script th
 art/outpost/*,Command outpost,Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
 art/sites/*,Machine sites,Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
 art/supply/*,"Belts, pipes and roads",Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
-art/vehicles/*,Crew truck and fighter,Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
+art/vehicles/*,Crew truck and rigs,Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
 audio/effects/*,Slagfall sound effects,Slagfall contributors,Generated with Stable Audio 3 Medium by Stability AI,CC0-1.0,yes
 audio/music/*,Slagfall music,Slagfall contributors,Generated with Stable Audio 3 Medium by Stability AI,CC0-1.0,yes
 audio/game_sound.*,Slagfall sound player,Slagfall contributors,https://github.com/nbbshaw/slagfall,MPL-2.0,no

@@ -34,10 +34,12 @@ static func _is_far(snapshot: Dictionary) -> bool:
 	return snapshot.waves.coming.fall > snapshot.fall and snapshot.phase in ["calm", "warning"]
 
 
-## When the next wave comes, and how large it is. `soon` is whether it is for this fall.
+## When the next wave comes, and how large it is. `soon` is whether it is for this fall. Any other
+## has its number, because "next" was taken for the one that comes down next.
 static func coming(wave: Dictionary, soon: bool) -> String:
 	var when := "next_calm" if wave.timing == "in_calm" else "this_fall" if soon else "next_fall"
-	return _tr(("waves.last_stand." if wave.get("last_stand", false) else "waves.coming.") + when).format({"count": wave.count})
+	var key: String = ("waves.last_stand." if wave.get("last_stand", false) else "waves.coming.") + when
+	return String(TranslationServer.translate_plural(key, key + ".many", wave.count)).format({"count": wave.count, "fall": wave.fall})
 
 
 ## An enemy, in whole sentences for the list of the map.

@@ -8,6 +8,8 @@ const SCALE := 0.5
 const REACH := 3.6
 ## The same for a label that others may push out of sight.
 const SHORT_REACH := 1.2
+## The same for rare metal, so that a crew beside it does not hide it, but a heap of it stays readable.
+const RARE_REACH := 2.2
 ## The same, straight up or down, for one that starts under a button or panel, or hides others.
 const REACH_FROM_UNDER := 7.0
 
@@ -26,6 +28,9 @@ var gives_way := false
 
 ## The same for one that looks as far for a place as others do, and only then goes.
 var may_go := false
+
+## How far one that gives way may move, in lines.
+var short_reach := SHORT_REACH
 
 ## Whether nothing can be read through it, so it goes further to find a free place.
 var hides_others := false
@@ -56,7 +61,7 @@ static func _state(labels: Array, camera: Camera3D, covered: Array[Rect2], room:
 	for label: MapLabel in labels:
 		if label.is_visible_in_tree():
 			state.append_array([label.get_instance_id(), label.text, label.global_position, label.home, label.pixel_size,
-					label.gives_way, label.may_go, label.offset, label.layers])
+					label.gives_way, label.short_reach, label.may_go, label.offset, label.layers])
 	return state
 
 
@@ -80,7 +85,7 @@ static func _find_places(labels: Array, camera: Camera3D, covered: Array[Rect2],
 			# The sides of the screen must not cut the words of something in view.
 			at.x = clampf(at.x, room.position.x + size.x / 2.0, maxf(room.end.x, room.position.x + size.x) - size.x / 2.0)
 		var home_rect := Rect2(at - size / 2.0, size)
-		var reach := SHORT_REACH if label.gives_way else REACH
+		var reach := label.short_reach if label.gives_way else REACH
 		if label.hides_others or (not label.gives_way
 				and covered.any(func(part: Rect2) -> bool: return part.intersects(home_rect))):
 			reach = REACH_FROM_UNDER
@@ -102,10 +107,60 @@ static func _find_places(labels: Array, camera: Camera3D, covered: Array[Rect2],
 				move = step * line
 				taken.append(rect)
 				break
+		if not found and in_view and label.may_go and not label.gives_way:
+			# It may just fit between two others, where whole steps go past the gap.
+			var gap := _gap_beside(home_rect, near, room, reach * line)
+			if gap.has_area():
+				found = true
+				move = gap.position - home_rect.position
+				taken.append(gap)
+		if not found and in_view and not (label.gives_way or label.may_go) and covered.any(
+				func(part: Rect2) -> bool: return part.intersects(home_rect)):
+			# Words that must be read go further rather than stay under a panel.
+			var place_left := _nearest_free(home_rect, taken, room.intersection(home_rect.grow(REACH_FROM_UNDER * line)), line / 2.0)
+			if place_left.has_area():
+				found = true
+				move = place_left.position - home_rect.position
+				taken.append(place_left)
+		if not found and not (label.gives_way or label.may_go):
+			# It covers others where it is, and the rest should not join them.
+			taken.append(home_rect)
 		# Set once, because each change draws the words anew.
 		var from_place := (at + move - place) / zoom
 		label.offset = Vector2(from_place.x, -from_place.y)
 		label.layers = 1 if found or not (label.gives_way or label.may_go) else 0
+
+
+## The nearest free place straight above or below `home` that touches one of the `near` ones, or nothing.
+static func _gap_beside(home: Rect2, near: Array[Rect2], room: Rect2, reach: float) -> Rect2:
+	var best := Rect2()
+	var least := reach
+	for other in near:
+		for y: float in [other.end.y, other.position.y - home.size.y]:
+			var rect := Rect2(Vector2(home.position.x, y), home.size)
+			if absf(y - home.position.y) <= least and room.encloses(rect) and not near.any(
+					func(part: Rect2) -> bool: return part.intersects(rect)):
+				least = absf(y - home.position.y)
+				best = rect
+	return best
+
+
+## The free place in `room` that is nearest to `home`, or nothing.
+static func _nearest_free(home: Rect2, taken: Array[Rect2], room: Rect2, step: float) -> Rect2:
+	var best := Rect2()
+	var least := INF
+	var y := room.position.y
+	while y + home.size.y <= room.end.y:
+		var x := room.position.x
+		while x + home.size.x <= room.end.x:
+			var rect := Rect2(Vector2(x, y), home.size)
+			var away := rect.position.distance_squared_to(home.position)
+			if away < least and not taken.any(func(other: Rect2) -> bool: return other.intersects(rect)):
+				least = away
+				best = rect
+			x += step
+		y += step
+	return best
 
 
 ## Every way a label may move, in lines, the shortest first. Far ones go only up or down.

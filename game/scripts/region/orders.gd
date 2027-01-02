@@ -8,6 +8,8 @@ signal choice_changed
 signal notice_wanted(text: String)
 ## What this message asks for can no longer be done, because the choice is gone.
 signal notice_outdated(text: String)
+## The player is about to send a crew away from slag, and a message would cover where to.
+signal map_needed
 
 enum Choice { NOTHING, CREW, SHIELD, NEW_SHIELD, PLACE, THING }
 
@@ -26,8 +28,8 @@ const MOST_NAMES := 4
 ## The orders that every chosen crew gets. The others are for one crew, such as driving a truck,
 ## and go to the one that was chosen first.
 const FOR_SEVERAL: Array[String] = ["move_crew", "shelter_crew", "gather", "repair_pad", "repair_shield",
-		"repair_building", "repair_belt", "repair_road", "repair_truck", "set_up_building", "raise_wall",
-		"break_site", "break_nest", "break_pods", "build_memorial", "fetch_charge"]
+		"repair_building", "repair_belt", "repair_road", "repair_truck", "repair_mender",
+		"set_up_building", "raise_wall", "break_site", "break_nest", "break_pods", "build_memorial", "fetch_charge"]
 
 var choice := Choice.NOTHING
 ## The chosen crew or shield, or 0.
@@ -38,6 +40,9 @@ var steps_per_second := 1
 var feature_things := func() -> Array[Dictionary]: return []
 ## Gives the id of the crew whose badge is at a place on the screen, or 0.
 var crew_at_badge := func(_at: Vector2) -> int: return 0
+## The same for a unit of a feature, which comes as a thing with `badge`. A press may miss the
+## badge by the second number.
+var unit_at_badge := func(_at: Vector2, _reach: float) -> Dictionary: return {}
 ## The feature that the next chosen place is for.
 var placing: RegionFeature
 ## Said first when the player starts to place a new shield, for example that it will lack power.
@@ -71,6 +76,8 @@ var _hint := ""
 ## What the screen says about the order that is being given, unless it was refused or something
 ## more urgent has to be said.
 var words_if_taken := ""
+## Crews that have to leave at once.
+var crews_to_move: Array[int] = []
 
 
 ## Takes in what there is to choose from. Drops a choice that is gone.
@@ -179,7 +186,7 @@ func toggle_crew(id: int) -> void:
 	elif crew.health == 0:
 		notice_wanted.emit(how_to_treat(crew))
 	else:
-		_give_hint(tr("screen.crew.chosen").format({"crew": crew.name}))
+		_ask_for_target()
 
 
 ## Whether a crew can carry this one home. Without fetching, a crew has no `home`.
@@ -235,7 +242,9 @@ func _can_join(crew: Dictionary) -> bool:
 
 ## Says who is chosen, and what an order needs.
 func _ask_for_target() -> void:
-	if choice == Choice.CREW:
+	if chosen_crews().any(func(id: int) -> bool: return id in crews_to_move):
+		map_needed.emit()
+	elif choice == Choice.CREW:
 		_give_hint(tr("screen.crew.chosen").format({"crew": names_of(
 				chosen_crews().map(func(id: int) -> String: return _find(_snapshot.crews, id).name))}))
 
@@ -281,6 +290,12 @@ func place_with(feature: RegionFeature, hint: String) -> void:
 	if placing == feature:
 		clear()
 		return
+	_choose(Choice.PLACE, 0, feature)
+	_give_hint(hint)
+
+
+## The same for units that a feature leads. Goes on if that is so already, with a new hint.
+func lead_with(feature: RegionFeature, hint: String) -> void:
 	_choose(Choice.PLACE, 0, feature)
 	_give_hint(hint)
 
@@ -367,14 +382,50 @@ func repair_shield() -> void:
 		_send_free_crew(command, to)
 
 
+## Sends the chosen crew to slag, or a crew that is free, and says who goes where. While rare metal
+## cools, a crew that repairs something goes too, because that can wait.
+func gather() -> void:
+	var piles: Array = _snapshot.get("piles", [])
+	if piles.is_empty():
+		notice_wanted.emit(tr("screen.order.nothing_to_gather"))
+		return
+	var best := {}
+	if choice == Choice.CREW:
+		var crew := _find(_snapshot.crews, chosen)
+		if crew.health == 0:
+			_order_crew({"type": "gather", "pile": piles[0].id})
+			return
+		best = GatherChoice.best([crew], _snapshot, steps_per_second, chosen_crews())
+	else:
+		best = GatherChoice.best(_free_crews(), _snapshot, steps_per_second)
+		if best.is_empty():
+			best = GatherChoice.best(_snapshot.crews.filter(func(crew: Dictionary) -> bool: return (
+					_can_join(crew) and crew.task.begins_with("repair_"))), _snapshot, steps_per_second)
+			if best.is_empty() or not best.is_hot:
+				notice_wanted.emit(tr("screen.crew.none_free"))
+				return
+	var command := {"type": "gather", "pile": best.pile.id, "crew": best.crew.id}
+	var names := [best.crew.name]
+	if choice == Choice.CREW:
+		names = chosen_crews().map(func(id: int) -> String: return _find(_snapshot.crews, id).name)
+	else:
+		clear()
+	_give(command, GatherChoice.words(names, best, _snapshot))
+
+
+## Those that wait for an order. In peace, also those in the shelter.
+func _free_crews() -> Array:
+	var is_quiet: bool = _snapshot.phase in ["calm", "salvage"]
+	return _snapshot.crews.filter(func(crew: Dictionary) -> bool: return (
+			_can_join(crew) and (crew.task == "idle" or is_quiet and crew.task == "shelter")))
+
+
 ## Gives an order to the free crew closest to where it is needed, and says which one goes. Then
 ## nothing stays chosen, so that the next tap does not move the shield.
 func _send_free_crew(command: Dictionary, to: Dictionary) -> void:
 	if to.is_empty():
 		return
-	var is_quiet: bool = _snapshot.phase in ["calm", "salvage"]
-	var free: Array = _snapshot.crews.filter(func(crew: Dictionary) -> bool: return (
-			_can_join(crew) and (crew.task == "idle" or is_quiet and crew.task == "shelter")))
+	var free := _free_crews()
 	if free.is_empty():
 		notice_wanted.emit(tr("screen.crew.none_free"))
 		return
@@ -402,6 +453,8 @@ func tap(point: Vector3, to_screen: Callable) -> bool:
 	match choice:
 		Choice.CREW, Choice.SHIELD, Choice.NOTHING, Choice.THING when not badge.is_empty():
 			target = badge
+		Choice.PLACE when not badge.is_empty() and placing.leads_units():
+			target = badge
 		Choice.SHIELD:
 			target = _tapped_with_shield(tapped, to_screen)
 		Choice.CREW:
@@ -410,7 +463,7 @@ func tap(point: Vector3, to_screen: Callable) -> bool:
 			target = _tapped_with_nothing(at, tapped, to_screen)
 		Choice.PLACE:
 			target = {"kind": "place", "id": 0, "x": at.x, "y": at.y,
-					"thing": _nearest(feature_things.call(), tapped, to_screen, REACH)}
+					"thing": _nearest(_things_in_sight(), tapped, to_screen, REACH)}
 	return pick(target if not target.is_empty() else {"kind": "place", "id": 0, "x": at.x, "y": at.y})
 
 
@@ -420,7 +473,11 @@ func tap(point: Vector3, to_screen: Callable) -> bool:
 func pick(target: Dictionary) -> bool:
 	if _snapshot.is_empty():
 		return false
+	if target.get("badge", false):
+		return target.feature.pick(target, 0)
 	match choice:
+		Choice.PLACE when target.kind == "crew" and placing.leads_units():
+			toggle_crew(target.id)
 		Choice.NEW_SHIELD:
 			shield_placer.place(Vector2i(target.x, target.y), {})
 		Choice.PLACE:
@@ -497,9 +554,12 @@ func _pick_from_feature(target: Dictionary) -> bool:
 func _tapped_badge(at: Vector2i, tapped: Vector2) -> Dictionary:
 	var pad: Dictionary = _snapshot.pad
 	var on_pad: bool = Vector2(at.x - pad.x, at.y - pad.y).length() <= pad.radius
-	if on_pad and (choice == Choice.SHIELD or choice == Choice.CREW and _snapshot.phase in ["warning", "fall"]):
+	if on_pad and (choice == Choice.SHIELD or choice in [Choice.CREW, Choice.PLACE] and _snapshot.phase in ["warning", "fall"]):
 		return {}
-	var id: int = crew_at_badge.call(tapped)
+	var unit: Dictionary = unit_at_badge.call(tapped, 0.0)
+	var id: int = crew_at_badge.call(tapped) if unit.is_empty() else 0
+	if id == 0:
+		return unit if not unit.is_empty() else unit_at_badge.call(tapped, RegionView.BADGE_REACH)
 	return _target("crew", _find(_snapshot.crews, id))
 
 
@@ -521,7 +581,7 @@ func _tapped_with_crew(at: Vector2i, tapped: Vector2, to_screen: Callable) -> Di
 	if other.is_empty():
 		# The crew itself lets it go. Less near than for another one, it can be sent a short way.
 		other = _nearest(_crews_in_sight(), tapped, to_screen, OWN_REACH)
-	var thing := _nearest(feature_things.call(), tapped, to_screen, ORDER_REACH)
+	var thing := _nearest(_things_in_sight(), tapped, to_screen, ORDER_REACH)
 	if _is_at(other, pile) or _is_at(other, shield) or _is_at(other, thing):
 		other = {}
 	var pad: Dictionary = _snapshot.pad
@@ -542,7 +602,7 @@ func _tapped_with_crew(at: Vector2i, tapped: Vector2, to_screen: Callable) -> Di
 func _tapped_with_nothing(at: Vector2i, tapped: Vector2, to_screen: Callable) -> Dictionary:
 	var crew := _nearest(_crews_in_sight(), tapped, to_screen, REACH)
 	var shield := _nearest(_snapshot.shields, tapped, to_screen, REACH)
-	var thing := _nearest(feature_things.call(), tapped, to_screen, REACH)
+	var thing := _nearest(_things_in_sight(), tapped, to_screen, REACH)
 	if _is_at(crew, shield) or _is_at(crew, thing):
 		crew = {}
 	var pile := _nearest(_snapshot.piles, tapped, to_screen, REACH)
@@ -582,6 +642,12 @@ func _is_at(crew: Dictionary, thing: Dictionary) -> bool:
 			and Vector2(crew.x - thing.x, crew.y - thing.y).length() <= SAME_PLACE)
 
 
+## What features have on the map that can be touched. The list of the map has more, such as what is
+## in the shelter.
+func _things_in_sight() -> Array:
+	return feature_things.call().filter(func(thing: Dictionary) -> bool: return not thing.get("hidden", false))
+
+
 ## Something from the snapshot as a target, or nothing for nothing.
 func _target(kind: String, thing: Dictionary) -> Dictionary:
 	if thing.is_empty():
@@ -591,6 +657,8 @@ func _target(kind: String, thing: Dictionary) -> Dictionary:
 
 ## What a pile holds, and what cooling will soon take from it.
 func _describe(pile: Dictionary) -> String:
+	if pile.get("scrap", false):
+		return tr("screen.pile.scrap").format({"metal": pile.metal})
 	var cools: bool = pile.cools_at_step != null and pile.rare_metal_after_cooling < pile.rare_metal
 	var text := tr("screen.pile.cooling" if cools else "screen.pile.steady")
 	var words := {"metal": pile.metal, "rare": pile.rare_metal}

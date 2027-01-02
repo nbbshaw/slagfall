@@ -4,6 +4,7 @@ extends Node3D
 
 ## One line for each. Those further up win when two things are equally close to a tap.
 const ALL: Array[Script] = [
+	preload("res://scripts/rough/rough_feature.gd"),
 	preload("res://scripts/people/people_feature.gd"),
 	preload("res://scripts/buildings/buildings_feature.gd"),
 	preload("res://scripts/weather/weather_feature.gd"),
@@ -26,6 +27,7 @@ const ALL: Array[Script] = [
 	preload("res://scripts/loss/loss_feature.gd"),
 	preload("res://scripts/stores/stores_feature.gd"),
 	preload("res://scripts/finish/finish_feature.gd"),
+	preload("res://scripts/rigs/rigs_feature.gd"),
 ]
 
 var _snapshot := {}
@@ -75,6 +77,14 @@ func things() -> Array[Dictionary]:
 			thing["feature"] = feature
 			found.append(thing)
 	return found
+
+
+func unit_at_badge(at: Vector2, reach: float) -> Dictionary:
+	for feature in used():
+		var unit := feature.unit_at_badge(at, reach)
+		if not unit.is_empty():
+			return unit
+	return {}
 
 
 func words_at(kind: String, at: Vector2i) -> String:
@@ -148,6 +158,27 @@ func crew_notes() -> Dictionary[int, String]:
 	var found: Dictionary[int, String] = {}
 	for feature in used():
 		found.merge(feature.crew_notes())
+	return found
+
+
+func crews_to_move() -> Array[int]:
+	var found: Array[int] = []
+	for feature in used():
+		found.append_array(feature.crews_to_move())
+	return found
+
+
+## The shorter form of those notes, where there is one.
+func short_notes() -> Dictionary[int, String]:
+	var found: Dictionary[int, String] = {}
+	var has_note := {}
+	for feature in used():
+		var short := feature.short_notes()
+		for id in feature.crew_notes():
+			if id not in has_note:
+				has_note[id] = true
+				if id in short:
+					found[id] = short[id]
 	return found
 
 

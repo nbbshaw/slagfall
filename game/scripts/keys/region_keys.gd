@@ -10,7 +10,7 @@ const REPORT_PAGE := 0.8
 const BUTTONS: Dictionary[StringName, StringName] = {
 	&"pause": &"Pause", &"speed_1": &"Speed1", &"speed_2": &"Speed2", &"speed_4": &"Speed4",
 	&"more": &"More", &"start_run": &"Start", &"report": &"ReportButton", &"shelter": &"Shelter",
-	&"treat": &"Treat", &"repair_pad": &"RepairPad", &"repair_shield": &"RepairShield",
+	&"gather": &"Gather", &"treat": &"Treat", &"repair_pad": &"RepairPad", &"repair_shield": &"RepairShield",
 	&"build_shield": &"BuildShield", &"cancel": &"Cancel", &"map_list": &"OpenList", &"question": &"Stake",
 }
 
@@ -21,7 +21,7 @@ const BUTTONS: Dictionary[StringName, StringName] = {
 
 @onready var _cross: MapCross = %Cross
 @onready var _actions: Dictionary[StringName, Callable] = {
-	&"shelter": orders.shelter, &"treat": orders.treat, &"repair_pad": orders.repair_pad,
+	&"shelter": orders.shelter, &"gather": orders.gather, &"treat": orders.treat, &"repair_pad": orders.repair_pad,
 	&"repair_shield": orders.repair_shield, &"build_shield": orders.toggle_new_shield,
 	&"map_choose": _choose_place,
 }

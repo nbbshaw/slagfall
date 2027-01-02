@@ -13,7 +13,7 @@ use crate::beacon::BeaconRules;
 use crate::blueprints::BlueprintRules;
 use crate::buildings::BuildingRules;
 use crate::carry::CarryRules;
-use crate::chains::ChainRules;
+use crate::chains::{ChainRules, SplitRules};
 use crate::charges::ChargeRules;
 use crate::clock::PhaseRules;
 use crate::crews::CrewRules;
@@ -22,10 +22,15 @@ use crate::fetching::FetchingRules;
 use crate::fighters::FighterRules;
 use crate::guns::GunRules;
 use crate::hiring::HiringRules;
+use crate::lasting::LastingRules;
 use crate::lengths::LengthRules;
 use crate::levels::LevelRules;
 use crate::loss::LossRules;
 use crate::machines::MachineRules;
+use crate::masts::MastRules;
+use crate::menders::MenderRules;
+use crate::mines::MineRules;
+use crate::mortars::MortarRules;
 use crate::opponents::HiveRules;
 use crate::pad::PadRules;
 use crate::people::PeopleRules;
@@ -37,6 +42,7 @@ use crate::scouting::ScoutingRules;
 use crate::settled::SettledRules;
 use crate::shields::ShieldRules;
 use crate::stages::StageRules;
+use crate::stores::StoreRules;
 use crate::trucks::TruckRules;
 use crate::upgrades::UpgradeRules;
 use crate::walls::WallRules;
@@ -109,12 +115,29 @@ pub struct Rules {
     pub levels: Option<LevelRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lengths: Option<LengthRules>,
+    /// Needs buildings and goods.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stores: Option<StoreRules>,
     /// Needs waves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fighters: Option<FighterRules>,
+    /// Needs buildings, waves and chains.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mortars: Option<MortarRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub splits: Option<SplitRules>,
     /// Kinds of enemies besides the marcher. Needs waves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enemies: Option<EnemyKindsRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lasting: Option<LastingRules>,
+    /// Needs buildings, and zones that start out rough.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub masts: Option<MastRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub menders: Option<MenderRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mines: Option<MineRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -123,7 +146,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 35] = [
+    pub const FILES: [&str; 42] = [
         "phases",
         "falls",
         "pad",
@@ -157,8 +180,15 @@ impl Rules {
         "hiring",
         "levels",
         "lengths",
+        "stores",
         "fighters",
+        "mortars",
+        "splits",
         "enemies",
+        "lasting",
+        "masts",
+        "menders",
+        "mines",
     ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
@@ -199,8 +229,15 @@ impl Rules {
             hiring: from_file("hiring", &read)?,
             levels: from_file("levels", &read)?,
             lengths: from_file("lengths", &read)?,
+            stores: from_file("stores", &read)?,
             fighters: from_file("fighters", &read)?,
+            mortars: from_file("mortars", &read)?,
+            splits: from_file("splits", &read)?,
             enemies: from_file("enemies", &read)?,
+            lasting: from_file("lasting", &read)?,
+            masts: from_file("masts", &read)?,
+            menders: from_file("menders", &read)?,
+            mines: from_file("mines", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -285,6 +322,15 @@ impl Rules {
                 self.waves.as_ref().map_or(Ok(()), WaveRules::check),
             ),
             ("guns", self.check_guns()),
+            ("mortars", self.check_mortars()),
+            ("stores", self.check_stores()),
+            ("masts", self.check_masts()),
+            (
+                "mines",
+                (self.mines.as_ref()).map_or(Ok(()), |all| {
+                    all.check(self.waves.as_ref(), self.chains.as_ref())
+                }),
+            ),
             (
                 "blueprints",
                 (self.blueprints.as_ref()).map_or(Ok(()), BlueprintRules::check),
@@ -298,6 +344,18 @@ impl Rules {
                 self.levels.as_ref().map_or(Ok(()), LevelRules::check),
             ),
             ("fighters", self.check_fighters()),
+            (
+                "splits",
+                (self.splits.as_ref()).map_or(Ok(()), |all| all.check(self.chains.is_some())),
+            ),
+            (
+                "lasting",
+                self.lasting.as_ref().map_or(Ok(()), LastingRules::check),
+            ),
+            (
+                "menders",
+                self.menders.as_ref().map_or(Ok(()), MenderRules::check),
+            ),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;
         }
@@ -360,20 +418,53 @@ impl Rules {
         let Some(guns) = &self.guns else {
             return Ok(());
         };
-        let mut others = self.building_names();
-        if let (Some(others), Some(power)) = (&mut others, &self.power) {
-            let generators = power.generators.iter();
-            others.extend(generators.map(|kind| kind.building.name.as_str()));
-        }
         guns.check(
-            others,
+            self.names_with_generators(),
             self.waves.is_some() || self.hive.is_some(),
             self.chains.as_ref(),
         )
     }
 
-    /// Every kind of building but the generators and guns. `None` while buildings are off.
-    fn building_names(&self) -> Option<Vec<&str>> {
+    fn check_mortars(&self) -> Result<(), String> {
+        let Some(mortars) = &self.mortars else {
+            return Ok(());
+        };
+        let mut others = self.names_with_guns_and_stores();
+        if let (Some(others), Some(masts)) = (&mut others, &self.masts) {
+            others.extend(masts.masts.iter().map(|kind| kind.building.name.as_str()));
+        }
+        mortars.check(others, self.waves.is_some(), self.chains.as_ref())
+    }
+
+    fn check_masts(&self) -> Result<(), String> {
+        let Some(masts) = &self.masts else {
+            return Ok(());
+        };
+        masts.check(self.names_with_guns_and_stores(), self.falls.rough.as_ref())
+    }
+
+    /// Every kind of building but the masts and the mortar. `None` while buildings are off.
+    fn names_with_guns_and_stores(&self) -> Option<Vec<&str>> {
+        let mut names = self.names_with_generators()?;
+        let guns = self.guns.iter().flat_map(|all| &all.guns);
+        names.extend(guns.map(|kind| kind.building.name.as_str()));
+        let stores = self.stores.iter().flat_map(|all| &all.kinds);
+        names.extend(stores.map(|kind| kind.building.name.as_str()));
+        Some(names)
+    }
+
+    /// Every kind of building but the guns, storehouses, masts and the mortar. `None` while
+    /// buildings are off.
+    fn names_with_generators(&self) -> Option<Vec<&str>> {
+        let mut names = self.building_names()?;
+        let generators = self.power.iter().flat_map(|all| &all.generators);
+        names.extend(generators.map(|kind| kind.building.name.as_str()));
+        Some(names)
+    }
+
+    /// Every kind of building but the generators, guns, storehouses, masts and the mortar. `None`
+    /// while buildings are off.
+    pub(crate) fn building_names(&self) -> Option<Vec<&str>> {
         let plain = self.buildings.as_ref()?.kinds.iter();
         let works = self.chains.iter().flat_map(|all| &all.kinds);
         let kinds = plain.chain(works.map(|kind| &kind.building));

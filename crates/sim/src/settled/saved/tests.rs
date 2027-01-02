@@ -9,10 +9,13 @@ use crate::{Land, LoadError, RECORDINGS, Replay, Sim};
 
 /// The recording of belts, won after its first fall. A small fall, so that it is won.
 fn settled() -> Settled {
-    let (_, text) = RECORDINGS
-        .iter()
-        .find(|(name, _)| *name == "chains.json")
-        .unwrap();
+    let mut region = settled_from("chains.json");
+    region.shields.push(Point { x: 9000, y: 9000 });
+    region
+}
+
+fn settled_from(name: &str) -> Settled {
+    let (_, text) = RECORDINGS.iter().find(|(other, _)| *other == name).unwrap();
     let mut recording = Replay::from_json(text).unwrap();
     recording.rules.falls.count = 1;
     recording.rules.pad.health = 10_000;
@@ -28,9 +31,7 @@ fn settled() -> Settled {
         }
         sim.advance();
     }
-    let mut region = sim.settle().unwrap();
-    region.shields.push(Point { x: 9000, y: 9000 });
-    region
+    sim.settle().unwrap()
 }
 
 /// At every kind of moment: before a fall, during one with the next already known, and while
@@ -67,7 +68,7 @@ fn body(region: &Settled) -> Value {
 }
 
 fn load(body: &Value) -> Result<Settled, LoadError> {
-    let text = save::with_header(FORMAT, &body.to_string(), "test");
+    let text = save::with_header(FORMAT, save::VERSION, &body.to_string(), "test");
     Settled::load(&text).map(|(region, land)| {
         assert_eq!(land, Land::Flat);
         region
@@ -165,7 +166,7 @@ type Edit = fn(&mut Value);
 #[test]
 fn chains_that_make_no_sense_are_refused() {
     let good = body(&settled());
-    let edits: [(&str, Edit); 11] = [
+    let edits: [(&str, Edit); 12] = [
         ("what is left in the ground", |chains| {
             chains["left"].as_array_mut().unwrap().clear();
         }),
@@ -182,7 +183,7 @@ fn chains_that_make_no_sense_are_refused() {
             chains["belts"][0]["ready_on_step"] = json!(u32::MAX);
         }),
         // Its flow says otherwise.
-        ("a belt", |chains| {
+        ("which belts are open", |chains| {
             chains["belts"][0]["line"]["cuts"] = json!([1]);
         }),
         ("a belt", |chains| {
@@ -200,6 +201,9 @@ fn chains_that_make_no_sense_are_refused() {
             for site in &mut chains["flows"]["sites"].as_array_mut().unwrap()[1..] {
                 site["work"]["now"] = json!(0);
             }
+        }),
+        ("belts that split", |chains| {
+            chains["flows"]["ends_once"] = json!(true);
         }),
         ("the number of belts", |chains| {
             chains["last_belt"] = json!(u32::MAX);
@@ -247,4 +251,41 @@ fn other_versions_and_other_saves_are_told_apart_from_damage() {
     assert!(matches!(Sim::load(&text), Err(LoadError::Damaged(_))));
     let half = &text[..text.len() / 2];
     assert!(matches!(Settled::load(half), Err(LoadError::Damaged(_))));
+}
+
+/// A belt ends at a storehouse, and never starts there.
+#[test]
+fn storehouses_that_cannot_be_are_refused() {
+    let refused = |why: &str| {
+        let why = format!("the save makes no sense: {why}");
+        Err(LoadError::Damaged(why))
+    };
+    let region = settled_from("stores.json");
+    let good = body(&region);
+    assert!(load(&good).is_ok());
+    let chains = &good["settled"]["state"]["chains"];
+    let store = chains["stores"][0].clone();
+    let belts = chains["belts"].as_array().unwrap();
+    let to_store = belts
+        .iter()
+        .position(|belt| belt["to"] == store["building"]);
+    let to_store = to_store.expect("a belt ends there");
+
+    // The flows allow a belt from the storehouse to the pad.
+    let mut onwards = good.clone();
+    let chains = &mut onwards["settled"]["state"]["chains"];
+    let flow = chains["belts"][to_store]["flow"].as_u64().unwrap() as usize;
+    chains["belts"][to_store]["from"] = store["building"].clone();
+    chains["belts"][to_store]["to"] = Value::Null;
+    let pad = chains["pad"].clone();
+    let belt = &mut chains["flows"]["belts"][flow];
+    (belt["from"], belt["to"]) = (json!([store["flow"], 0]), json!([pad, 0]));
+    assert_eq!(load(&onwards), refused("a belt"));
+
+    let mut roomy = good.clone();
+    let site = store["flow"].as_u64().unwrap() as usize;
+    let sites = &mut roomy["settled"]["state"]["chains"]["flows"]["sites"];
+    let room = &mut sites[site]["stocks"][0]["room"];
+    *room = (room.as_u64().unwrap() * 2).into();
+    assert_eq!(load(&roomy), refused("a storehouse"));
 }

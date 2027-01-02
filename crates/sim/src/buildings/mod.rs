@@ -219,10 +219,15 @@ impl Sim {
         let works = self.rules.chains.iter().flat_map(|all| &all.kinds);
         let generators = self.rules.power.iter().flat_map(|all| &all.generators);
         let guns = self.rules.guns.iter().flat_map(|all| &all.guns);
+        let stores = self.rules.stores.iter().flat_map(|all| &all.kinds);
+        let masts = self.rules.masts.iter().flat_map(|all| &all.masts);
         plain
             .chain(works.map(|kind| &kind.building))
             .chain(generators.map(|kind| &kind.building))
             .chain(guns.map(|kind| &kind.building))
+            .chain(self.rules.mortars.iter().map(|rules| &rules.building))
+            .chain(stores.map(|kind| &kind.building))
+            .chain(masts.map(|kind| &kind.building))
     }
 
     fn building_kind(&self, index: usize) -> &BuildingKind {
@@ -466,6 +471,8 @@ impl Sim {
         });
         self.work_placed(id);
         self.gun_placed(id);
+        self.mortar_placed(id);
+        self.store_placed(id);
         self.show_zones();
         // The player may have just spent what a treatment would have cost.
         self.rescue_if_stuck();
@@ -596,10 +603,7 @@ impl Sim {
     }
 
     pub(crate) fn building_repaired(&mut self, id: u32, crew: u32, health: u32) {
-        let found = self.placed_mut().iter_mut().find(|other| other.id == id);
-        let building = found.expect("removing a building ends its repairs");
-        building.health = health;
-        let Point { x, y } = building.tiles.middle();
+        let Point { x, y } = self.set_building_health(id, health);
         self.tell(BuildingEvent::BuildingRepaired {
             building: id,
             crew,
@@ -607,7 +611,16 @@ impl Sim {
             y,
             health,
         });
+    }
+
+    /// For repairs. Returns where its middle is.
+    pub(crate) fn set_building_health(&mut self, id: u32, health: u32) -> Point {
+        let found = self.placed_mut().iter_mut().find(|other| other.id == id);
+        let building = found.expect("removing a building ends its repairs");
+        building.health = health;
+        let middle = building.tiles.middle();
         self.work_changed(id);
+        middle
     }
 
     pub(crate) fn building_middle(&self, id: u32) -> Result<Point, RefusedReason> {
@@ -673,6 +686,9 @@ impl Sim {
                 max_health: kind.health,
                 damage_per_size: kind.damage_per_size,
                 gun: self.gun_kind_view(&kind.name),
+                mortar: self.mortar_kind_view(&kind.name),
+                store: self.store_kind_view(&kind.name),
+                mast: self.mast_kind_view(&kind.name),
             }
         };
         let view = |building: &Building| {
@@ -693,6 +709,7 @@ impl Sim {
                 ready_at_step: building.ready_on_step,
                 refund: self.refund_for(building),
                 gun: self.gun_view(building.id),
+                mortar: self.mortar_view(building.id),
             }
         };
         Some(BuildingsView {

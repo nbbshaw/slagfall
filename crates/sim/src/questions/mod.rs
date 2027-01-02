@@ -13,6 +13,7 @@ pub use rules::{AuditRules, QuestionRules};
 use crate::crews::Task;
 use crate::save::ensure;
 use crate::sim::Sim;
+use crate::stores::StoreEvent;
 use crate::waves::WaveEvent;
 use crate::{Event, EventKind, Phase, RefusedReason, Rules};
 
@@ -143,6 +144,11 @@ impl Sim {
         state.map_or(Audit::Nothing, |state| state.audit)
     }
 
+    #[cfg(test)]
+    pub(crate) fn start_audit(&mut self) {
+        self.set_audit(Audit::Running);
+    }
+
     fn set_audit(&mut self, audit: Audit) {
         if let Some(state) = &mut self.questions {
             state.audit = audit;
@@ -172,6 +178,10 @@ impl Sim {
             | EventKind::ShieldTookBlast {
                 shield, health: 0, ..
             } => Some(shield),
+            // One in the last step of the warning came too early, and makes no calm longer either.
+            EventKind::Stores(StoreEvent::ExplosionHurtShield {
+                shield, health: 0, ..
+            }) if self.clock.is_hard_fall() => Some(shield),
             _ => None,
         });
         // A shield that breaks is why the pad or a crew under it is hurt, so it comes first.

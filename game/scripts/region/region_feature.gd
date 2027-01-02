@@ -7,6 +7,9 @@ extends Node3D
 ## Send this instead of talking to the simulation. The answer comes as events.
 signal order_given(command: Dictionary)
 signal notice_wanted(text: String)
+## For news that answers no order. It waits for the other messages of the same moment and stands
+## below them, so that none of them is lost.
+signal news_wanted(text: String)
 
 ## For starting and ending a choice: `place_with`, `choose_thing` and `clear`.
 var orders: Orders
@@ -49,7 +52,8 @@ func show_choice(_crew: int, _thing: int, _placing: bool) -> void:
 
 ## Everything that can be touched, and chosen from the list of the map. Each has `kind`, `id`,
 ## `x` and `y`, its size as drawn as `width` (from its middle) and `height` in metres, and
-## `text`, which says what it is and how it is in whole sentences.
+## `text`, which says what it is and how it is in whole sentences. With `hidden`, only the list
+## has it.
 func things(_snapshot: Dictionary) -> Array[Dictionary]:
 	return []
 
@@ -64,6 +68,18 @@ func pick(_target: Dictionary, _crew: int) -> bool:
 ## Goes on until `orders.clear()`.
 func place(_at: Vector2i, _thing: Dictionary) -> void:
 	pass
+
+
+## Whether the places that come to `place` are where its chosen units go. Then a press on the
+## badge of a crew or of a unit still means that one.
+func leads_units() -> bool:
+	return false
+
+
+## The unit whose badge is at a place on the screen, as a thing with its `feature` and with
+## `badge`, or nothing. A press may miss the badge by `reach`.
+func unit_at_badge(_at: Vector2, _reach: float) -> Dictionary:
+	return {}
 
 
 ## What the list says about the pad or about open ground at this place, besides the rest.
@@ -93,8 +109,8 @@ func buttons() -> Array[Button]:
 	return []
 
 
-## Buttons that start to put something on the map, each with its price. The row of orders shows
-## them behind one Build button, or as they are while there is only one. Asked after every snapshot.
+## Buttons that start to put something on the map, each with its price. They stand
+## behind one Build button, each in its group in `BuildMenu.GROUPS`. Asked after every snapshot.
 func offers() -> Array[Button]:
 	return []
 
@@ -138,6 +154,16 @@ func width_at(_place: Vector2i, _snapshot: Dictionary) -> float:
 
 ## A few signs for the badge and the button of a crew, by its id, such as "27 s".
 func crew_notes() -> Dictionary[int, String]:
+	return {}
+
+
+## The crews whose note tells them to leave at once. It is in the larger line on their buttons.
+func crews_to_move() -> Array[int]:
+	return []
+
+
+## Shorter ones, for a button that has no room for the usual note, such as in large text.
+func short_notes() -> Dictionary[int, String]:
 	return {}
 
 

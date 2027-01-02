@@ -13,15 +13,15 @@ use crate::random::Random;
 use crate::stages::{StageOrder, StageRules};
 use crate::{
     BeaconOrder, BuildingOrder, ChainOrder, ChargeOrder, Command, FetchingOrder, FighterOrder,
-    GunOrder, HiringOrder, HiveOrder, LossOrder, MAP_SIZE, MachineOrder, Order, Phase, Question,
-    QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim, TaskKind, TruckOrder, UpgradeOrder,
-    WallOrder,
+    GunOrder, HiringOrder, HiveOrder, LossOrder, MAP_SIZE, MachineOrder, MenderJob, MenderOrder,
+    MineOrder, Order, Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim,
+    TaskKind, TruckOrder, UpgradeOrder, WallOrder,
 };
 
 const BUILD: &str = "test";
 
 fn with_header(body: &str, build: &str) -> String {
-    super::with_header(FORMAT, body, build)
+    super::with_header(FORMAT, super::VERSION, body, build)
 }
 
 /// The version of each file of rules is the one that the save of a run gives its section.
@@ -39,6 +39,10 @@ fn every_file_of_rules_has_the_version_of_its_section() {
             if name == "crews" {
                 // Roads need it.
                 file["walk_around"] = true.into();
+            }
+            if name == "falls" {
+                // Masts need it.
+                file["rough"]["on"] = true.into();
             }
             file.to_string()
         });
@@ -564,6 +568,74 @@ fn a_drill_off_the_map_is_refused() {
     }
 }
 
+/// Each change makes a good save say something about splits that no run can.
+#[test]
+fn impossible_splits_are_refused() {
+    let replay = recordings().find(|r| r.rules.splits.is_some()).unwrap();
+    let mut good = None;
+    replay
+        .watch(|sim, _| {
+            let belts = sim.snapshot().chains.map_or(0, |all| all.belts.len());
+            // Once both are finished, so that a cut is the only thing that stops one.
+            if belts == 2 && sim.step() == 300 {
+                good = Some(body(sim));
+            }
+        })
+        .unwrap();
+    let good = good.expect("the recording splits a belt");
+    let why = |change: &dyn Fn(&mut Value)| {
+        let mut save = good.clone();
+        change(&mut save);
+        match load(&with_header(&save.to_string(), BUILD)) {
+            Ok(_) => String::new(),
+            Err(LoadError::Damaged(why)) => why,
+            Err(other) => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(why(&|_| {}), "");
+    let split = good["chains"]["state"]["belts"][1]["split"].clone();
+    assert_eq!(split["belt"], 1);
+    let place = split["place"].as_u64().unwrap();
+    let wrong = "the save makes no sense: where a belt splits";
+    for (belt, place) in [
+        (9, place),
+        (1, 0),
+        (1, place + 1),
+        (1, u64::from(u32::MAX)),
+        // It leaves itself.
+        (2, 1),
+    ] {
+        let found = why(&|save| {
+            save["chains"]["state"]["belts"][1]["split"] =
+                serde_json::json!({"belt": belt, "place": place});
+        });
+        assert_eq!(found, wrong, "{belt} {place}");
+    }
+    // Each leaves the other.
+    let found = why(&|save| {
+        let tiles = save["chains"]["state"]["belts"][1]["line"]["tiles"].clone();
+        let belt = &mut save["chains"]["state"]["belts"][0];
+        let line = belt["line"]["tiles"].as_array_mut().unwrap();
+        line.splice(..place as usize, [tiles[1].clone()]);
+        belt["split"] = serde_json::json!({"belt": 2, "place": 1});
+        save["chains"]["state"]["belts"][1]["split"]["place"] = 1.into();
+    });
+    assert_eq!(found, wrong);
+    // A cut before the split stops both.
+    let found = why(&|save| {
+        save["chains"]["state"]["belts"][0]["line"]["cuts"] = serde_json::json!([1]);
+        save["chains"]["state"]["flows"]["belts"][0]["cut"] = true.into();
+        save["chains"]["state"]["flows"]["belts"][0]["now"] = 0.into();
+        // The workshop that it fed has nothing to work with.
+        save["chains"]["state"]["flows"]["sites"][2]["work"]["now"] = 0.into();
+    });
+    assert_eq!(found, "the save makes no sense: which belts are open");
+    let found = why(&|save| {
+        save.as_object_mut().unwrap().remove("splits");
+    });
+    assert_eq!(found, "the save makes no sense: belts that split");
+}
+
 /// Something in the flows that is nowhere on the map could close a loop with a belt laid later.
 #[test]
 fn flows_with_more_in_them_than_the_map_are_refused() {
@@ -733,6 +805,70 @@ fn a_save_with_an_impossible_road_is_refused() {
     let last = last.unwrap()["tile"].as_u64().unwrap() as usize;
     mending(&mut save, last, false);
     refused_for(save, "a crew");
+}
+
+#[test]
+fn a_save_that_is_wrong_about_masts_is_refused() {
+    let replay = recordings().find(|r| r.rules.masts.is_some()).unwrap();
+    let mut save = None;
+    replay
+        .watch(|sim, _| {
+            let now = body(sim);
+            if save.is_none() && now["masts"]["state"]["shown"][0].is_object() {
+                save = Some(now);
+            }
+        })
+        .unwrap();
+    let save = save.expect("the mast shows a zone");
+    let refused = |save: &Value| load(&with_header(&save.to_string(), BUILD)).map(|_| ());
+    assert_eq!(refused(&save), Ok(()));
+    let shown = save["masts"]["state"]["shown"][0].clone();
+    // Of no fall, beyond the last zone, and twice the same.
+    let of = |zone: u32| {
+        let mut other = shown.clone();
+        other["zone"] = zone.into();
+        other
+    };
+    let mut by_nobody = shown.clone();
+    by_nobody["mast"] = 0.into();
+    for wrong in [
+        vec![of(0)],
+        vec![of(99)],
+        vec![shown.clone(), shown.clone()],
+        vec![by_nobody],
+    ] {
+        let mut save = save.clone();
+        save["masts"]["state"]["shown"] = wrong.into();
+        let why = "the save makes no sense: the zones that a mast has shown";
+        assert_eq!(refused(&save), Err(LoadError::Damaged(why.into())));
+    }
+
+    let damaged = |save: &Value| match refused(save) {
+        Err(LoadError::Damaged(why)) => why,
+        other => panic!("{other:?}"),
+    };
+    // On by the rules and off in the run, or the other way around.
+    for half in ["rules", "state"] {
+        let mut save = save.clone();
+        save["masts"][half] = Value::Null;
+        assert!(damaged(&save).contains("masts: invalid type: null"));
+    }
+    // The largest number there is must not crash the check of the masts.
+    let mut endless = save.clone();
+    endless["falls"]["rules"]["rough"]["exact_seconds"] = u32::MAX.into();
+    assert!(damaged(&endless).contains("rough exact_seconds"));
+    let mut calm = None;
+    replay
+        .watch(|sim, _| {
+            if calm.is_none() && sim.snapshot().phase == Phase::Calm {
+                calm = Some(body(sim));
+            }
+        })
+        .unwrap();
+    let mut calm = calm.unwrap();
+    assert_eq!(refused(&calm), Ok(()));
+    calm["masts"]["state"]["shown"] = vec![shown].into();
+    assert!(damaged(&calm).contains("a mast sees slag in a quiet phase"));
 }
 
 /// The player would miss the next change if the save were wrong about what they last heard.
@@ -919,6 +1055,84 @@ fn impossible_charges_are_refused() {
                 crew["task"]["FetchCharge"]["building"] = Value::Null;
             }
         }
+    }));
+}
+
+#[test]
+fn impossible_storehouses_are_refused() {
+    let good = save_when(|sim| {
+        let stores = sim.store_views().into_iter().flatten();
+        let mut stocks = stores.flat_map(|store| store.stocks);
+        stocks.any(|stock| stock.count > 0)
+    });
+    assert!(load(&with_header(&good.to_string(), BUILD)).is_ok());
+    assert!(is_refused(&good, |save| save["stores"]["rules"] = Value::Null));
+    let stores = |save: &mut Value, change: &dyn Fn(&mut Vec<Value>)| {
+        let state = &mut save["chains"]["state"]["stores"];
+        change(state.as_array_mut().unwrap());
+    };
+    // One that is missing, one too many, and one that is the workshop.
+    assert!(is_refused(&good, |save| stores(save, &|all| {
+        all.pop();
+    })));
+    assert!(is_refused(&good, |save| stores(save, &|all| {
+        all.push(all[0].clone());
+    })));
+    assert!(is_refused(&good, |save| stores(save, &|all| {
+        all[0]["building"] = 2.into();
+    })));
+    // The goods of another building.
+    for flow in 0..3 {
+        assert!(is_refused(&good, |save| stores(save, &|all| {
+            all[0]["flow"] = flow.into();
+        })));
+    }
+    // More or less room than the rules give it.
+    let flow = good["chains"]["state"]["stores"][0]["flow"]
+        .as_u64()
+        .unwrap() as usize;
+    for factor in [1, 3] {
+        assert!(is_refused(&good, |save| {
+            let site = &mut save["chains"]["state"]["flows"]["sites"][flow];
+            let room = &mut site["stocks"][0]["room"];
+            *room = (room.as_u64().unwrap() / 2 * factor).into();
+        }));
+    }
+}
+
+#[test]
+fn impossible_mines_are_refused() {
+    let lies = |sim: &Sim| sim.mines_view().is_some_and(|all| !all.laid.is_empty());
+    let good = save_when(|sim| {
+        lies(sim) && (sim.crews.iter()).any(|crew| matches!(crew.task, Task::DigUpMine { .. }))
+    });
+    assert!(load(&with_header(&good.to_string(), BUILD)).is_ok());
+    let edits: [fn(&mut Value); 5] = [
+        |mines| mines["laid"][0]["id"] = 99.into(),
+        |mines| mines["laid"][0]["at"]["x"] = (-1).into(),
+        |mines| mines["laid"] = Value::Array(Vec::new()),
+        |mines| mines["last_id"] = u32::MAX.into(),
+        |mines| {
+            let mut second = mines["laid"][0].clone();
+            second["id"] = (second["id"].as_u64().unwrap() + 1).into();
+            mines["last_id"] = second["id"].clone();
+            mines["laid"].as_array_mut().unwrap().push(second);
+        },
+    ];
+    for (index, edit) in edits.iter().enumerate() {
+        let refused = is_refused(&good, |save| edit(&mut save["mines"]["state"]));
+        assert!(refused, "edit {index}");
+    }
+    for part in ["rules", "state"] {
+        assert!(is_refused(&good, |save| save["mines"][part] = Value::Null));
+    }
+    // One more than there can be: a crew that buries one counts too.
+    let laying = save_when(|sim| sim.crews.iter().any(|crew| crew.task == Task::LayMine));
+    assert!(is_refused(&laying, |save| {
+        save["mines"]["rules"]["most"] = 1.into();
+        save["mines"]["state"] = serde_json::json!({
+            "laid": [{"id": 1, "at": {"x": 1, "y": 1}}], "last_id": 1
+        });
     }));
 }
 
@@ -1438,8 +1652,10 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             "powder_workshop",
             "power_generator",
             "ground_gun",
+            "mortar",
+            "watch_mast",
         ];
-        let kind = kinds[random.below(6) as usize].to_owned();
+        let kind = kinds[random.below(8) as usize].to_owned();
         let belt = 1 + random.below(3);
         let to = 1 + random.below(5);
         let lay = ChainOrder::LayBelt {
@@ -1451,8 +1667,10 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         // Most runs are over soon, so those with blueprints try them often.
         let pick = if sim.rules.blueprints.is_some() && random.below(3) == 0 {
             30
+        } else if sim.rules.splits.is_some() && random.below(3) == 0 {
+            50 + random.below(2)
         } else {
-            random.below(45)
+            random.below(50)
         };
         let order = match pick {
             0 => Order::MoveCrew { crew, x, y },
@@ -1566,6 +1784,36 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
                 fighters: sim.fighter_ids(),
                 x,
                 y,
+            }),
+            45 => Order::Menders(MenderOrder::BuyMender {
+                job: MenderJob::Belts,
+            }),
+            46 => Order::Menders(MenderOrder::SetMenderJob {
+                mender: truck,
+                job: [
+                    None,
+                    Some(MenderJob::Belts),
+                    Some(MenderJob::Guns),
+                    Some(MenderJob::Walls),
+                ][random.below(4) as usize],
+            }),
+            47 => Order::Menders(MenderOrder::RepairMender {
+                crew,
+                mender: truck,
+            }),
+            48 => Order::Mines(MineOrder::LayMine { crew, x, y }),
+            49 => Order::Mines(MineOrder::DigUpMine { crew, mine: truck }),
+            51 => Order::Chains(ChainOrder::SetBeltFirst {
+                belt,
+                on: random.below(4) > 0,
+            }),
+            50 => Order::Chains(ChainOrder::SplitBelt {
+                belt,
+                x,
+                y,
+                to: (random.below(4) > 0).then_some(to),
+                bend_x: None,
+                bend_y: None,
             }),
             37 => Order::Hive(HiveOrder::BreakNest { crew, nest: site }),
             38 => Order::Hive(HiveOrder::BreakPods { crew }),
@@ -1825,6 +2073,38 @@ fn a_save_with_impossible_kinds_of_enemies_is_refused() {
     assert!(matches!(load(&save), Err(LoadError::Damaged(_))));
 }
 
+/// The same for one that climbs a wall.
+#[test]
+fn a_save_with_an_impossible_climb_is_refused() {
+    let climbs = |r: &Replay| r.rules.enemies.as_ref()?.climber.as_ref()?.climb_seconds;
+    let replay = recordings().find(|r| climbs(r).is_some()).unwrap();
+    let mut on_a_wall = None;
+    replay
+        .watch(|sim, _| {
+            let save = body(sim);
+            let enemies = save["waves"]["state"]["enemies"].as_array().unwrap();
+            if let Some(place) =
+                (enemies.iter()).position(|one| one["on_wall_steps"] != Value::Null)
+            {
+                on_a_wall.get_or_insert((save, place));
+            }
+        })
+        .unwrap();
+    let (good, place) = on_a_wall.expect("one climbs in the recording");
+    let load = |save: &Value| load(&with_header(&save.to_string(), BUILD));
+    assert!(load(&good).is_ok());
+    let marcher = good["waves"]["state"]["enemies"].as_array().unwrap();
+    let marcher = (marcher.iter()).position(|one| one["kind"] == Value::Null);
+    for (what, enemy, steps) in [
+        ("longer than it takes", place, 11),
+        ("a marcher climbs", marcher.unwrap(), 1),
+    ] {
+        let mut save = good.clone();
+        save["waves"]["state"]["enemies"][enemy]["on_wall_steps"] = steps.into();
+        assert!(matches!(load(&save), Err(LoadError::Damaged(_))), "{what}");
+    }
+}
+
 /// The same for the powder in them.
 #[test]
 fn a_save_with_impossible_powder_is_refused() {
@@ -2016,6 +2296,245 @@ fn a_save_with_impossible_fighters_is_refused() {
         ),
         ("too many given out", &ordered, "/last_id", 9999.into()),
         ("fighters are off", &driving, "", Value::Null),
+    ] {
+        assert!(!with(save, path, value), "{what}");
+    }
+}
+
+/// Each change makes a good save say something about mortars that no run can.
+#[test]
+fn a_save_with_impossible_mortars_is_refused() {
+    let replay = recordings().find(|r| r.rules.mortars.is_some()).unwrap();
+    let mut flying = None;
+    replay
+        .watch(|sim, _| {
+            let shells = sim.snapshot().mortars.unwrap().shells;
+            if flying.is_none() && !shells.is_empty() {
+                flying = Some(body(sim));
+            }
+        })
+        .unwrap();
+    let flying = flying.unwrap();
+    let loads = |save: &Value| load(&with_header(&save.to_string(), BUILD)).is_ok();
+    assert!(loads(&flying));
+    let step = flying["clock"]["state"]["step"].as_u64().unwrap();
+    for (what, path, value) in [
+        ("set up twice", "/mortars/0/set_up", 3.into()),
+        ("no such building", "/mortars/0/building", 9.into()),
+        (
+            "loaded too late",
+            "/mortars/0/loaded_on_step",
+            (step + 21).into(),
+        ),
+        ("a mortar is missing", "/mortars", Value::Array(vec![])),
+        ("landed already", "/shells/0/lands_on_step", step.into()),
+        (
+            "lands too late",
+            "/shells/0/lands_on_step",
+            (step + 11).into(),
+        ),
+        ("off the map", "/shells/0/at/x", (-1).into()),
+        ("mortars are off", "", Value::Null),
+    ] {
+        let mut save = flying.clone();
+        let path = format!("/mortars/state{path}");
+        *save.pointer_mut(&path).expect(&path) = value;
+        assert!(!loads(&save), "{what}");
+    }
+    let flow = flying["chains"]["state"]["magazines"][0]["flow"].clone();
+    for (what, path, value) in [
+        ("no magazine", "/magazines", Value::Array(vec![])),
+        ("of no mortar", "/magazines/0/building", 2.into()),
+        (
+            "the store of the pad",
+            "/magazines/0/flow",
+            flying["chains"]["state"]["pad"].clone(),
+        ),
+        (
+            "it takes nothing",
+            &format!("/flows/sites/{flow}/stopped"),
+            true.into(),
+        ),
+    ] {
+        let mut save = flying.clone();
+        let path = format!("/chains/state{path}");
+        *save.pointer_mut(&path).expect(&path) = value;
+        assert!(!loads(&save), "{what}");
+    }
+}
+
+/// The recording has every lasting upgrade, and its pad is spared once before it is lost.
+#[test]
+fn impossible_lasting_upgrades_are_refused() {
+    let lasting = |sim: &Sim| sim.snapshot().lasting;
+    let spared = save_when(|sim| lasting(sim).is_some_and(|all| !all.can_spare_outpost));
+    let lost = save_when(|sim| lasting(sim).is_some() && sim.outcome().is_some());
+    let edit = |good: &Value, change: &dyn Fn(&mut Value)| {
+        is_refused(good, |save| change(&mut save["lasting"]["state"]))
+    };
+    let step = spared["clock"]["state"]["step"].as_u64().unwrap();
+    assert!(!edit(&spared, &|all| all["carried"]["danger"] = 3.into()));
+    assert!(!edit(&spared, &|all| all["spared_until"] = step.into()));
+    for change in [
+        (|all| all["carried"]["danger"] = 4.into()) as fn(&mut Value),
+        |all| all["carried"]["upgrades"]["grace_period"] = 2.into(),
+        |all| all["carried"]["upgrades"]["grace_period"] = 0.into(),
+        |all| all["carried"]["upgrades"]["lost_property"] = 0.into(),
+        |all| all["spared_until"] = 9_000.into(),
+        |all| all["spared_until"] = 1.into(),
+        |all| all["property"]["pile"] = 10.into(),
+        |all| all["lost_to"] = "no_metal".into(),
+        |all| all["troubles"][0]["fall"] = 2.into(),
+        |all| all["troubles"][0]["fall"] = 0.into(),
+        |all| all["troubles"][0]["by_slag"] = u32::MAX.into(),
+        |all| all["troubles"][0]["steps_without_metal"] = 9_000.into(),
+        |all| {
+            let first = all["troubles"][0].clone();
+            all["troubles"].as_array_mut().unwrap().push(first);
+        },
+        // Spared or with property, but without the upgrade for it.
+        |all| {
+            all["carried"]["upgrades"]
+                .as_object_mut()
+                .unwrap()
+                .remove("grace_period");
+        },
+        |all| {
+            all["carried"]["upgrades"]
+                .as_object_mut()
+                .unwrap()
+                .remove("lost_property");
+        },
+    ] {
+        assert!(edit(&spared, &change));
+    }
+    assert!(edit(&lost, &|all| all["lost_to"] = Value::Null));
+    // Property that should be gone by now.
+    let late = save_when(|sim| {
+        sim.snapshot().fall == 2 && lasting(sim).is_some_and(|all| all.lost_property.is_some())
+    });
+    assert!(is_refused(&late, |save| {
+        save["lasting"]["rules"]["lost_property"][0]["gone_after_fall"] = 1.into();
+    }));
+    assert!(is_refused(&spared, |save| {
+        save["lasting"]["rules"] = Value::Null
+    }));
+}
+
+#[test]
+fn a_save_with_impossible_uncovered_metal_is_refused() {
+    let is_there = |sim: &Sim| sim.salvage.piles.iter().any(|pile| pile.is_uncovered);
+    let good = save_when(is_there);
+    let piles = good["salvage"]["state"]["piles"].as_array().unwrap();
+    let uncovered = piles.iter().position(|pile| pile["is_uncovered"] == true);
+    let uncovered = uncovered.unwrap();
+    let edit = |name: &'static str, value: Value| {
+        move |save: &mut Value| {
+            save["salvage"]["state"]["piles"][uncovered][name] = value.clone();
+        }
+    };
+    assert!(is_refused(&good, edit("metal", 41.into())));
+    assert!(is_refused(&good, edit("rare_metal", 1.into())));
+    assert!(is_refused(&good, edit("size", 1.into())));
+    assert!(is_refused(&good, edit("is_scrap", true.into())));
+    // More piles than the falls so far can have left.
+    let most = |save: &Value| save["salvage"]["state"]["last_pile"].as_u64().unwrap();
+    assert!(is_refused(&good, |save| {
+        save["salvage"]["state"]["last_pile"] = (most(&good) + 100).into();
+    }));
+    // Without the rule there is none at all.
+    assert!(is_refused(&good, |save| {
+        let rules = save["salvage"]["rules"].as_object_mut().unwrap();
+        rules.remove("uncovered");
+        rules["old_piles"] = 1_000.into();
+    }));
+}
+
+/// Each change makes a good save say something about menders that no run can.
+#[test]
+fn a_save_with_impossible_menders_is_refused() {
+    let replay = recordings().find(|r| r.rules.menders.is_some()).unwrap();
+    // One save while one is on order, and one each while it works, is at home and is down.
+    let (mut ordered, mut working, mut home, mut down) = (None, None, None, None);
+    replay
+        .watch(|sim, _| {
+            let view = sim.snapshot().menders.unwrap();
+            if ordered.is_none() && !view.on_order.is_empty() {
+                ordered = Some(body(sim));
+            }
+            let Some(one) = view.all.first() else {
+                return;
+            };
+            let is_there = (one.x, one.y) == (one.target_x, one.target_y);
+            if working.is_none() && one.mends.is_some() && is_there {
+                working = Some(body(sim));
+            }
+            if home.is_none() && one.sheltered {
+                home = Some(body(sim));
+            }
+            if down.is_none() && one.down {
+                down = Some(body(sim));
+            }
+        })
+        .unwrap();
+    let [ordered, working, home, down] =
+        [ordered, working, home, down].map(|save| save.expect("the recording has one"));
+    let loads = |save: &Value| load(&with_header(&save.to_string(), BUILD)).is_ok();
+    for save in [&ordered, &working, &home, &down] {
+        assert!(loads(save));
+    }
+    let with = |save: &Value, path: &str, value: Value| {
+        let mut save = save.clone();
+        let path = format!("/menders/state{path}");
+        *save.pointer_mut(&path).expect(&path) = value;
+        loads(&save)
+    };
+    let most = replay.rules.menders.as_ref().unwrap().health;
+    assert!(with(&working, "/all/0/health", 1.into()));
+    assert!(with(&working, "/all/0/job", Value::Null));
+    let step = ordered["clock"]["state"]["step"].as_u64().unwrap();
+    let first = "/on_order/0/ready_at_step";
+    for (what, save, path, value) in [
+        ("no health", &working, "/all/0/health", 0.into()),
+        ("too healthy", &working, "/all/0/health", (most + 1).into()),
+        ("hurt at home", &home, "/all/0/health", 1.into()),
+        ("whole, but down", &down, "/all/0/health", most.into()),
+        (
+            "no health, but not down",
+            &down,
+            "/all/0/down",
+            false.into(),
+        ),
+        ("another id", &working, "/all/0/id", 2.into()),
+        ("off the map", &working, "/all/0/at/x", (-1).into()),
+        ("not where it is", &working, "/all/0/target/x", 1.into()),
+        (
+            "there later",
+            &working,
+            "/all/0/arrived_on_step",
+            9999.into(),
+        ),
+        (
+            "sets off later",
+            &working,
+            "/all/0/set_off_on_step",
+            9999.into(),
+        ),
+        (
+            "lacks metal at home",
+            &home,
+            "/all/0/lacks_metal",
+            true.into(),
+        ),
+        (
+            "nothing to mend out there",
+            &working,
+            "/all/0/mends",
+            Value::Null,
+        ),
+        ("came already", &ordered, first, step.into()),
+        ("comes too late", &ordered, first, (step + 9999).into()),
+        ("menders are off", &working, "", Value::Null),
     ] {
         assert!(!with(save, path, value), "{what}");
     }

@@ -10,8 +10,8 @@ use slagfall_planet::Region;
 use slagfall_sim::{
     BuildingOrder, Command, Cover, CrewView, Event, EventKind, FallKind, FetchingOrder,
     FighterEvent, FighterOrder, HiringOrder, LossEvent, Order, Outcome, Phase, PileView, Rules,
-    ShieldView, Sim, Snapshot, TaskKind, UpgradeOrder, UpgradeTarget, WaveEvent, WeatherEffect,
-    ZoneView,
+    ShieldView, Sim, Snapshot, StoreEvent, TaskKind, UpgradeOrder, UpgradeTarget, WaveEvent,
+    WeatherEffect, ZoneView,
 };
 
 /// When a player sends crews to the shelter. Sizes are the smallest forecast size that counts.
@@ -258,6 +258,9 @@ pub struct Run {
     pub wrecked_by_slag: u32,
     pub wrecked_by_guns: u32,
     pub wrecked_by_fighters: u32,
+    pub wrecked_by_stores: u32,
+    /// Storehouses that blew up.
+    pub exploded: Vec<u32>,
     /// How many it bought, how many it lost, and how often it sent some of them somewhere.
     pub fighters: u32,
     pub fighters_lost: u32,
@@ -325,6 +328,8 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
         wrecked_by_slag: 0,
         wrecked_by_guns: 0,
         wrecked_by_fighters: 0,
+        wrecked_by_stores: 0,
+        exploded: Vec::new(),
         fighters: 0,
         fighters_lost: 0,
         fighter_orders: 0,
@@ -485,7 +490,11 @@ fn count(event: &Event, run: &mut Run) {
             harm.any = true;
             run.pad_lost_to_enemies += damage;
         }
-        EventKind::Waves(WaveEvent::EnemyHitCrew { health: 0, .. }) => harm.downs += 1,
+        EventKind::Stores(StoreEvent::StoreExploded { building, .. }) => {
+            run.exploded.push(building);
+        }
+        EventKind::Waves(WaveEvent::EnemyHitCrew { health: 0, .. })
+        | EventKind::Stores(StoreEvent::ExplosionHurtCrew { health: 0, .. }) => harm.downs += 1,
         EventKind::Waves(WaveEvent::EnemyWrecked {
             crew,
             zone,
@@ -494,7 +503,11 @@ fn count(event: &Event, run: &mut Run) {
             ..
         }) => {
             run.wrecked_by_fighters += u32::from(fighter.is_some());
-            run.wrecked_by_guns += u32::from(building.is_some());
+            if building.is_some_and(|building| run.exploded.contains(&building)) {
+                run.wrecked_by_stores += 1;
+            } else {
+                run.wrecked_by_guns += u32::from(building.is_some());
+            }
             run.wrecked_by_crews += u32::from(crew.is_some());
             run.wrecked_by_slag += u32::from(zone.is_some());
         }

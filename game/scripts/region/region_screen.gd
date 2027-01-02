@@ -40,6 +40,8 @@ var _slowed_for: Dictionary[int, bool] = {}
 var _slowed_at := -1
 ## The names of those that have to leave, until the message about them shows.
 var _leaving: Array[String] = []
+## How many piles of metal slag has uncovered in this moment.
+var _uncovered := 0
 
 
 ## Whether crews take shelter by themselves in this run. Null while that is not known.
@@ -74,6 +76,7 @@ func _ready() -> void:
 	_hud.orders.add_crews_toggled.connect(func(on: bool) -> void: _orders.adding = on)
 	_hud.orders.all_crews_pressed.connect(_orders.choose_all_crews)
 	_hud.orders.shelter_pressed.connect(_orders.shelter)
+	_hud.orders.gather_pressed.connect(_orders.gather)
 	_hud.orders.treat_pressed.connect(_orders.treat)
 	_hud.orders.repair_pad_pressed.connect(_orders.repair_pad)
 	_hud.orders.repair_shield_pressed.connect(_orders.repair_shield)
@@ -89,11 +92,13 @@ func _ready() -> void:
 	_orders.notice_wanted.connect(_say)
 	_hud.orders.refused.connect(_say)
 	_orders.notice_outdated.connect(_hud.notice.take_back)
+	_orders.map_needed.connect(_hud.notice.hide)
 	for feature in RegionFeatures.ALL:
 		add_feature(feature.new())
 	_hud.orders.menu.gather(_features.offers())
 	_orders.feature_things = _features.things
 	_orders.crew_at_badge = _region.crew_at_badge
+	_orders.unit_at_badge = _features.unit_at_badge
 	_hud.targets.feature_things = _features.things
 	_hud.targets.feature_words = _features.words_at
 	_hud.targets.crew_words = _features.words_for_crew
@@ -146,12 +151,15 @@ func add_feature(feature: RegionFeature) -> void:
 	feature.camera = _camera
 	feature.order_given.connect(_on_command_given)
 	feature.notice_wanted.connect(_say)
+	feature.news_wanted.connect(func(words: String) -> void: _add_news.call_deferred(words))
 	_features.add_child(feature)
 	for button in feature.buttons():
 		if feature is StagesFeature or feature is FinishFeature:
 			_hud.add_run_order(button)
 		else:
 			_hud.orders.add_button(button)
+	if feature is RigsFeature:
+		_hud.orders.hold_rigs((feature as RigsFeature).row)
 	var top := feature.top_panel()
 	if top != null:
 		_hud.add_top_panel(top)
@@ -356,6 +364,9 @@ func _show_snapshot() -> void:
 	_region.show_charges(charged)
 	_hud.orders.charged = charged
 	_hud.orders.crew_notes = notes
+	_hud.orders.crews_to_move = _features.crews_to_move()
+	_orders.crews_to_move = _hud.orders.crews_to_move
+	_hud.orders.short_notes = _features.short_notes()
 	_hud.show_snapshot(snapshot, _sim.steps_per_second())
 	_on_choice_changed()
 
@@ -403,6 +414,11 @@ func _on_event(event: Dictionary) -> void:
 				_slow_down()
 				if AccessOptions.pause_at_warning:
 					_sim.set_paused(true)
+		"metal_uncovered":
+			# Others come in the same moment, and one message counts them all.
+			if _uncovered == 0:
+				_say_what_is_new.call_deferred()
+			_uncovered += 1
 		"crew_in_zone":
 			_on_crew_in_zone(event)
 		"phase_started":
@@ -451,8 +467,13 @@ func _on_crew_in_zone(event: Dictionary) -> void:
 
 func _say_who_leaves() -> void:
 	_hud.notice.show_notice(tr_n("accessibility.paused.leave", "accessibility.paused.leave.many", _leaving.size()).format(
-			{"crews": tr("screen.list.names").join(_leaving)}))
+			{"crews": Orders.names_of(_leaving)}))
 	_leaving.clear()
+
+
+func _say_what_is_new() -> void:
+	_hud.notice.show_notice(tr_n("screen.pile.uncovered", "screen.pile.uncovered.many", _uncovered).format({"count": _uncovered}))
+	_uncovered = 0
 
 
 func _on_phase_started(event: Dictionary) -> void:
@@ -467,9 +488,9 @@ func _on_phase_started(event: Dictionary) -> void:
 			_hud.question.forget_result()
 			if AccessOptions.pause_at_warning:
 				_sim.set_paused(true)
-				_hud.notice.show_notice(tr("accessibility.paused.warning"))
+				_hud.notice.show_notice(tr("accessibility.paused.areas" if RoughFeature.hides_places(_sim.snapshot()) else "accessibility.paused.warning"))
 			else:
-				_hud.notice.show_notice(tr("screen.warning"))
+				_hud.notice.show_notice(tr("rough.warning" if RoughFeature.hides_places(_sim.snapshot()) else "screen.warning"))
 		"salvage":
 			var others := _features.losses()
 			var title := _report.title(others)
@@ -607,6 +628,12 @@ func _say(words: String) -> void:
 	if words == tr("screen.refused.not_enough_metal") and _sim.is_running():
 		words = " ".join([words, IdleCrews.advice(_sim.snapshot())]).strip_edges()
 	_hud.notice.show_notice(words)
+
+
+## At the end of a run, its report says all that still matters.
+func _add_news(words: String) -> void:
+	if not _run_over:
+		_hud.notice.add_news(words)
 
 
 ## Shows everything that is stored, or without goods only what the rare metal is for.

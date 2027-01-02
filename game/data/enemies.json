@@ -6,7 +6,9 @@
     "on": false,
     "points": 1,
     "gap_seconds": 1,
+    "comes_through_a_fall": false,
     "ignores": ["wall"],
+    "climb_seconds": 1,
     "numbers": {
       "health": 60,
       "speed_per_second": 512,
@@ -22,6 +24,7 @@
     "on": false,
     "points": 4,
     "gap_seconds": 2,
+    "comes_through_a_fall": true,
     "ignores": [],
     "numbers": {
       "health": 200,
@@ -38,6 +41,7 @@
     "on": false,
     "points": 2,
     "gap_seconds": 2,
+    "comes_through_a_fall": true,
     "ignores": [],
     "numbers": {
       "health": 80,

@@ -27,6 +27,8 @@ var _pad_radius := 0.0
 var _pad_label: MapLabel
 ## Crews that have gathered metal since their last order.
 var _gatherers: Dictionary[int, bool] = {}
+## Metal that slag uncovered and no crew has reached yet.
+var _uncovered: Array[int] = []
 var _step := -1
 ## Whether metal has to be carried home before it counts.
 var _carrying := false
@@ -107,30 +109,47 @@ func _spread_labels() -> void:
 		(_zones[zone].get_child(0) as MapLabel).visible = zone not in named
 		_clear_ring(_zones[zone], camera)
 	# While slag is on its way, sizes and crews matter more than numbers that the panel tells too.
-	var in_warning := not _zones.is_empty()
-	_pad_label.may_go = in_warning
+	# The panel at the top has the same number.
+	_pad_label.may_go = true
 	for shield: ShieldShape in _shields.values():
-		shield.label.may_go = in_warning and shield.is_whole()
+		# Nobody has to act on a whole one, so its number never pushes others away or strays.
+		shield.label.may_go = shield.is_whole()
 	for label: MapLabel in _amounts():
 		label.visible = _shows_amounts()
 	# Zones come first and keep their places, so that nobody has to guess which one is meant.
-	var labels: Array = _zones.values().map(func(zone: Node) -> Node: return zone.get_child(0))
+	# Those that land within seconds go before the rough areas.
+	var is_rough := func(zone: Node) -> bool: return zone.get_meta(&"place")[-1]
+	var zones: Array = _zones.values().filter(func(zone: Node) -> bool: return not is_rough.call(zone)) + _zones.values().filter(is_rough)
+	# Words for many at once must not push away the numbers of rare metal.
+	var is_last := func(zone: Node) -> bool: return zone is RoughArea and not _is_tight()
+	var labels: Array = zones.filter(func(zone: Node) -> bool: return not is_last.call(zone)).map(func(zone: Node) -> Node: return zone.get_child(0))
 	labels += _standing_numbers()
+	var piles: Array = _piles.values().map(func(pile: Node) -> Node: return pile.get_child(0))
+	# Rare metal comes first, because it is what is lost by waiting.
+	var rare := piles.filter(func(label: Node) -> bool: return not label.get_meta("metal_only", true))
+	var joined := zones.filter(is_last).map(func(zone: Node) -> Node: return zone.get_child(0))
+	labels += rare + joined
 	labels += _shields.values().map(func(shield: ShieldShape) -> MapLabel: return shield.label)
 	labels.append(_pad_label)
 	labels += feature_labels.call()
-	var piles: Array = _piles.values().map(func(pile: Node) -> Node: return pile.get_child(0))
-	# Rare metal comes first, because it is what is lost by waiting.
-	labels += piles.filter(func(label: Node) -> bool: return not label.get_meta("metal_only", true))
 	labels += _amounts()
 	var parts: Array[Rect2] = covered.call()
 	if pointers != null:
-		var places := _zones.values().map(func(zone: Node3D) -> Vector3: return zone.global_position)
+		var places: Array[Vector3] = []
+		for zone: Node3D in _zones.values():
+			places.append(zone.global_position)
+			# Areas drawn as one still bring a piece of slag each, and arrows count those.
+			for more in range(1, zone.pieces if zone is RoughArea else 1):
+				places.append(zone.global_position)
 		pointers.follow(places, camera, parts, safe_part.call(), _pad_on_screen(camera), ways_in.call())
 		parts.append_array(pointers.covers())
 	MapLabel.spread(labels, camera, parts, safe_part.call())
 	for crew: CrewShape in _crews.values():
 		crew.number.follow()
+	# The badges of other units.
+	for label: MapLabel in labels:
+		if label is CrewBadge:
+			(label as CrewBadge).follow()
 
 
 func _pad_on_screen(camera: Camera3D) -> Rect2:
@@ -205,6 +224,7 @@ func clear() -> void:
 	_zones.clear()
 	_glows.clear()
 	_gatherers.clear()
+	_uncovered.clear()
 	if _slag != null:
 		_slag.clear()
 	if _light != null:
@@ -215,6 +235,11 @@ func clear() -> void:
 func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	# The same step comes twice when an order is given while paused.
 	var moved: bool = snapshot.step != _step
+	if _step == -1:
+		# A run that was saved has no events for these.
+		for pile: Dictionary in snapshot.piles:
+			if pile.get("uncovered", false):
+				_uncovered.append(pile.id)
 	_step = snapshot.step
 	_charge_times = snapshot.get("charges", {}).get("gather_times", 1)
 	_buildings = snapshot.get("buildings", {})
@@ -239,28 +264,41 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 		_shields[shield.id].update(shield, _step, steps_per_second, lacks_power)
 		_shields[shield.id].fit(UpgradeParts.on(snapshot, "shield", shield.id))
 	_match(_piles, snapshot.piles, "id", _new_pile)
+	_forget_uncovered(snapshot)
 	for pile: Dictionary in snapshot.piles:
 		_show_pile(pile)
 	if _slag != null:
 		_slag.show_piles(snapshot.piles)
 	if _light != null:
 		_light.show_piles(snapshot.piles, _slag.lump_meshes())
-	for zone: Dictionary in snapshot.zones:
+	var zones := RoughArea.joined(snapshot.zones)
+	for zone: Dictionary in zones:
 		# The slag beacon can move one, and then it is drawn anew.
 		if zone.zone in _zones and _zones[zone.zone].get_meta(&"place") != _place_of(zone):
 			_zones[zone.zone].queue_free()
 			_zones.erase(zone.zone)
-	_match(_zones, snapshot.zones, "zone", _new_zone)
-	for zone: Dictionary in snapshot.zones:
+	_match(_zones, zones, "zone", _new_zone)
+	for zone: Dictionary in zones:
+		if zone.has("parts"):
+			var label: MapLabel = _zones[zone.zone].get_child(0)
+			label.text = RoughArea.words(zone.parts.size(), _largest(zone.parts, snapshot), _is_tight())
+			continue
 		_blast_per_size = zone.blast_radius / Ground.UNITS_PER_METRE / zone.likely_size
-		var words := tr("screen.map.size.%d" % mini(zone.likely_size, FallForecast.HUGE))
+		var size := mini(zone.likely_size, FallForecast.HUGE)
+		var words := tr("screen.map.size.short.%d" % size) if _is_tight() else tr("screen.map.size.%d" % size)
 		if FallForecast.is_certain(zone):
 			words = tr("screen.map.size.certain").format({"size": zone.likely_size})
 		elif FallForecast.is_unknown(zone):
 			words = tr("weather.dust_storm.size")
+			size = 0
 		elif FallForecast.hides_a_huge_one(snapshot):
 			# Any of a shower's pieces may be the huge one, until it is down.
 			words = tr("screen.map.size.unsure")
+			size = 0
+		if zone.get("rough", false):
+			words = tr("rough.zone.%d" % size) if size > 0 and not _is_tight() else tr("rough.zone").format({"size": words})
+		elif zone.has("lands_at_step"):
+			words = tr("rough.zone_lands").format({"size": words, "seconds": RoughFeature.seconds_to(zone.lands_at_step, _step, steps_per_second)})
 		(_zones[zone.zone].get_child(0) as MapLabel).text = words
 
 
@@ -390,6 +428,8 @@ func show_event(event: Dictionary) -> void:
 			_glow(Vector2i(event.x, event.y))
 		"load_set_off":
 			_say(at, tr("loads.map.home"), Palette.LAMP)
+		"load_goes_on":
+			_say(at, tr("loads.map.goes_on"), Palette.LAMP)
 		"load_delivered":
 			var gain := "loads.map.metal" if event.rare_metal == 0 else "loads.map.rare" if event.metal == 0 else "loads.map.both"
 			_say(at, tr(gain).format({"metal": event.metal, "rare": event.rare_metal}),
@@ -421,6 +461,10 @@ func show_event(event: Dictionary) -> void:
 			else:
 				_burst(at, event.size, Palette.SHIELD)
 			_say_once(at, tr("screen.map.stopped"), Palette.SHIELD)
+		"metal_uncovered":
+			_uncovered.append(event.pile)
+		"scrap_left":
+			_say(at, tr("screen.map.scrap").format({"count": event.metal}), Palette.HULL_LIGHT)
 		"shield_failed":
 			_say(at, tr("screen.map.shield_broke"), Palette.DANGER)
 			_flash(at, 16.0, Palette.DANGER)
@@ -535,12 +579,27 @@ func _show_pile(pile: Dictionary) -> void:
 		material.albedo_color = Palette.slag(pile.heat)
 	var label: MapLabel = drawn.get_child(0)
 	label.gives_way = true
+	label.short_reach = MapLabel.RARE_REACH if pile.rare_metal > 0 else MapLabel.SHORT_REACH
 	# Ordinary metal is always there, so its amount shows only while a crew waits for an order.
-	label.set_meta("metal_only", pile.rare_metal == 0)
-	label.visible = pile.rare_metal > 0 or _shows_amounts()
+	var is_new: bool = pile.id in _uncovered
+	label.set_meta("metal_only", pile.rare_metal == 0 and not is_new)
+	label.visible = pile.rare_metal > 0 or is_new or _shows_amounts()
+	label.modulate = Palette.LAMP if is_new else Palette.HULL_LIGHT
 	label.text = (
 			tr("screen.map.rare").format({"count": pile.rare_metal}) if pile.rare_metal > 0
-			else tr("screen.map.metal").format({"count": pile.metal}))
+			else tr("screen.map.metal.new" if is_new else "screen.map.metal").format({"count": pile.metal}))
+
+
+## New metal is no news once a crew works there, or when the calm is over.
+func _forget_uncovered(snapshot: Dictionary) -> void:
+	if _uncovered.is_empty():
+		return
+	if snapshot.phase not in ["salvage", "calm"]:
+		_uncovered.clear()
+	for pile: Dictionary in snapshot.piles:
+		if snapshot.crews.any(func(crew: Dictionary) -> bool: return (
+				crew.task == "gather" and Vector2(crew.x - pile.x, crew.y - pile.y).length() <= Orders.SAME_PLACE)):
+			_uncovered.erase(pile.id)
 
 
 ## Not while slag is on its way, when the map has more urgent things to say.
@@ -554,18 +613,35 @@ func _amounts() -> Array:
 			func(label: Node) -> bool: return label.get_meta("metal_only", true))
 
 
+## Whether large text on a small phone leaves room for only one line of words about a zone.
+func _is_tight() -> bool:
+	var screen := get_viewport().get_visible_rect().size
+	return TextSize.factor >= OrderBar.LARGE_TEXT and minf(screen.x, screen.y) < OrderBar.SMALL_SCREEN
+
+
+## The largest size that is likely among these, or 0 if any may be larger than it seems.
+func _largest(zones: Array, snapshot: Dictionary) -> int:
+	if FallForecast.hides_a_huge_one(snapshot) or zones.any(FallForecast.is_unknown):
+		return 0
+	return zones.reduce(func(most: int, zone: Dictionary) -> int: return maxi(most, zone.likely_size), 0)
+
+
 func _place_of(zone: Dictionary) -> Array:
-	return [zone.x, zone.y, zone.radius, zone.blast_radius, zone.get("drifts_to")]
+	if zone.has("parts"):
+		return zone.parts.map(_place_of) + [true]
+	return [zone.x, zone.y, zone.radius, zone.blast_radius, zone.get("drifts_to"), zone.get("rough", false)]
 
 
 func _new_zone(zone: Dictionary) -> Node3D:
+	if zone.has("parts"):
+		return _new_joined_area(zone)
 	var from := Ground.to_world(zone.x, zone.y)
 	var to := from
 	if zone.has("drifts_to"):
 		to = Ground.to_world(zone.drifts_to.x, zone.drifts_to.y)
 	# Without doubt about the place, only the ring of the blast is left.
 	var drawn := Node3D.new() if zone.radius == 0 \
-			else ZoneRing.new(from, to, zone.radius / Ground.UNITS_PER_METRE, 0.12 * zone.likely_size, false)
+			else ZoneRing.new(from, to, zone.radius / Ground.UNITS_PER_METRE, 0.12 * zone.likely_size, false, zone.get("rough", false))
 	drawn.set_meta(&"place", _place_of(zone))
 	# A strip is longer than its words, which stay in its middle.
 	drawn.set_meta(&"radius", 0.0 if zone.has("drifts_to") else zone.radius / Ground.UNITS_PER_METRE)
@@ -573,10 +649,33 @@ func _new_zone(zone: Dictionary) -> Node3D:
 	var words := MapLabel.new("", 1.0)
 	# A crew that walks past must not hide the size.
 	words.put_on_top()
+	# The dots tell of an area too, so its words may go where there is no room.
+	words.may_go = zone.get("rough", false)
 	drawn.add_child(words)
+	# Nobody can keep away from where it may hurt yet, so a rough area has no line for that.
+	if zone.get("rough", false):
+		return drawn
 	# How far from the ring's centre a crew is usually hurt.
 	var reach: float = (zone.radius + zone.blast_radius) / Ground.UNITS_PER_METRE
 	drawn.add_child(ZoneRing.new(from, to, reach, 1.2 / reach, true))
+	if zone.has("lands_at_step"):
+		for ring: Node in [drawn, drawn.get_child(1)]:
+			if ring is ZoneRing:
+				(ring as ZoneRing).put_on_top()
+	return drawn
+
+
+func _new_joined_area(zone: Dictionary) -> Node3D:
+	var drawn := RoughArea.new(zone.parts)
+	drawn.set_meta(&"place", _place_of(zone))
+	drawn.set_meta(&"radius", 0.0)
+	drawn.position += Vector3.UP * ZONE_HEIGHT
+	var words := MapLabel.new("", 1.0)
+	words.put_on_top()
+	words.may_go = true
+	var heart := RoughArea.heart(zone.parts)
+	words.position += Ground.to_world(roundi(heart.x), roundi(heart.y)) - drawn.position + Vector3.UP * ZONE_HEIGHT
+	drawn.add_child(words)
 	return drawn
 
 
@@ -677,18 +776,23 @@ func _say_gain(at: Vector3, metal: int, rare: int) -> void:
 	for words: Variant in _rising:
 		if is_instance_valid(words) and not words.is_queued_for_deletion() and words.get_meta("gain", "") == kind \
 				and words.get_meta("at") == at:
-			var count: int = words.get_meta("count") + (rare if rare > 0 else metal)
-			words.set_meta("count", count)
-			words.text = _gain_text(kind, count)
+			var sum: Vector2i = words.get_meta("sum") + Vector2i(metal, rare)
+			words.set_meta("sum", sum)
+			words.text = _gain_text(sum)
 			return
-	_say(at, _gain_text(kind, rare if rare > 0 else metal), Palette.SLAG_CORE if rare > 0 else Palette.HULL_LIGHT)
+	_say(at, _gain_text(Vector2i(metal, rare)), Palette.SLAG_CORE if rare > 0 else Palette.HULL_LIGHT)
 	var added: MapLabel = _rising[-1]
 	added.set_meta("gain", kind)
-	added.set_meta("count", rare if rare > 0 else metal)
+	added.set_meta("sum", Vector2i(metal, rare))
 
 
-func _gain_text(kind: String, count: int) -> String:
-	return tr("screen.map.rare_gained").format({"count": count}) if kind == "rare" else "+%d" % count
+## `sum` is metal and rare metal. A crew can gather both at once.
+func _gain_text(sum: Vector2i) -> String:
+	if sum.y == 0:
+		return "+%d" % sum.x
+	if sum.x == 0:
+		return tr("screen.map.rare_gained").format({"count": sum.y})
+	return tr("screen.map.both_gained").format({"metal": sum.x, "rare": sum.y})
 
 
 ## A ring that spreads out and disappears. Shows `instead`, if there is any, when there have

@@ -41,8 +41,7 @@ func test_build_is_always_there() -> void:
 	_check(_control("Build").get_global_rect() == place, "it stays where it is when more comes")
 	await _tap(_centre("Build"))
 	await _frames()
-	var first: Control = hud.orders.menu.get_child(0)
-	_check(first.name == &"BuildShield" and _shown("BuildShield"), "a new shield comes first")
+	_check(_shown("BuildShield"), "a new shield is one press away")
 
 
 func test_offers_everything_and_keeps_the_crew() -> void:
@@ -63,6 +62,202 @@ func test_offers_everything_and_keeps_the_crew() -> void:
 	_check(not _shown("Beacon") and orders.chosen_crew() == 1, "so does Escape")
 	await _press_key(KEY_ESCAPE)
 	_check(orders.chosen_crew() == 0, "the next one lets the crew go")
+
+
+## The stand-in has few things to build. These make the list long enough for groups.
+func _run_with_many() -> MenuSim:
+	var sim := MenuSim.new()
+	sim.state.buildings.kinds = ["sulphur_drill", "powder_workshop", "ground_gun", "power_generator"].map(
+			func(kind: String) -> Dictionary: return sim._kind(kind, 10, 0))
+	return _run_with(sim)
+
+
+func _offers_in_view() -> Array:
+	return hud.orders.menu.offers().filter(func(button: Button) -> bool: return button.is_visible_in_tree()).map(
+			func(button: Button) -> String: return button.name)
+
+
+func test_short_list_has_no_groups() -> void:
+	_run_with(MenuSim.new())
+	await _tap(_centre("Build"))
+	await _frames()
+	_check(_offers_in_view() == ["Belt", "BuildShield", "Beacon", "Walls", "Kind_shed", "Kind_drill"], "all six show at once: %s" % [_offers_in_view()])
+	_check(not _shown("Group_supply"), "without buttons for groups")
+
+
+func test_long_list_shows_one_group_at_a_time() -> void:
+	_run_with_many()
+	await _frames()
+	_check(not _shown("Group_supply"), "no groups while the list is closed")
+	orders.toggle_crew(1)
+	await _tap(_centre("Build"))
+	await _frames()
+	_check(_offers_in_view() == ["BuildShield", "Beacon", "Walls"], "first what protects: %s" % [_offers_in_view()])
+	var places := _tab_places()
+	for spec: Array in [["supply", ["Kind_sulphur_drill", "Kind_powder_workshop", "Belt"]], ["fight", ["Kind_ground_gun"]],
+			["power", ["Kind_power_generator"]], ["defend", ["BuildShield", "Beacon", "Walls"]]]:
+		await _tap(_centre("Group_" + spec[0]))
+		await _frames()
+		_check(_offers_in_view() == spec[1], "%s has %s" % [spec[0], _offers_in_view()])
+		_check(_tab_places() == places, "the groups keep their places")
+		for group: StringName in BuildMenu.GROUPS:
+			_check(_pressed("Group_" + group) == (group == spec[0]), "only %s is marked" % spec[0])
+		_check(orders.chosen_crew() == 1, "the crew stays chosen")
+	await _tap(_centre("Group_fight"))
+	await _tap(_centre("Group_fight"))
+	await _frames()
+	_check(_pressed("Group_fight") and _shown("Kind_ground_gun"), "a second press changes nothing")
+	await _tap(_centre("Kind_ground_gun"))
+	await _frames()
+	_check(orders.placing != null and not _shown("Group_fight"), "a thing closes it")
+	await _tap(_centre("Cancel"))
+	await _tap(_centre("Build"))
+	await _frames()
+	_check(_shown("Kind_ground_gun"), "it opens where the player left it")
+	_run_with_many()
+	await _tap(_centre("Build"))
+	await _frames()
+	_check(_shown("BuildShield") and not _shown("Kind_ground_gun"), "a new run starts with what protects")
+
+
+## Something may be offered only in the calm.
+func test_groups_stay_when_an_offer_ends() -> void:
+	var sim := _run_with_many()
+	await _tap(_centre("Build"))
+	await _frames()
+	var places := _tab_places()
+	sim.state.buildings.kinds = sim.state.buildings.kinds.slice(0, 2)
+	_sim.advanced.emit(sim.steps)
+	await _frames()
+	_check(_tab_places() == places and places.size() == 4, "the buttons stay")
+	hud.notice.hide()
+	await _click(_centre("Group_power"))
+	_check(_text("Notice") == tr("buildings.group.nothing_now"), "an empty one says why: " + _text("Notice"))
+	_check(_shown("BuildShield"), "and the open group stays")
+
+
+## On a large window the list stands in the middle, and its groups must not stay at the left.
+func test_groups_line_up_with_the_list() -> void:
+	_run_with_many()
+	for size: Vector2i in [Vector2i(360, 640), Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(2560, 1494)]:
+		tree.root.size = size
+		hud.orders.menu.close()
+		await _frames(14)
+		# Large windows are scaled, so a tap at a layout position would miss.
+		hud.orders.menu.opener.pressed.emit()
+		for group: StringName in BuildMenu.GROUPS:
+			(_control("Group_" + group) as Button).pressed.emit()
+			await _frames(14)
+			var list := _around(hud.orders.menu.offers())
+			var groups := _around(hud.orders.menu.tabs.values())
+			_check(absf(list.get_center().x - groups.get_center().x) <= 2.0 or absf(list.position.x - groups.position.x) <= 2.0,
+					"%s lines up at %s: %s, %s" % [group, size, list, groups])
+	tree.root.size = Vector2i(1280, 720)
+
+
+func _around(buttons: Array) -> Rect2:
+	var shown := buttons.filter(func(button: Button) -> bool: return button.is_visible_in_tree())
+	return shown.reduce(func(all: Rect2, button: Button) -> Rect2: return all.merge(button.get_global_rect()), shown[0].get_global_rect())
+
+
+func test_more_closes_the_list_and_its_groups() -> void:
+	_run_with_many()
+	for spec: Array in [[Vector2i(360, 640), 1.0], [Vector2i(640, 360), 2.0], [Vector2i(1280, 720), 1.0]]:
+		tree.root.size = spec[0]
+		TextSize.apply(tree, spec[1])
+		await _frames(14)
+		await _tap(_centre("Build"))
+		await _frames()
+		_check(_shown("Group_fight"), "the groups show at %s" % spec[0])
+		await _tap(_centre("More"))
+		await _frames(14)
+		_check(hud.setup.visible and _tab_places().is_empty() and not hud.orders.menu.visible, "More closes the list and its groups at %s" % spec[0])
+		await _tap(_centre("More"))
+		await _frames(14)
+		_check(not hud.setup.visible and not _shown("Group_fight") and not _pressed("Build"), "and it stays closed at %s" % spec[0])
+	TextSize.apply(tree, 1.0)
+	tree.root.size = Vector2i(1280, 720)
+
+
+func test_keys_reach_every_group() -> void:
+	_run_with_many()
+	for one: Array in [[KEY_V, "Beacon"], [KEY_J, "Belt"], [KEY_G, "Kind_sulphur_drill"]]:
+		await _press_key(one[0])
+		_check(orders.placing != null and (_control(one[1]) as Button).button_pressed, "the key for " + one[1])
+
+
+## Whoever adds something to build also gives it a group.
+func test_everything_has_a_group() -> void:
+	var named: Array = []
+	for group: StringName in BuildMenu.GROUPS:
+		named.append_array(BuildMenu.GROUPS[group])
+		_check(tr("buildings.group." + group) != "buildings.group." + group, "%s has a name" % group)
+	for file in DirAccess.get_files_at("res://data"):
+		if file.ends_with(".json"):
+			for kind in _kinds_in(JSON.parse_string(FileAccess.get_file_as_string("res://data/" + file))):
+				_check(StringName(kind) in named, "%s in %s has a group in build_menu.gd" % [kind, file])
+	for button in hud.orders.menu.offers():
+		if not button.has_meta(&"kind"):
+			_check(button.name in named, "%s has a group in build_menu.gd" % button.name)
+
+
+func _kinds_in(data: Variant) -> Array:
+	var found: Array = []
+	if data is Dictionary:
+		if data.get("building") is Dictionary and data.building.has("name"):
+			found.append(data.building.name)
+		for part: Variant in data.values():
+			found.append_array(_kinds_in(part))
+	elif data is Array:
+		for part: Variant in data:
+			found.append_array(_kinds_in(part))
+	return found
+
+
+func _tab_places() -> Dictionary:
+	var places := {}
+	for tab: Button in hud.orders.menu.tabs.values():
+		if tab.is_visible_in_tree():
+			places[tab.name] = tab.get_global_rect()
+	return places
+
+
+func test_groups_fit_every_phone() -> void:
+	_run_with_many()
+	for spec: Array in [[Vector2i(360, 640), 1.0], [Vector2i(360, 640), 1.3], [Vector2i(360, 640), 2.0], [Vector2i(640, 360), 1.0],
+			[Vector2i(640, 360), 2.0], [Vector2i(916, 411), 1.0], [Vector2i(412, 915), 1.0], [Vector2i(1280, 720), 1.0]]:
+		tree.root.size = spec[0]
+		TextSize.apply(tree, spec[1])
+		hud.notice.hide()
+		var when := "at %s, %d%% text" % [spec[0], spec[1] * 100]
+		hud.orders.menu.close()
+		orders.clear()
+		await _frames(14)
+		var usual := _bar_places()
+		hud.orders.menu._press()
+		for group: StringName in BuildMenu.GROUPS:
+			(_control("Group_" + group) as Button).pressed.emit()
+			await _frames(14)
+			for button: Button in usual:
+				_check(button.is_visible_in_tree() and button.global_position == usual[button], "%s stays put %s" % [button.name, when])
+			for tab: Button in hud.orders.menu.tabs.values():
+				_check(hud.safe_part().grow(1.0).encloses(tab.get_global_rect()), "%s is whole %s" % [tab.name, when])
+				_check(tab.size.x >= 48.0 and tab.size.y >= 48.0, "%s is large enough for a finger %s" % [tab.name, when])
+				_check(tab.get_global_rect() in hud.covers(), "%s covers the map %s" % [tab.name, when])
+			for offer: String in _offers_in_view():
+				await _check_fit([offer] as Array[String], spec[1] == 1.0, when)
+				_check(_control(offer).get_global_rect().end.y <= _control("Group_supply").get_global_rect().position.y + 1.0
+						, "%s lies above the groups %s" % [offer, when])
+	TextSize.apply(tree, 1.0)
+	tree.root.size = Vector2i(1280, 720)
+
+
+## The buttons that show before the list is open, without Cancel, which shares its place.
+func _bar_places() -> Dictionary[Button, Vector2]:
+	var places := _button_places()
+	places.erase(hud.orders._cancel)
+	places.erase(hud.orders.unfold)
+	return places
 
 
 func test_closes_after_a_choice() -> void:
@@ -142,7 +337,7 @@ func test_grey_offers_give_their_real_reason() -> void:
 	for phase: String in ["calm", "warning", "fall", "salvage"]:
 		sim.state.phase = phase
 		_sim.advanced.emit(sim.steps)
-		for button: Button in hud.orders.menu.get_children():
+		for button: Button in hud.orders.menu.offers():
 			_check(not button.disabled or not button.get_meta(&"why", "").is_empty(), "%s has a reason in %s" % [button.name, phase])
 
 

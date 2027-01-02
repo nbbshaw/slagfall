@@ -1,0 +1,12 @@
+{
+  "on": false,
+  "metal_cost": 60,
+  "ready_seconds": 10,
+  "most": 2,
+  "health": 30,
+  "damage_per_size": 30,
+  "speed_per_second": 512,
+  "seconds_per_crew_second": 2,
+  "metal_floor": 30,
+  "shelters_from_slag": true
+}

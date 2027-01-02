@@ -185,8 +185,8 @@ def ground_gun_base_armored() -> Model:
     gun_feet(m)
     for turn in (0, 90, 180, 270):
         a = math.radians(turn - 90)
-        m.slab([(-0.3, -1), (0.1, -1), (0.1, 0), (0.55, 1.2), (0.25, 1.2), (-0.3, 0.1)], 2.7, (2.45 * math.cos(a), 2.45 * math.sin(a), 0), "HULL", turn=turn, bevel=0.06)
-        m.slab([(-0.38, 0.2), (-0.1, 0.2), (0.28, 1.0), (0.08, 1.0)], 1.5, (2.45 * math.cos(a), 2.45 * math.sin(a), 0), "PAINT", turn=turn, bevel=0.04)
+        m.slab([(-0.3, -1), (0.1, -1), (0.1, 0), (0.5, 1.05), (0.2, 1.05), (-0.3, 0.1)], 2.7, (2.45 * math.cos(a), 2.45 * math.sin(a), 0), "HULL", turn=turn, bevel=0.06)
+        m.slab([(-0.38, 0.2), (-0.1, 0.2), (0.25, 0.92), (0.05, 0.92)], 1.5, (2.45 * math.cos(a), 2.45 * math.sin(a), 0), "PAINT", turn=turn, bevel=0.04)
     return m
 
 
@@ -321,7 +321,174 @@ def charge() -> Model:
     return m
 
 
+# The mortar, the mine and the watch mast.
+
+
+def mortar_tube(m: Model) -> None:
+    """A short tube as thick as a person is tall, with a wide black mouth. Drawn upright on the origin."""
+    m.lathe([(0.5, -0.25), (0.8, 0.0), (0.8, 0.9), (0.68, 1.0), (0.68, 2.2), (0.9, 2.3), (0.9, 2.85), (0.62, 2.85), (0.55, 1.9), (0, 1.9)], (0, 0, 0),
+            ["HULL_DARK", "HULL", "HULL", "HULL", "PAINT", "PAINT", "HULL", "ASH_DARK", "ASH_DARK"], sides=10)
+
+
+def mortar_base() -> Model:
+    """The part that stands still: one big, square plate, where the ground gun has four feet."""
+    m = Model("mortar_base", "defences", 1000)
+    m.base(5.6, 5.6, height=0.35, cut=1.0)
+    for turn in (45, 135, 225, 315):
+        c, d = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+        m.slab([(-0.35, 0.35), (0.35, 0.35), (0.2, 0.75), (-0.2, 0.75)], 1.3, (2.45 * c, 2.45 * d, 0), "PAINT", turn=turn + 90, bevel=0.06)
+    m.drum(1.7, 0.35, (0, 0, 0.35), "HULL", sides=12, bevel=0.07)
+    return m
+
+
+def mortar_top() -> Model:
+    """The part that turns, drawn on the origin. The game lifts it 0.7 m to the top of `mortar_base`. The tube leans to the front."""
+    m = Model("mortar_top", "defences", 1000)
+    mortar_tube(m)
+    tilt(m, set(), (0, 0.35, 0.75), -90, 58)
+    m.drum(1.45, 0.2, (0, 0, 0), "HULL_DARK", sides=12)
+    for side in (-1, 1):
+        m.slab([(-0.9, 0.2), (1.1, 0.2), (0.75, 1.3), (-0.1, 1.65), (-0.45, 1.5)], 0.35, (side * 1.02, 0, 0), "HULL", bevel=0.06)
+        m.drum(0.3, 0.2, (side * 1.22, 0.05, 1.05), "PAINT", sides=6, axis="x")
+        # Shells stand ready behind it.
+        m.lathe([(0.27, 0.2), (0.27, 0.95), (0.15, 1.2), (0, 1.35)], (side * 0.42, 1.35, 0), ["HULL_DARK", "HULL", "HULL"], sides=6)
+    m.box((0.5, 0.3, 0.22), (1.02, -0.5, 1.25), "LAMP")
+    return m
+
+
+def mortar_packed() -> Model:
+    """On a sledge for the way: the tube lies flat on the folded plate. It is short and wide, where the packed gun is long."""
+    m = Model("mortar_packed", "defences", 1000)
+    mortar_tube(m)
+    tilt(m, set(), (0, 1.1, 1.3), -90, 0)
+    for side in (-1, 1):
+        m.slab([(-2.3, 0.35), (-1.9, 0.02), (1.8, 0.02), (1.8, 0.24), (-1.8, 0.24), (-2.2, 0.5)], 0.26, (side * 1.0, 0, 0), "HULL", bevel=0.04)
+        m.box((0.3, 1.9, 0.8), (side * 1.0, 0.3, 0.45), "HULL", bevel=0.05)
+    m.box((2.9, 3.3, 0.25), (0, 0, 0.24), "HULL_DARK", bevel=0.05)
+    m.tube([(-0.95, -2.2, 0.35), (0, -3.3, 0.75), (0.95, -2.2, 0.35)], 0.07, "ASH_DARK", sides=4)
+    return m
+
+
+def mortar_broken() -> Model:
+    """The plate is cracked, and the tube has rolled off it."""
+    m = Model("mortar_broken", "defences", 1000)
+    mortar_tube(m)
+    tilt(m, set(), (0.6, -1.0, 1.05), -28, -6)
+    m.base(5.6, 5.6, height=0.35, cut=1.0)
+    m.drum(1.7, 0.35, (0, 0, 0.35), "HULL", sides=12, bevel=0.07)
+    m.slab([(-0.9, 0), (1.1, 0), (0.75, 1.1), (-0.1, 1.45), (-0.45, 1.3)], 0.35, (-1.3, 0.8, 0.65), "HULL", turn=25, bevel=0.06)
+    m.rubble([(-1.9, -1.6, 1.0), (0.4, 2.0, 0.9)], "HULL_DARK", z=0.3)
+    m.rubble([(1.9, 1.5, 0.8)], "PAINT", z=0.3)
+    return m
+
+
+def powder_mine() -> Model:
+    """Buried up to its lid: a round lid with six short horns in a ring of loose earth. People could step over it."""
+    m = Model("powder_mine", "defences", 300)
+    m.lathe([(1.25, -0.4), (1.2, 0.02), (1.0, 0.22), (0.75, 0.1)], (0, 0, 0), "ASH", sides=10)
+    m.lathe([(0.78, 0.0), (0.76, 0.28), (0.5, 0.42), (0.22, 0.46), (0, 0.46)], (0, 0, 0), ["HULL_DARK", "PAINT", "HULL", "HULL"], sides=10)
+    for step in range(6):
+        a = step * math.pi / 3
+        m.drum(0.09, 0.3, (0.58 * math.cos(a), 0.58 * math.sin(a), 0.34), "HULL", sides=4, upper=0.05)
+    m.drum(0.16, 0.12, (0, 0, 0.45), "LAMP", sides=6)
+    return m
+
+
+def mast(m: Model, low: float, high: float) -> None:
+    """Three legs that lean together, with rungs between them."""
+    def corner(way: int, z: float) -> Point:
+        a, r = math.radians(90 + way * 120), 1.35 - 1.05 * z / 9
+        return (r * math.cos(a), r * math.sin(a), z)
+
+    for way in range(3):
+        m.tube([corner(way, low), corner(way, high)], 0.15, "HULL", sides=4, caps=True)
+        for step in range(3):
+            z = low + (high - low) * (step + 0.4) / 3
+            m.tube([corner(way, z), corner((way + 1) % 3, z + 0.9)], 0.07, "HULL_DARK", sides=3)
+
+
+def watch_mast() -> Model:
+    """Sees where slag will land. Its shape is a tall, thin mast with a wide head of three arms, each with an eye to the sky."""
+    m = Model("watch_mast", "defences", 1500)
+    m.base(3.7, 3.7, cut=0.6)
+    m.box((1.1, 1.0, 1.0), (0, -1.15, 0.3), "HULL", bevel=0.08)
+    m.box((0.7, 0.08, 0.3), (0, -1.68, 0.7), "LAMP")
+    mast(m, 0.3, 8.0)
+    m.drum(0.75, 0.5, (0, 0, 7.9), "HULL_DARK", sides=6, bevel=0.06)
+    m.lathe([(0.5, 8.4), (0.5, 8.7), (0.3, 9.0), (0, 9.1)], (0, 0, 0), "LAMP", sides=8)
+    for way in range(3):
+        a = math.radians(-90 + way * 120)
+        c, d = math.cos(a), math.sin(a)
+        m.tube([(0.5 * c, 0.5 * d, 8.1), (2.1 * c, 2.1 * d, 8.35)], 0.17, "HULL", sides=4, caps=True)
+        m.lathe([(0.25, 8.15), (0.75, 8.6), (0.75, 8.78), (0.6, 8.78), (0, 8.45)], (2.3 * c, 2.3 * d, 0), ["PAINT", "PAINT", "HULL", "ASH_DARK"], sides=8)
+    return m
+
+
+def watch_mast_broken() -> Model:
+    """Snapped off low down. The head leans down from the stump with one arm left, in the air, and stays close, because neighbors may stand there."""
+    m = Model("watch_mast_broken", "defences", 1500)
+    mast(m, 4.4, 8.0)
+    m.drum(0.75, 0.5, (0, 0, 7.9), "HULL_DARK", sides=6, bevel=0.06)
+    m.tube([(-0.5, 0, 8.1), (-2.1, 0, 8.35)], 0.17, "HULL", sides=4, caps=True)
+    m.lathe([(0.25, 8.15), (0.75, 8.6), (0.75, 8.78), (0.6, 8.78), (0, 8.45)], (-2.3, 0, 0), ["PAINT", "PAINT", "HULL", "ASH_DARK"], sides=8)
+    tilt(m, set(), (-3.7, -2.5, 2.75), 35, -14)
+    m.base(3.7, 3.7, cut=0.6)
+    m.box((1.1, 1.0, 1.0), (0, -1.15, 0.3), "HULL", bevel=0.08)
+    for way in range(3):
+        a = math.radians(90 + way * 120)
+        m.tube([(1.32 * math.cos(a), 1.32 * math.sin(a), 0.3), (1.1 * math.cos(a), 1.1 * math.sin(a), 2.0 - way * 0.4)], 0.15, "HULL", sides=4, caps=True)
+    m.rubble([(1.2, 1.1, 0.7)], "PAINT", z=0.3)
+    return m
+
+
+# What needs or gives power in a fight.
+
+
+def arc_column(m: Model, lit: bool, rings: tuple[float, ...]) -> None:
+    """A tapered post with flat `rings` at these heights, each a little smaller than the one below it."""
+    m.base(3.7, 3.7, cut=0.6)
+    for way in range(4):
+        m.buttress((1.05 * math.sin(math.radians(way * 90)), -1.05 * math.cos(math.radians(way * 90)), 0.3), way * 90, 1.3, deep=0.4, lean=0.45, wide=0.5)
+    m.lathe([(0.95, 0.3), (0.8, 1.3), (0.5, 1.6), (0.36, 4.4), (0, 4.4)], (0, 0, 0), ["HULL", "HULL", "HULL_DARK", "HULL_DARK"], sides=8)
+    for z in rings:
+        r = 1.3 - 0.12 * z
+        m.lathe([(0.45, z), (r, z), (r, z + 0.22), (0.45, z + 0.22)], (0, 0, 0), ["PAINT", "PAINT", "PAINT"], sides=10)
+    m.box((0.7, 0.1, 0.3), (0, -1.47, 0.5), "LAMP" if lit else "ASH_DARK")
+
+
+def arc_post() -> Model:
+    """Stops machines around it. Its shape is a post with three flat rings and one wide hoop on top, a target sign from above."""
+    m = Model("arc_post", "defences", 1500)
+    arc_column(m, True, (2.0, 2.7, 3.4))
+    for step in range(10):
+        a, b = (2 * math.pi * k / 10 for k in (step, step + 1))
+        m.slab([(1.8 * math.cos(a), 1.8 * math.sin(a)), (1.8 * math.cos(b), 1.8 * math.sin(b)), (1.42 * math.cos(b), 1.42 * math.sin(b)), (1.42 * math.cos(a), 1.42 * math.sin(a))],
+               0.34, (0, 0, 4.5), "HULL", along="z", bevel=0)
+    for way in range(3):
+        a = math.radians(-90 + way * 120)
+        m.tube([(0.2 * math.cos(a), 0.2 * math.sin(a), 4.2), (1.5 * math.cos(a), 1.5 * math.sin(a), 4.65)], 0.13, "HULL_DARK", sides=4)
+    m.lathe([(0.3, 4.4), (0.55, 4.75), (0.4, 5.15), (0, 5.3)], (0, 0, 0), "LAMP", sides=8)
+    return m
+
+
+def arc_post_broken() -> Model:
+    """The post has snapped over its first ring, and the hoop lies round its foot."""
+    m = Model("arc_post_broken", "defences", 1500)
+    arc_column(m, False, (2.0,))
+    m.break_off((0, 0, 2.3), (0.4, 0.2, 1))
+    before = set(m.whole.verts)
+    m.lathe([(0.5, 0), (0.36, 2.2), (0, 2.2)], (0, 0, 0), "HULL_DARK", sides=8)
+    m.lathe([(0.45, 1.0), (1.0, 1.0), (1.0, 1.22), (0.45, 1.22)], (0, 0, 0), "PAINT", sides=10)
+    tilt(m, before, (0.8, -0.3, 0.95), -25, -6)
+    for step in range(7):
+        a, b = (2 * math.pi * (k + 3) / 10 for k in (step, step + 1))
+        m.slab([(1.8 * math.cos(a), 1.8 * math.sin(a)), (1.8 * math.cos(b), 1.8 * math.sin(b)), (1.42 * math.cos(b), 1.42 * math.sin(b)), (1.42 * math.cos(a), 1.42 * math.sin(a))],
+               0.34, (-0.4, 0.3, 0.32), "HULL", along="z", bevel=0)
+    return m
+
+
 MODELS = [
     beacon, beacon_broken, ground_gun_base, ground_gun_top, ground_gun_packed, ground_gun_broken, ground_gun_top_heavy, ground_gun_top_long, ground_gun_base_armored,
     slag_wall_low, slag_wall, slag_wall_cracked, slag_wall_broken, charge,
+    mortar_base, mortar_top, mortar_packed, mortar_broken, powder_mine, watch_mast, watch_mast_broken, arc_post, arc_post_broken,
 ]

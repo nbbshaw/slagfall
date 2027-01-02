@@ -47,15 +47,21 @@ fn main() {
             None if line.starts_with("{\"kinds\":") => &guide.buildings,
             None if line.starts_with("{\"id\":") && line.contains("half_turned") => &guide.site,
             None if line.starts_with("{\"id\":") && line.contains("\"built\":") => &guide.memorial,
+            None if line.starts_with("{\"id\":") && line.contains("\"mortar\":{") => &guide.mortar,
+            None if line.starts_with("{\"shells\":") => &guide.mortars,
             None if line.starts_with("{\"id\":") => &guide.person,
             None if line.starts_with("{\"crew_speed_per_second\":") => &guide.upgrades,
             None if line.starts_with("{\"metal_cost\":") && line.contains("\"rations\":") => {
                 &guide.hiring
             }
+            None if line.starts_with("{\"metal_cost\":") && line.contains("\"metal_floor\":") => {
+                &guide.menders
+            }
             None if line.starts_with("{\"metal_cost\":") && line.contains("ready_seconds") => {
                 &guide.fighters
             }
             None if line.starts_with("{\"metal_cost\":") => &guide.beacon,
+            None if line.starts_with("{\"upgrades\":") => &guide.lasting,
             None if line.starts_with("{\"level\":") => &guide.levels,
             None if line.starts_with("{\"deposits\":") => &guide.chains,
             None if line.starts_with("{\"max_health\":") => &guide.walls,
@@ -65,6 +71,7 @@ fn main() {
             None if line.starts_with("{\"nests\":") => &guide.hive,
             None if line.starts_with("{\"truck_metal_cost\":") => &guide.trucks,
             None if line.starts_with("{\"goods\":") => &guide.charges,
+            None if line.starts_with("{\"laid\":") => &guide.mines,
             None if line.starts_with("{\"coming\":") => &guide.waves,
             None if line.starts_with("{\"metal\":") => &guide.load,
             None => line,

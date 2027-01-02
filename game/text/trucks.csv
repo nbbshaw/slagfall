@@ -20,6 +20,12 @@ trucks.driven,,Drives {truck}. The truck has {health} of {max_health} health.,Ab
 trucks.map.health,,Truck {health}/{max_health},On the map above a damaged truck. Keep it short.
 trucks.map.hurt,,Truck -{damage},On the map when slag hurts a truck. Keep it short.
 trucks.map.new,,New truck,On the map. Keep it short.
+trucks.map.in_danger,,Truck not covered,On the map above a truck that slag could hit. Keep it short.
+trucks.danger,,"It stands outside a working shield, and slag could hit it.",About a truck in the list of the map.
+trucks.in_danger,,{truck} stands outside a working shield. Slag could hit it.,Shown once in a warning. {truck} is its name.
+trucks.in_danger.many,,These stand outside a working shield and could be hit: {trucks}.,Shown once in a warning. {trucks} is a list from screen.list.names.
+trucks.taken.goes_back,,{crew} now drives {truck} and goes back to its metal.,Shown when a crew has reached a truck. {crew} is its name and {truck} the name of the truck.
+trucks.taken.only,,{crew} now drives {truck}.,Shown when a crew has reached a truck. {crew} is its name and {truck} the name of the truck.
 trucks.taken,,{crew} now drives {truck} and waits for an order.,Shown when a crew has reached a truck. {crew} is its name and {truck} the name of the truck.
 trucks.broke,,{truck} is broken. A crew can repair it.,{truck} is its name.
 trucks.report.broken,,Slag broke: {trucks}.,In the report after a fall. {trucks} is one name or a list from screen.list.names.
@@ -28,16 +34,26 @@ screen.refused.no_such_truck,,That truck is gone.,Why an order was refused.
 screen.refused.truck_taken,,Another crew drives that truck.,Why an order was refused.
 screen.refused.truck_broken,,That truck is broken. Repair it first.,Why an order was refused.
 screen.refused.not_driving,,That crew does not drive a truck.,Why an order was refused.
+screen.refused.no_such_mender,,That drone is gone.,Why an order was refused. A mender drone is a small machine that mends one kind of thing by itself.
+screen.refused.too_many_menders,,The outpost has no room for more mender drones.,Why an order was refused. Those on order count too.
 screen.crew.task.take_truck,,To truck,On a small button.
 screen.crew.task.repair_truck,,Repairing,On a small button.
+screen.crew.task.repair_mender,,Repairing,On a small button. The crew repairs a mender drone.
+screen.crew.short.repair_mender,,Repairs,On a very small button. At most seven letters.
 screen.crew.task.deliver,,Going home,On a small button. The crew brings metal to the outpost.
 screen.crew.finished.truck_taken,,{crew} stopped: another crew drives that truck now.,
 screen.crew.finished.truck_broken,,{crew} stopped: the truck is broken.,
 accessibility.crew.take_truck,,"Crew {number}, {crew}, is on its way to a truck. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
 accessibility.crew.repair_truck,,"Crew {number}, {crew}, is repairing a truck. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
+accessibility.crew.repair_mender,,"Crew {number}, {crew}, is repairing a drone. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
 accessibility.crew.deliver,,"Crew {number}, {crew}, is bringing metal home. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
 loads.started,,Metal now counts only once a crew has brought it to the outpost.,A message.
 loads.half_empty,,"{crew} heads home with {held} of {most}. To fill the truck first, send it to more metal.","Shown when a truck turns back with little metal, while more lies close by. {crew} is the crew's name, {held} what it carries and {most} the most it can."
+loads.goes_on,,{crew} has room for {room} more and goes on to other metal close by. An order stops it.,Shown the first time in a run that a truck goes on to another pile by itself. {crew} is the crew's name.
+loads.note.goes_on,,next: {count},"A truck goes on by itself to a pile with this much metal in it, rare metal included. On a small badge. Keep it very short."
+loads.note.goes_on.short,,→{count},The same where that has no room. An arrow and the number.
+loads.fills_up,,Fills up its truck at another pile with {metal} metal and {rare} rare metal and comes home in time by itself.,About a crew in the list of the map.
+loads.map.goes_on,,On to more,On the map above a truck that goes on to another pile by itself. Keep it short.
 loads.note.load,,{held}/{most},How much metal a crew carries and the most it can. On a small badge.
 loads.note.leave,,leave {seconds} s,The seconds until a crew must leave to be home in time. On a small badge. Keep it very short.
 loads.note.late,,late,The crew cannot be home in time any more. On a small badge. Keep it very short.

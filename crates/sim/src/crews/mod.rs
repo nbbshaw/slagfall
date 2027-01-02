@@ -67,9 +67,15 @@ pub(crate) enum Task {
     BreakPods,
     TakeTruck {
         truck: u32,
+        /// What the crew goes back to with the truck.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        job: Option<Job>,
     },
     RepairTruck {
         truck: u32,
+    },
+    RepairMender {
+        mender: u32,
     },
     /// `None` is the landing pad.
     FetchCharge {
@@ -98,6 +104,19 @@ pub(crate) enum Task {
     CarryGun {
         building: u32,
     },
+    /// Where it goes is the crew's target.
+    LayMine,
+    DigUpMine {
+        mine: u32,
+    },
+}
+
+/// Work that fetching a truck is a step of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) enum Job {
+    Gather { pile: u32 },
+    BringHome,
 }
 
 /// The position is worked out from where the crew set off, so rounding never adds up.
@@ -189,6 +208,18 @@ pub(crate) fn starting_crews(rules: &Rules, pad: &Pad, home: Option<&PathMap>) -
 }
 
 impl Task {
+    /// The work that goes on once the crew has a truck.
+    pub(crate) fn job(self) -> Option<Job> {
+        match self {
+            Self::Gather { pile } | Self::Deliver { then: Some(pile) } => {
+                Some(Job::Gather { pile })
+            }
+            Self::Deliver { then: None } => Some(Job::BringHome),
+            Self::TakeTruck { job, .. } => job,
+            _ => None,
+        }
+    }
+
     pub(crate) fn kind(self) -> TaskKind {
         match self {
             Self::Idle => TaskKind::Idle,
@@ -210,11 +241,14 @@ impl Task {
             Self::BreakPods => TaskKind::BreakPods,
             Self::TakeTruck { .. } => TaskKind::TakeTruck,
             Self::RepairTruck { .. } => TaskKind::RepairTruck,
+            Self::RepairMender { .. } => TaskKind::RepairMender,
             Self::SetUpGun { .. } => TaskKind::SetUpBuilding,
             Self::PackGun { .. } | Self::CarryGun { .. } => TaskKind::MoveBuilding,
             Self::FetchCharge { .. } => TaskKind::FetchCharge,
             Self::BuildMemorial { .. } => TaskKind::BuildMemorial,
             Self::Deliver { .. } => TaskKind::Deliver,
+            Self::LayMine => TaskKind::LayMine,
+            Self::DigUpMine { .. } => TaskKind::DigUpMine,
         }
     }
 
@@ -227,11 +261,14 @@ impl Task {
             | Self::RepairBelt { .. }
             | Self::RepairRoad { .. }
             | Self::RepairTruck { .. }
+            | Self::RepairMender { .. }
             | Self::BuildMemorial { .. }
             | Self::RaiseWall { .. }
             | Self::SetUpGun { .. }
             | Self::PackGun { .. }
-            | Self::CarryGun { .. } => true,
+            | Self::CarryGun { .. }
+            | Self::LayMine
+            | Self::DigUpMine { .. } => true,
             Self::Idle
             | Self::Move
             | Self::Defend
@@ -273,6 +310,7 @@ impl Sim {
         if is_new && !self.send_crew(index, task, target) {
             return Err(RefusedReason::NoWayThere);
         }
+        self.note_where_sent(index, task);
         let at = self.crews[index].at;
         self.walk_on(id);
         let Point { x, y } = target;
@@ -430,8 +468,8 @@ impl Sim {
             }
             self.say(event);
             self.unload(index, task);
-            if let Task::TakeTruck { truck } = task {
-                self.get_in(index, truck);
+            if let Task::TakeTruck { truck, job } = task {
+                self.get_in(index, truck, job);
             } else if task == Task::Move {
                 self.crew_takes_post(index);
             }
@@ -442,6 +480,9 @@ impl Sim {
     /// the same work, and a specialist more or less time for building.
     pub(crate) fn work(&mut self) {
         for index in 0..self.crews.len() {
+            if self.stop_filling_up_in_time(index) {
+                continue;
+            }
             let crew = &self.crews[index];
             let task = crew.task;
             if let Task::Gather { pile } = task
@@ -483,7 +524,8 @@ impl Sim {
                 Task::RepairPad
                 | Task::RepairShield { .. }
                 | Task::RepairBuilding { .. }
-                | Task::RepairTruck { .. } => {
+                | Task::RepairTruck { .. }
+                | Task::RepairMender { .. } => {
                     self.repair(index, task);
                 }
                 Task::BreakSite { site } | Task::TurnSite { site } => {
@@ -500,6 +542,8 @@ impl Sim {
                     self.work_on_gun(index, task);
                 }
                 Task::BuildMemorial { memorial } => self.build_memorial(index, memorial),
+                Task::LayMine => self.lay_mine(index, second),
+                Task::DigUpMine { mine } => self.dig_up_mine(index, mine, second),
             }
         }
     }
@@ -533,6 +577,7 @@ impl Sim {
         let (health, full) = match (task, shield) {
             (Task::RepairBuilding { building }, _) => self.building_health(building),
             (Task::RepairTruck { truck }, _) => self.truck_health(truck),
+            (Task::RepairMender { mender }, _) => self.mender_health(mender),
             (_, Some(shield)) => (self.shields[shield].health, self.rules.shields.health),
             (_, None) => (self.pad.health, self.rules.pad.health),
         };
@@ -551,6 +596,8 @@ impl Sim {
             self.building_repaired(building, crew, health);
         } else if let Task::RepairTruck { truck } = task {
             self.truck_repaired(truck, crew, health);
+        } else if let Task::RepairMender { mender } = task {
+            self.mender_repaired(mender, crew, health);
         } else if let Some(shield) = shield {
             let shield = &mut self.shields[shield];
             shield.health = health;
@@ -573,6 +620,10 @@ impl Sim {
         }
         if health == full {
             self.finish(index, FinishedReason::Repaired);
+            // It flies off, and may come down somewhere else before the others get there.
+            if let Task::RepairMender { .. } = task {
+                self.end_tasks(task, FinishedReason::Repaired);
+            }
         }
     }
 
@@ -883,16 +934,25 @@ impl Sim {
                 Task::RepairRoad { tile } => self.has_road_at(tile, crew.target),
                 Task::BreakNest { nest } => self.nest_stands_at(nest, crew.target),
                 Task::BreakPods => self.pods_stand_at(crew.target),
-                Task::TakeTruck { truck } => {
-                    crew.arrived_on_step.is_none() && self.can_be_taking(truck, crew.target)
+                Task::TakeTruck { truck, job } => {
+                    let had_pile = |job| match job {
+                        Job::Gather { pile } => self.had_pile(pile),
+                        Job::BringHome => true,
+                    };
+                    crew.arrived_on_step.is_none()
+                        && self.can_be_taking(truck, crew.target)
+                        && job.is_none_or(had_pile)
                 }
                 Task::RepairTruck { truck } => self.can_be_repairing(truck, crew.id, crew.target),
+                Task::RepairMender { mender } => self.mender_lies_at(mender, crew.target),
                 Task::SetUpGun { .. } | Task::PackGun { .. } | Task::CarryGun { .. } => {
                     self.gun_work_fits(crew.task, crew.target)
                 }
                 Task::FetchCharge { building } => {
                     self.place_of_charges(building) == Ok(crew.target)
                 }
+                Task::LayMine => self.rules.mines.is_some(),
+                Task::DigUpMine { mine } => self.has_mine_at(mine, crew.target),
                 Task::Deliver { then } => {
                     crew.arrived_on_step.is_none()
                         && crew.target == self.pad.at

@@ -61,6 +61,12 @@ func fit_text() -> void:
 		label.custom_minimum_size.x = minf(WIDTH * TextSize.factor, SafeArea.room(self).x - taken)
 
 
+## Too small to show all weather while slag is on its way.
+func is_small_screen() -> bool:
+	var screen := get_viewport_rect().size
+	return minf(screen.x, screen.y) < OrderBar.SMALL_SCREEN
+
+
 ## `weather` and `power` are the snapshot's parts about them, or empty.
 func show_weather(weather: Dictionary, power: Dictionary = {}, has_waves := false) -> void:
 	var lasting := after_flare(power) if weather.is_empty() else ""

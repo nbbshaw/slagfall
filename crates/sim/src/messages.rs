@@ -14,18 +14,24 @@ use crate::fetching::{FetchingEvent, FetchingOrder};
 use crate::fighters::{FighterEvent, FighterOrder, FightersView};
 use crate::guns::{GunEvent, GunOrder};
 use crate::hiring::{Food, HiringEvent, HiringOrder, HiringView};
+use crate::lasting::{Cause, LastingEvent, LastingView};
 use crate::lengths::RunLength;
 use crate::levels::{LevelEvent, LevelOrder, LevelsView, Specialist};
 use crate::loss::{LossEvent, LossOrder, MemorialView};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
+use crate::masts::MastSight;
+use crate::menders::{MenderEvent, MenderOrder, MendersView};
+use crate::mines::{MineEvent, MineOrder, MinesView};
+use crate::mortars::{MortarEvent, MortarsView};
 use crate::opponents::{HiveEvent, HiveOrder, HiveView};
 use crate::people::{PeopleEvent, PersonView};
 use crate::power::{PowerEvent, PowerView};
 use crate::questions::{QuestionEvent, QuestionOrder, QuestionsView};
 use crate::roads::{RoadEvent, RoadOrder, RoadsView};
-use crate::salvage::ScrapEvent;
+use crate::salvage::{ScrapEvent, UncoveredEvent};
 use crate::scouting::{ScoutingEvent, ScoutingView};
 use crate::stages::{StageEvent, StageOrder, StagesView};
+use crate::stores::StoreEvent;
 use crate::trucks::{TruckEvent, TruckOrder, TrucksView};
 use crate::upgrades::{UpgradeEvent, UpgradeOrder, UpgradesView};
 use crate::walls::{WallEvent, WallOrder, WallsView};
@@ -119,6 +125,10 @@ pub enum Order {
     Levels(LevelOrder),
     #[serde(untagged)]
     Fighters(FighterOrder),
+    #[serde(untagged)]
+    Menders(MenderOrder),
+    #[serde(untagged)]
+    Mines(MineOrder),
 }
 
 /// One thing that happened, for the game to show or play a sound for.
@@ -300,6 +310,9 @@ pub enum EventKind {
         fall: u32,
         rare_metal: u32,
         rare_metal_gathered: u32,
+        /// What cost the run, if the pad was lost. Left out while lasting upgrades are off.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        lost_to: Option<Cause>,
     },
     #[serde(untagged)]
     Scouting(ScoutingEvent),
@@ -352,9 +365,21 @@ pub enum EventKind {
     #[serde(untagged)]
     Fighters(FighterEvent),
     #[serde(untagged)]
+    Menders(MenderEvent),
+    #[serde(untagged)]
+    Mortars(MortarEvent),
+    #[serde(untagged)]
     Rough(RoughEvent),
     #[serde(untagged)]
+    Stores(StoreEvent),
+    #[serde(untagged)]
     Scrap(ScrapEvent),
+    #[serde(untagged)]
+    Uncovered(UncoveredEvent),
+    #[serde(untagged)]
+    Lasting(LastingEvent),
+    #[serde(untagged)]
+    Mines(MineEvent),
 }
 
 /// Why a shield did not save something.
@@ -423,6 +448,14 @@ pub enum FinishedReason {
     Built,
     /// A landing zone ahead came to light after the crew set off. The same order again goes on.
     SlagAhead,
+    MineLaid,
+    MineDugUp,
+    /// The mine it was to dig up went off, or another crew has it.
+    MineGone,
+    /// The goods for a mine went elsewhere before the crew was done.
+    NoGoods,
+    /// An enemy came so near that a mine would go off under the crew's hands.
+    EnemyNear,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -513,6 +546,19 @@ pub enum RefusedReason {
     NoSuchFighter,
     /// The command center has as many as it can lead, with those on order.
     TooManyFighters,
+    NoSuchMender,
+    /// Those on order and those that are down count too.
+    TooManyMenders,
+    /// No wave that the player knows of is coming or here.
+    NoWaveAnnounced,
+    /// No wave that the player knows of comes by here.
+    NotOnTheWay,
+    TooCloseToPad,
+    /// As many lie ready, or are being buried, as there can be.
+    TooManyMines,
+    EnemyNear,
+    NotEnoughGoods,
+    NoSuchMine,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -547,12 +593,15 @@ pub enum TaskKind {
     BreakPods,
     TakeTruck,
     RepairTruck,
+    RepairMender,
     SetUpBuilding,
     /// Packing it up, and then on the way with it and setting it up again.
     MoveBuilding,
     FetchCharge,
     BuildMemorial,
     Deliver,
+    LayMine,
+    DigUpMine,
 }
 
 /// How long this calm is, and why.
@@ -668,6 +717,18 @@ pub struct Snapshot {
     /// `None` while fighters are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fighters: Option<FightersView>,
+    /// `None` while mortars are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mortars: Option<MortarsView>,
+    /// `None` while lasting upgrades are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lasting: Option<LastingView>,
+    /// `None` while menders are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub menders: Option<MendersView>,
+    /// `None` while mines are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mines: Option<MinesView>,
 }
 
 /// Harm done by slag of size 1. Size 2 does twice as much, and so on.
@@ -770,6 +831,9 @@ pub struct ZoneView {
     /// Only for an exact zone in a fall whose zones start out rough.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lands_at_step: Option<u32>,
+    /// Only for a zone that a watch mast made exact.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by_mast: Option<MastSight>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -798,4 +862,7 @@ pub struct PileView {
     /// Whether it is what a shield left of slag. Left out for all other piles.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub scrap: bool,
+    /// Whether slag uncovered it. Left out for all other piles.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub uncovered: bool,
 }

@@ -26,6 +26,8 @@ var _waiting := {}
 ## What the last fall did to trucks: their names, by id.
 var _broken := {}
 var _damaged := {}
+## The trucks that this warning has told about, by id.
+var _warned := {}
 
 
 func _ready() -> void:
@@ -95,7 +97,7 @@ func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 		if truck.id not in _shapes:
 			_shapes[truck.id] = TruckShape.new(truck)
 			add_child(_shapes[truck.id])
-		_shapes[truck.id].update(truck, _driver_of(truck), snapshot, index)
+		_shapes[truck.id].update(truck, _driver_of(truck), snapshot, index, _is_in_danger(truck))
 	for id: int in _shapes.keys():
 		if id not in there:
 			_shapes[id].queue_free()
@@ -103,6 +105,7 @@ func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 	_offer.visible = snapshot.outcome == null
 	_offer.text = tr("trucks.offer").format({"metal": snapshot.trucks.truck_metal_cost})
 	grey_out(_offer, why_not_paid(snapshot, snapshot.trucks.truck_metal_cost))
+	_warn_of_danger()
 
 
 func draw(part_step: float) -> void:
@@ -133,7 +136,7 @@ func things(snapshot: Dictionary) -> Array[Dictionary]:
 		if truck.driver == null:
 			var at := Vector2i(truck.x, truck.y) if truck.id not in _shapes else _shapes[truck.id].seen_at()
 			found.append({"kind": "truck", "id": truck.id, "x": at.x, "y": at.y, "width": TruckShape.SIZE.x,
-					"height": TruckShape.SIZE.y, "text": TruckWords.state(truck)})
+					"height": TruckShape.SIZE.y, "text": TruckWords.state(truck) + ("\n" + tr("trucks.danger") if _is_in_danger(truck) else "")})
 	return found
 
 
@@ -175,8 +178,8 @@ func show_event(event: Dictionary) -> void:
 			# The snapshot does not have it yet.
 			_offer_to_drive.call_deferred(event.truck)
 		"truck_taken":
-			# Whatever the crew did before is over, so it waits for an order.
-			notice_wanted.emit(tr("trucks.taken").format({"crew": _find_crew(event.crew).get("name", ""), "truck": TruckWords.title(event.truck)}))
+			# What the crew does now is only in the snapshot that follows.
+			_say_who_drives.call_deferred(event)
 		"truck_damaged":
 			var called := TruckWords.title(event.truck)
 			(_broken if event.health == 0 else _damaged)[event.truck] = called
@@ -334,6 +337,52 @@ func _find_crew(id: int) -> Dictionary:
 	return {}
 
 
+func _say_who_drives(event: Dictionary) -> void:
+	var crew := _find_crew(event.crew)
+	if crew.is_empty():
+		return
+	var key := "trucks.taken"
+	if event.back_to_pile != null:
+		key = "trucks.taken.goes_back"
+	elif crew.task != "idle":
+		key = "trucks.taken.only"
+	news_wanted.emit(tr(key).format({"crew": crew.name, "truck": TruckWords.title(event.truck)}))
+
+
+## Whether slag could hit a truck that stands where no shield will cover it in time. One that is on its
+## way is not told of, because its driver may be taking it home.
+func _is_in_danger(truck: Dictionary) -> bool:
+	var driver := _driver_of(truck)
+	if _snapshot.phase not in ["warning", "fall"] or _snapshot.outcome != null or truck.health == 0:
+		return false
+	if not driver.is_empty() and (driver.x != driver.target_x or driver.y != driver.target_y):
+		return false
+	var at := Vector2(truck.x, truck.y)
+	# No slag lands before the warning ends.
+	var needed_by: int = _snapshot.phase_ends_at_step if _snapshot.phase == "warning" else _snapshot.step
+	for shield: Dictionary in _snapshot.shields:
+		if shield.health > 0 and shield.ready_at_step <= needed_by and at.distance_to(Vector2(shield.x, shield.y)) <= shield.radius:
+			return false
+	return _snapshot.zones.any(func(zone: Dictionary) -> bool:
+		return at.distance_to(FallForecast.nearest(zone, at)) <= zone.radius + FallForecast.worst_blast(zone, _snapshot))
+
+
+## Once for each truck, while there is still time to move it or the shield.
+func _warn_of_danger() -> void:
+	if _snapshot.phase != "warning":
+		return
+	var names: Array[String] = []
+	for truck: Dictionary in _snapshot.trucks.placed:
+		if truck.id not in _warned and _is_in_danger(truck):
+			_warned[truck.id] = true
+			names.append(TruckWords.title(truck.id))
+	if names.size() == 1:
+		news_wanted.emit(tr("trucks.in_danger").format({"truck": names[0]}))
+	elif not names.is_empty():
+		news_wanted.emit(tr("trucks.in_danger.many").format({"trucks": tr("screen.list.names").join(names)}))
+
+
 func _forget_fall() -> void:
+	_warned.clear()
 	_broken.clear()
 	_damaged.clear()

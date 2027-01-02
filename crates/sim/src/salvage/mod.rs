@@ -2,12 +2,14 @@
 
 mod rules;
 mod scrap;
+mod uncovered;
 
 use serde::{Deserialize, Serialize};
 use slagfall_planet::Region;
 
 pub use rules::SalvageRules;
 pub use scrap::ScrapEvent;
+pub use uncovered::{UncoveredEvent, UncoveredRules};
 
 use crate::falls::place_by_risk;
 use crate::paths::{PathMap, tile_of};
@@ -45,6 +47,9 @@ pub(crate) struct Pile {
     /// Whether it is what a shield left of slag.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) is_scrap: bool,
+    /// Whether slag uncovered it. It was here before the player, but not in sight.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) is_uncovered: bool,
 }
 
 impl Salvage {
@@ -61,7 +66,7 @@ impl Salvage {
         };
         // Falls count from 1, so 0 is free for what is already on the ground.
         let mut random = Random::for_fall(seed, 0);
-        for _ in 0..rules.salvage.old_piles {
+        for _ in 0..rules.salvage.first_piles() {
             salvage.add_pile(Pile {
                 id: 0,
                 at: place_by_risk(region, &mut random, in_reach),
@@ -70,6 +75,7 @@ impl Salvage {
                 rare_metal: 0,
                 landed_on_step: 0,
                 is_scrap: false,
+                is_uncovered: false,
             });
         }
         salvage
@@ -156,6 +162,7 @@ impl Sim {
         found.metal -= metal;
         let empty = found.rare_metal == 0 && found.metal == 0;
         self.pick_up(index, metal, rare_metal);
+        self.find_lost_property(self.crews[index].id, pile);
 
         let crew = &self.crews[index];
         self.say(EventKind::MetalGathered {
@@ -208,6 +215,7 @@ impl Sim {
             cracked: self.cracked(pile.id).is_some(),
             dusted: self.dusted(pile.id).is_some(),
             scrap: pile.is_scrap,
+            uncovered: pile.is_uncovered,
         }
     }
 
@@ -252,7 +260,9 @@ impl Sim {
             .map(|fall| self.rules.pieces(self.seed, &self.region, fall).count)
             .sum();
         let (wrecks, wreck_metal) = self.wreck_piles();
-        let others = rules.old_piles + fallen + self.broken_nests();
+        let (property, property_metal) = self.property_pile();
+        let others =
+            rules.first_piles() + self.most_uncovered() + property + fallen + self.broken_nests();
         ensure(
             // Crews can drop a load as often as they like.
             salvage.last_pile <= others.saturating_add(wrecks)
@@ -267,18 +277,22 @@ impl Sim {
                     && is_on_map(pile.at)
                     && pile.size <= self.largest_slag()
                     && pile.landed_on_step <= self.clock.step
-                    && !(pile.is_scrap && pile.size > 0),
+                    && !(pile.is_scrap && pile.size > 0)
+                    && !(pile.is_uncovered
+                        && (pile.is_scrap || pile.size > 0 || self.most_uncovered() == 0)),
                 "a pile",
             )?;
             let (metal, rare_metal) = match pile.size {
                 0 if pile.is_scrap => (self.most_scrap(), 0),
+                0 if pile.is_uncovered => (rules.old_pile_metal, 0),
                 0 => {
                     let dropped = self.largest_dropped_load();
                     let (metal, rare_metal) = self.most_in_a_nest();
                     (
                         (rules.old_pile_metal.max(dropped))
                             .max(metal)
-                            .max(wreck_metal),
+                            .max(wreck_metal)
+                            .max(property_metal),
                         dropped.max(rare_metal),
                     )
                 }
@@ -294,6 +308,10 @@ impl Sim {
             last = pile.id;
         }
         Ok(())
+    }
+
+    pub(crate) fn is_pile(&self, id: u32) -> bool {
+        self.salvage.piles.iter().any(|pile| pile.id == id)
     }
 
     /// Whether there has ever been a pile with this id. It may be gone by now.

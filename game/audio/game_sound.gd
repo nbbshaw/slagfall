@@ -20,6 +20,7 @@ const SILENT: Array[String] = [
 	"blast_trapped",  # The slag lands in the same moment, and is heard.
 	"shelter_alone_set",  # The switch in the settings shows it.
 	"gun_powder_set",  # The switch on the gun's panel shows it.
+	"belt_first_set",  # The same for a belt.
 	"person_hurt",  # It comes with "crew_hurt", which is heard, or with "fog_hurt_crew".
 	"fog_hurt_crew",  # Comes every second. The fog is a loop in place_sound.gd.
 	"site_worked",  # Comes every second. The crew's work is a loop in place_sound.gd.
@@ -33,14 +34,21 @@ const SILENT: Array[String] = [
 	"question_lapsed",  # The same horn sounds at that moment.
 	"crew_grieves",  # Comes with "crew_ordered", or with the horn for the warning.
 	"memorial_placed",  # The player just placed it. It is heard once it stands.
+	"load_goes_on",  # The truck is seen driving on, and the button of its crew says where.
 	"load_set_off",  # The crew is seen turning back, and "load_delivered" is heard.
 	"rations_bought", "crews_kept_fed",  # The player's own choice, and the panel shows it.
 	"rations_eaten", "crew_food_changed",  # "food_runs_out" warned of hunger a calm before.
 	"road_cut",  # The slag that made the cut is heard landing.
 	"scrap_left",  # The shield that stopped the slag is heard.
+	"metal_uncovered",  # It comes as salvage begins, which is heard.
 	"wreck_left",  # Comes with "enemy_wrecked" or "fighter_lost", which are heard.
+	"store_lost",  # The building that breaks and the powder that blows up are heard.
 	"zone_exact",  # Up to fifteen in a fall. "crew_in_zone" is heard when one matters to a crew.
 	"fighter_in_zone",  # A mark on the rig shows it. The bell is for crews.
+	# No sounds of their own yet. All are off for now. The first and third come with slag or a hit that
+	# is heard, and the last with the start of calm. Nothing is heard with the second while crews
+	# carry metal home, so it needs a sound before the switch.
+	"outpost_spared", "lost_property_found", "lost_property_destroyed", "lost_property_expired",
 	"fall_announced",  # Comes with the start of calm, which has its own sound.
 ]
 ## Heard across the whole map, because the player must not miss them. Others fade with distance.
@@ -188,7 +196,7 @@ static func sound_for(event: Dictionary) -> String:
 			return "crew_sheltered" if event.task == "shelter" else "crew_arrived"
 		"crew_hurt":
 			return "crew_hurt" if event.health > 0 else "crew_down"
-		"crew_saved", "fighter_saved":
+		"crew_saved", "fighter_saved", "mender_saved":
 			# A wall that saved one is heard itself.
 			if event.reason == "wall":
 				return ""
@@ -201,6 +209,22 @@ static func sound_for(event: Dictionary) -> String:
 			return "truck_damaged" if event.health > 0 else "truck_broken"
 		"building_damaged":
 			return "building_damaged" if event.health > 0 else "building_broken"
+		"mender_bought":
+			return "building_placed"
+		"mender_ready":
+			return "truck_built"
+		"mender_job_set", "mender_sets_off":
+			return "truck_taken"
+		"mender_goes_home":
+			return "truck_left"
+		"mender_mended":
+			return {"belt": "belt_mended", "wall": "wall_raised"}.get(event.mends.kind, "shield_repaired")
+		"mender_lacks_metal":
+			return "gun_not_loaded"  # Both found too little of what they need.
+		"mender_hurt":
+			return "truck_damaged" if event.health > 0 else "truck_broken"
+		"mender_repaired":
+			return "shield_repaired"
 		"crew_in_zone":
 			return "fog_endangers_crew"  # The same bell, because both mean that a crew must leave now.
 		"site_found":
@@ -226,14 +250,42 @@ static func sound_for(event: Dictionary) -> String:
 			return "truck_broken"
 		"fighter_mended":
 			return "shield_repaired"
+		"store_exploded":
+			return "charge_used"  # The same powder, until it has a bang of its own.
+		"explosion_hurt_crew":
+			return "crew_hurt" if event.health > 0 else "crew_down"
+		"explosion_hurt_building":
+			return "building_damaged" if event.health > 0 else "building_broken"
+		"explosion_hurt_fighter":
+			return "truck_damaged"
+		"explosion_hurt_shield":
+			return "shield_held_medium" if event.health > 0 else "shield_failed"
+		"explosion_cut_belt":
+			return "belt_cut"
 		"crew_defends":
 			return "crew_ordered"  # It answers as if it had been sent.
 		"site_broken":
 			return "building_broken" if event.crew == null else "building_removed"
+		"belt_passed_by":
+			# A cut is heard itself. Otherwise part of a line has run dry.
+			return "" if event.why == "cut" else "deposit_empty"
 		"gun_fired":
 			return "gun_fired_loaded" if event.get("loaded", false) else "gun_fired"
+		"mortar_fired":
+			return "gun_fired_loaded"
+		"shell_landed":
+			return "charge_used"  # Powder that goes off on the ground.
+		"mortar_empty":
+			return "gun_not_loaded"
 		"hive_hurt_crew":
 			return "" if event.health > 0 else "crew_down"
+		# Mines have no sounds of their own yet.
+		"mine_laid":
+			return "building_set_up"
+		"mine_dug_up":
+			return "building_packed"
+		"mine_set_off":
+			return "charge_used"
 		"person_joined", "level_bought":
 			return "crew_hired"
 		"hive_grows_nothing":
@@ -242,6 +294,9 @@ static func sound_for(event: Dictionary) -> String:
 			return "slag_cooled"
 		"enemy_hit_crew":
 			return "enemy_hit_crew" if event.health > 0 else "crew_down"
+		# Climbers have no sound of their own yet.
+		"enemy_climbs":
+			return "building_packed"
 		"wall_struck":
 			return "wall_struck" if event.health > 0 else "wall_fell"
 		"enemy_hit_building":
@@ -285,7 +340,7 @@ static func sound_for(event: Dictionary) -> String:
 
 ## One piece of slag can spare the pad and several crews. That is one sound, not four.
 func _already_saved(event: Dictionary, sound: String) -> bool:
-	if event.type not in ["crew_saved", "fighter_saved", "pad_saved", "shield_took_blast", "building_saved", "truck_saved"]:
+	if event.type not in ["crew_saved", "fighter_saved", "mender_saved", "pad_saved", "shield_took_blast", "building_saved", "truck_saved"]:
 		return false
 	var piece := "%d %d" % [event.step, event.zone]
 	if _last_saved.get(sound, "") == piece:

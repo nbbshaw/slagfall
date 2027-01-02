@@ -7,13 +7,14 @@ use godot::classes::{FileAccess, ProjectSettings};
 use godot::prelude::*;
 use serde_json::{Map, Number, Value};
 use slagfall_planet::{GENERATOR_VERSION, REGION_SIZE, Region};
-use slagfall_sim::{Event, Land, LoadError, Rules, STEPS_PER_SECOND, Sim, platform_check};
+use slagfall_sim::{Carried, Event, Land, LoadError, Rules, STEPS_PER_SECOND, Sim, platform_check};
 
+use crate::progress::SlagfallProgress;
 use crate::save_file;
 use crate::to_godot::{to_dictionaries, to_dictionary};
 
 /// The commit this was built from, which `builds/build_library.py` gives.
-const BUILD: &str = match option_env!("SLAGFALL_BUILD") {
+pub(crate) const BUILD: &str = match option_env!("SLAGFALL_BUILD") {
     Some(commit) => commit,
     None => "local",
 };
@@ -27,16 +28,29 @@ pub(crate) fn read_rules() -> Result<Rules, String> {
 
 #[derive(GodotClass)]
 #[class(init, base = RefCounted)]
-struct SlagfallSim {
+pub(crate) struct SlagfallSim {
     sim: Option<Sim>,
     /// What the run is played on, so that a save can say it.
     land: Land,
 }
 
 impl SlagfallSim {
-    fn start_on(&mut self, seed: i64, land: Land) -> GString {
+    pub(crate) fn sim(&self) -> Option<&Sim> {
+        self.sim.as_ref()
+    }
+
+    /// `carry` gives what the run has from earlier ones.
+    fn start_on(
+        &mut self,
+        seed: i64,
+        land: Land,
+        carry: impl Fn(&Rules) -> Result<Carried, String>,
+    ) -> GString {
         let seed = seed.cast_unsigned();
-        let started = read_rules().and_then(|rules| Sim::new(seed, rules, land.region(seed)));
+        let started = read_rules().and_then(|rules| {
+            let carried = carry(&rules)?;
+            Sim::start_with(seed, rules, land.region(seed), carried)
+        });
         match started {
             Ok(sim) => {
                 self.sim = Some(sim);
@@ -56,13 +70,32 @@ impl SlagfallSim {
     /// Starts a new run on flat land. Returns an empty text, or what went wrong.
     #[func]
     fn start(&mut self, seed: i64) -> GString {
-        self.start_on(seed, Land::Flat)
+        self.start_on(seed, Land::Flat, |_| Ok(Carried::default()))
     }
 
     /// The same as `start`, but on land made from the seed.
     #[func]
     fn start_on_land(&mut self, seed: i64) -> GString {
-        self.start_on(seed, Land::Generated)
+        self.start_on(seed, Land::Generated, |_| Ok(Carried::default()))
+    }
+
+    /// The same as `start`, with the upgrades the player has kept and the danger they chose.
+    #[func]
+    fn start_with(&mut self, seed: i64, progress: Gd<SlagfallProgress>, danger: u32) -> GString {
+        let progress = progress.bind();
+        self.start_on(seed, Land::Flat, |rules| progress.carry(rules, danger))
+    }
+
+    /// The same, but on land made from the seed.
+    #[func]
+    fn start_on_land_with(
+        &mut self,
+        seed: i64,
+        progress: Gd<SlagfallProgress>,
+        danger: u32,
+    ) -> GString {
+        let progress = progress.bind();
+        self.start_on(seed, Land::Generated, |rules| progress.carry(rules, danger))
     }
 
     /// How long a run on this seed is, for the player to see before the start: `kind` and
@@ -235,20 +268,21 @@ impl SlagfallSim {
     /// nothing. Empty while there are no belts, or if `to` or `bend` is anything else.
     #[func]
     fn belt_route(&self, from: u32, to: Variant, bend: Variant) -> VarDictionary {
-        let to = if to.is_nil() {
-            Some(None)
-        } else {
-            to.try_to::<u32>().ok().map(Some)
-        };
-        let bend = if bend.is_nil() {
-            Some(None)
-        } else {
-            bend.try_to::<Vector2i>().ok().map(Some)
-        };
-        let (Some(sim), Some(to), Some(bend)) = (&self.sim, to, bend) else {
+        let (Some(sim), Some((to, bend))) = (&self.sim, belt_end(&to, &bend)) else {
             return VarDictionary::new();
         };
-        sim.belt_route(from, to, bend.map(|at| (at.x, at.y)))
+        sim.belt_route(from, to, bend)
+            .map_or_else(VarDictionary::new, |route| to_dictionary(&route))
+    }
+
+    /// The same for a belt that leaves another one at its tile nearest to `at`. Empty while belts
+    /// cannot split.
+    #[func]
+    fn split_route(&self, belt: u32, at: Vector2i, to: Variant, bend: Variant) -> VarDictionary {
+        let (Some(sim), Some((to, bend))) = (&self.sim, belt_end(&to, &bend)) else {
+            return VarDictionary::new();
+        };
+        sim.split_route(belt, (at.x, at.y), to, bend)
             .map_or_else(VarDictionary::new, |route| to_dictionary(&route))
     }
 
@@ -343,12 +377,12 @@ impl SlagfallSim {
 }
 
 /// Rust cannot open Godot's `user://` paths.
-fn on_disk(path: &GString) -> PathBuf {
+pub(crate) fn on_disk(path: &GString) -> PathBuf {
     let path = ProjectSettings::singleton().globalize_path(path);
     PathBuf::from(path.to_string())
 }
 
-fn problem(result: std::io::Result<()>) -> GString {
+pub(crate) fn problem(result: std::io::Result<()>) -> GString {
     let text = result.err().map(|why| why.to_string());
     GString::from(&text.unwrap_or_default())
 }
@@ -369,6 +403,24 @@ fn land(region: &Region) -> VarDictionary {
         "ground" => &ground,
         "fall_risk" => &fall_risk,
     }
+}
+
+type Place = (i32, i32);
+
+/// Where a belt ends and where it bends. `null` stands for the landing pad, or for no bend.
+/// `None` if they are anything else.
+fn belt_end(to: &Variant, bend: &Variant) -> Option<(Option<u32>, Option<Place>)> {
+    let to = if to.is_nil() {
+        None
+    } else {
+        Some(to.try_to::<u32>().ok()?)
+    };
+    let bend = if bend.is_nil() {
+        None
+    } else {
+        Some(bend.try_to::<Vector2i>().ok()?)
+    };
+    Some((to, bend.map(|at| (at.x, at.y))))
 }
 
 /// More than any command needs. A dictionary can hold itself, and must not go round for ever.

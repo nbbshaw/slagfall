@@ -131,6 +131,10 @@ func _tap_in_build(offer: String) -> void:
 		await _tap(_centre("Build"))
 		for frame in 3:
 			await tree.process_frame
+	if not _control(offer).is_visible_in_tree():
+		await _tap(hud.orders.menu.way_to(_control(offer)).get_global_rect().get_center())
+		for frame in 3:
+			await tree.process_frame
 	await _tap(_centre(offer))
 
 

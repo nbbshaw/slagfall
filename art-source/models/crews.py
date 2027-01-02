@@ -175,6 +175,69 @@ def crew(down: bool = False, suit: str = "") -> Model:
     return m
 
 
+def soldier(down: bool = False) -> Model:
+    """One of a squad of three. Darker than a crew, with square shoulders, a shield plate on the left arm and a long gun.
+
+    On the ground a slag wall hides all of it. To show from the waist up, the game has to lift it behind the wall. `down` lies on its back like a crew, with both beside it.
+    """
+    m = Model("soldier" + ("_down" if down else ""), "crews", 1000, grain=3.3)
+    m.sooty = False
+    for side in (-1, 1):
+        foot = (0.42 if down else 0.22) * side
+        m.box((0.3, 0.48, 0.16), (foot, -0.06, 0), "ASH_DARK", bevel=0)
+        m.surface = CLOTH
+        m.loft([(0.16, foot, 0, 0.25, 0.28), (0.4, foot, 0, 0.25, 0.28), (0.64, 0.17 * side, 0, 0.3, 0.33)], ["HULL_DARK"] * 2)
+        m.surface = None
+        m.slab([(-0.24, 0.2), (-0.1, 0.16), (-0.1, 0.5), (-0.2, 0.54)], 0.24, (foot, 0, 0), "HULL", bevel=0)
+        # Straight, square shoulder plates, where a crew has round ones.
+        m.box((0.36, 0.56, 0.24), (side * 0.52, 0, 1.04), "PAINT", bevel=0.05)
+        if down:
+            path = [(side * 0.52, 0, 1.05), (side * 0.78, 0, 1.2), (side * 0.95, 0, 1.5)]
+        elif side == 1:
+            path = [(0.52, 0, 1.05), (0.56, -0.12, 0.82), (0.34, -0.5, 0.88)]
+        else:
+            path = [(-0.52, 0, 1.05), (-0.58, -0.2, 0.82), (-0.42, -0.5, 0.85)]
+        m.surface = CLOTH
+        m.tube(path[:2], 0.13, "HULL_DARK", sides=6)
+        m.surface = None
+        m.tube(path[1:], 0.13, "HULL", sides=6, caps=True)
+    m.box((0.66, 0.42, 0.2), (0, 0, 0.6), "ASH_DARK", bevel=0)
+    m.box((0.74, 0.5, 0.42), (0, 0, 0.78), "HULL_DARK", narrow=(1.05, 1.0), bevel=0.05)
+    m.slab([(-0.36, 0.82), (-0.22, 0.78), (-0.22, 1.16), (-0.3, 1.16)], 0.52, (0, 0, 0), "HULL", bevel=0.03)
+    if not down:
+        m.box((0.5, 0.22, 0.5), (0, 0.34, 0.68), "HULL_DARK", bevel=0.04)
+    m.drum(0.33, 0.09, (0, 0, 1.18), "HULL_DARK", sides=10, upper=0.3)
+    # A gray helmet with a crest, and a slit in place of the crew's wide visor.
+    head = (0, -0.01, 1.48)
+    ball(m, head, (0.335, 0.34, 0.33), "HULL", height=(-62, 90), steps=(10, 5))
+    ball(m, head, (0.352, 0.358, 0.35), "LAMP", around=(-50, 50), height=(-14, 6), steps=(5, 1))
+    m.box((0.14, 0.6, 0.14), (0, 0.02, 1.74), "PAINT", bevel=0.03)
+    # The gun: a long barrel, a thick body and a stock. It points ahead, or lies along the body.
+    if down:
+        m.box((0.16, 0.16, 1.05), (1.25, 0.2, 0.0), "HULL_DARK", bevel=0)
+        m.tube([(1.25, 0.2, 1.0), (1.25, 0.2, 1.8)], 0.055, "HULL", sides=5, caps=True)
+    else:
+        m.box((0.17, 0.95, 0.22), (0.3, -0.3, 0.86), "HULL_DARK", bevel=0.02)
+        m.tube([(0.3, -0.75, 0.98), (0.3, -1.6, 0.98)], 0.055, "HULL", sides=5, caps=True)
+        m.box((0.13, 0.2, 0.13), (0.3, -1.5, 0.915), "HULL_DARK", bevel=0)
+    # The shield: three upright plates, bent back at the sides, with a painted band near the top.
+    ahead, off, low = (0.2, -1.3, 0.1) if down else (-0.68, -0.5, 0.42)
+    for x, turn, wide in ((-0.27, -24, 0.26), (0, 0, 0.32), (0.27, 24, 0.26)):
+        back = 0.045 if x else 0
+        m.box((wide, 0.08, 0.95), (off + x, ahead + back, low), "HULL", turn=turn, bevel=0)
+        m.box((wide, 0.1, 0.16), (off + x, ahead + back, low + 0.7), "PAINT", turn=turn, bevel=0)
+    if down:
+        bmesh.ops.transform(m.whole, matrix=Matrix.Rotation(-math.pi / 2, 4, "X"), verts=m.whole.verts[:])
+        low = min(corner.co.z for corner in m.whole.verts)
+        ys = [corner.co.y for corner in m.whole.verts]
+        bmesh.ops.translate(m.whole, vec=(0, -(min(ys) + max(ys)) / 2, -low), verts=m.whole.verts[:])
+    return m
+
+
+def soldier_down() -> Model:
+    return soldier(down=True)
+
+
 def landing_pad() -> Model:
     """A flat deck, 20 m across, with a pale rim, lamps and a square to land in. It is only 0.1 m high, because the game draws landing zones at 0.25 m."""
     m = Model("landing_pad_low", "crews", 1000)
@@ -198,4 +261,4 @@ def person(suit: str, down: bool) -> Callable[[], Model]:
     return maker
 
 
-MODELS = [person(suit, down) for suit in ("", "padded_suit", "runner_frame", "plated_suit", "hot_cutter") for down in (False, True)] + [landing_pad]
+MODELS = [person(suit, down) for suit in ("", "padded_suit", "runner_frame", "plated_suit", "hot_cutter") for down in (False, True)] + [soldier, soldier_down, landing_pad]

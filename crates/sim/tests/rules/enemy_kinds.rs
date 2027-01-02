@@ -24,12 +24,21 @@ fn all_on(name: &str) -> String {
     }
 }
 
-fn kinds_of(rules: &mut Rules) -> &mut EnemyKindsRules {
+pub(super) fn kinds_of(rules: &mut Rules) -> &mut EnemyKindsRules {
     rules.enemies.as_mut().unwrap()
 }
 
-/// With as many marchers as the shipped waves, and 12 falls.
+/// With as many marchers as the shipped waves, and 12 falls. Every kind comes in every wave.
 fn rules_with_kinds() -> Rules {
+    let mut rules = rules_with_shipped_kinds();
+    let kinds = kinds_of(&mut rules);
+    for kind in [&mut kinds.climber, &mut kinds.roofback, &mut kinds.lobber] {
+        kind.as_mut().unwrap().comes_through_a_fall = true;
+    }
+    rules
+}
+
+fn rules_with_shipped_kinds() -> Rules {
     let mut rules = rules_with_waves();
     let shipped = Rules::from_files(all_on).unwrap();
     rules.enemies = shipped.enemies;
@@ -41,7 +50,7 @@ fn rules_with_kinds() -> Rules {
     rules
 }
 
-fn only(kind: EnemyKind, change: impl FnOnce(&mut EnemyKindRules)) -> Rules {
+pub(super) fn only(kind: EnemyKind, change: impl FnOnce(&mut EnemyKindRules)) -> Rules {
     let mut rules = rules_with_kinds();
     let kinds = kinds_of(&mut rules);
     let all = [
@@ -182,6 +191,46 @@ fn a_last_stand_brings_nothing_new_and_a_run_only_so_many_kinds() {
 }
 
 #[test]
+fn climbers_never_march_through_a_fall() {
+    use EnemyKind::{Climber, Lobber, Roofback};
+    let mut firsts = Vec::new();
+    let mut climbers_came = Vec::new();
+    for seed in 1..=12 {
+        let all = forecasts(seed, rules_with_shipped_kinds());
+        let met = |fall: u32| others(&all[&fall].1);
+        // Falls 5, 9 and 12 have theirs during the fall, and 7 and 11 in the calm.
+        for fall in [5, 9, 12] {
+            let kinds = met(fall);
+            assert!(
+                !kinds.is_empty() && !kinds.contains(&Climber),
+                "seed {seed}"
+            );
+        }
+        firsts.extend(met(5));
+        climbers_came.extend([7, 11].into_iter().find(|&fall| met(fall) == [Climber]));
+        let mut known = [met(5), met(7), met(9), met(11)].concat();
+        known.sort();
+        known.dedup();
+        assert_eq!(known, [Climber, Roofback, Lobber], "seed {seed}");
+    }
+    assert!(firsts.contains(&Roofback) && firsts.contains(&Lobber));
+    assert_eq!(
+        climbers_came.len(),
+        12,
+        "each comes first with marchers alone"
+    );
+    assert!(climbers_came.contains(&7) && climbers_came.contains(&11));
+    // Without a kind for the fall, all are marchers, and the wave is worth as much.
+    let mut rules = rules_with_shipped_kinds();
+    (kinds_of(&mut rules).roofback, kinds_of(&mut rules).lobber) = (None, None);
+    let all = forecasts(1, rules);
+    for (fall, count) in [(5, 4), (9, 6), (12, 9)] {
+        assert_eq!(all[&fall], (count, vec![]), "fall {fall}");
+    }
+    assert_eq!(others(&all[&7].1), [Climber]);
+}
+
+#[test]
 fn a_kind_takes_its_share_of_the_points() {
     // Falls 5 to 12 are worth 4, 5, 6, 7 and 9 marchers.
     let count = |kind, count| EnemyCount { kind, count };
@@ -212,7 +261,7 @@ fn there_are_never_more_than_the_most() {
 }
 
 /// The calm of fall 7, whose wave brings this kind, with what it is made of.
-fn calm_with(rules: Rules) -> (Sim, Vec<EnemyCount>) {
+pub(super) fn calm_with(rules: Rules) -> (Sim, Vec<EnemyCount>) {
     let mut sim = sim_with(1, rules);
     until(&mut sim, |now| (now.fall, now.phase) == (7, Phase::Calm));
     let here = waves(&sim).here.unwrap();
@@ -316,7 +365,8 @@ fn each_kind_has_numbers_of_its_own() {
 /// How often climbers that ignore these hit a fighter and a crew that stand in the way.
 fn after_passing(ignores: &[EnemyTarget]) -> (u32, u32) {
     let mut rules = only(EnemyKind::Climber, |climber| {
-        climber.ignores = ignores.into()
+        climber.ignores = ignores.into();
+        climber.climb_seconds = None;
     });
     rules.fighters = rules_with_fighters().fighters;
     let fighters = rules.fighters.as_mut().unwrap();
@@ -417,7 +467,13 @@ fn rules_that_make_no_sense_are_refused() {
         ("Lobber: health", &|rules| {
             kinds_of(rules).lobber.as_mut().unwrap().numbers.health = 0;
         }),
-    ] as [(&str, &dyn Fn(&mut Rules)); 8]
+        ("Climber: climb_seconds", &|rules| {
+            kinds_of(rules).climber.as_mut().unwrap().climb_seconds = Some(0);
+        }),
+        ("Climber: it must ignore the wall", &|rules| {
+            kinds_of(rules).climber.as_mut().unwrap().ignores.clear();
+        }),
+    ] as [(&str, &dyn Fn(&mut Rules)); 10]
     {
         let why = refused(change);
         assert!(

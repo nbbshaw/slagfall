@@ -72,6 +72,11 @@ func _ready() -> void:
 		_rehearse(PLACE | UV, _with_shader.bind(LandPath.SHADER.resource_path), Mesh.PRIMITIVE_TRIANGLE_STRIP)
 	else:
 		_rehearse(SHAPE, _with_shader.bind(ZONE))
+	if Looks.land:
+		for shader: Shader in [RoughArea.SHADER, RoughArea.HIDDEN_SHADER]:
+			_rehearse(PLACE | UV | INDEX, _with_shader.bind(shader.resource_path))
+	else:
+		_rehearse(SHAPE, _with_shader.bind(RoughArea.SHADER.resource_path))
 	if Looks.models:
 		_rehearse(PLACE | COLOUR, _unlit.bind({vertex_color_use_as_albedo = true, vertex_color_is_srgb = true}))
 	_waiting.append(_make_word)

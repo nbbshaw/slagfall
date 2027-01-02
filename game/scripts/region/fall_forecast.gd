@@ -19,7 +19,12 @@ static func words(snapshot: Dictionary) -> String:
 		more = "hidden_is_down"
 	elif _has_huge(snapshot) and _breaks_full_shield(snapshot):
 		more = "huge_breaks"
-	return all if more.is_empty() else all + " " + _tr("screen.forecast." + more)
+	if not more.is_empty():
+		all += " " + _tr("screen.forecast." + more)
+	# What is about to land matters more than the fall after it.
+	if fall.get("then", "ordinary") != "ordinary" and not snapshot.phase in ["warning", "fall"]:
+		all += " " + _tr("screen.forecast.then." + fall.then)
+	return all
 
 
 ## Whether one piece is huge, looks small, and is still to come down.
