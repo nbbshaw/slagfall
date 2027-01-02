@@ -9,7 +9,7 @@ use slagfall_planet::{REGION_SIZE, Region};
 
 pub(crate) use rough::Area;
 pub use rough::{RoughEvent, RoughRules};
-pub use rules::FallRules;
+pub use rules::{FallRules, HeavySlag};
 pub use shapes::{FallKind, FallNews, ShapeEvent, ShapeRules};
 
 use crate::point::Point;

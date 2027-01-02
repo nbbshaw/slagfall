@@ -20,23 +20,23 @@ use slagfall_sim::{
     EnemyKind, EnemyKindsRules, EnemyRules, Event, EventKind, FallKind, FetchingEvent,
     FetchingOrder, FetchingRules, FighterEvent, FighterOrder, FighterRules, FighterView,
     FinishedReason, FirstPrice, FittedView, FlareRules, FogRules, Food, GaleRules, GoodsDiscount,
-    GoodsPrice, GunEvent, GunKind, GunOrder, GunRules, HiringEvent, HiringOrder, HiringRules,
-    HiveEvent, HiveOrder, HiveRules, HiveView, HomeReason, Land, LastingEvent, LastingUpgrade,
-    LearningRules, LengthRules, LevelEvent, LevelOrder, LevelPrice, LevelRules, LobberEvent,
-    LobberRules, LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder,
-    MachineRules, MapRules, MastRules, MenderEvent, MenderHomeReason, MenderJob, MenderOrder,
-    MenderRules, MenderView, Mends, MineEvent, MineOrder, MineRules, MortarEvent, MortarRules,
-    NestRules, Order, Outcome, Pay, PeopleRules, Phase, PileView, PowderRules, PowerEvent,
-    PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules,
-    RamEvent, RamOrder, RamRules, RamView, RefusedReason, RegionWeather, RoadEvent, RoadOrder,
-    RoadRules, RoughEvent, RoughRules, Rules, ScoutingEvent, ScoutingRules, ScrapEvent, ShapeEvent,
-    ShapeRules, Sim, SiteRules, SiteView, Snapshot, Specialist, SpecialistRules, SplitRules,
-    StageEvent, StageOrder, StageRules, StoreEvent, StoreRules, StoreView, SupplyCommand,
-    SupplyEvent, SupplyOrderRules, SupplyReward, TaskKind, Training, TrainingEvent, TrainingOrder,
-    TrainingRules, TruckEvent, TruckOrder, TruckRules, UncoveredEvent, UncoveredRules,
-    UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, UpgradesView, VentEvent, VentRules,
-    WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent,
-    WeatherKind, WeatherRules, WorkView, ZoneView,
+    GoodsPrice, GunEvent, GunKind, GunOrder, GunRules, HeavyFallRules, HeavySizes, HiringEvent,
+    HiringOrder, HiringRules, HiveEvent, HiveOrder, HiveRules, HiveView, HomeReason, Land,
+    LastingEvent, LastingUpgrade, LearningRules, LengthRules, LevelEvent, LevelOrder, LevelPrice,
+    LevelRules, LobberEvent, LobberRules, LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent,
+    MachineOrder, MachineRules, MapRules, MastRules, MenderEvent, MenderHomeReason, MenderJob,
+    MenderOrder, MenderRules, MenderView, Mends, MineEvent, MineOrder, MineRules, MortarEvent,
+    MortarRules, NestRules, Order, Outcome, Pay, PeopleRules, Phase, PileView, PowderRules,
+    PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder,
+    QuestionRules, RamEvent, RamOrder, RamRules, RamView, RefusedReason, RegionWeather, RoadEvent,
+    RoadOrder, RoadRules, RoughEvent, RoughRules, Rules, ScoutingEvent, ScoutingRules, ScrapEvent,
+    ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot, Specialist, SpecialistRules,
+    SplitRules, StageEvent, StageOrder, StageRules, StoreEvent, StoreRules, StoreView,
+    SupplyCommand, SupplyEvent, SupplyOrderRules, SupplyReward, TaskKind, Training, TrainingEvent,
+    TrainingOrder, TrainingRules, TruckEvent, TruckOrder, TruckRules, UncoveredEvent,
+    UncoveredRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, UpgradesView,
+    VentEvent, VentRules, WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent,
+    WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -1278,6 +1278,7 @@ fn with_scouting(mut rules: Rules) -> Rules {
         short: map(4, 1, 2),
         normal: map(6, 1, 2),
         hard: map(8, 2, 4),
+        heavy_falls: None,
     });
     rules
 }
@@ -3002,6 +3003,19 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
             first_piles: 8,
             piles_after_fall: vec![2, 1, 2, 2],
             distance: 1_024,
+        });
+    }
+    // In a quarter, with and without those, the last falls of longer maps are heavy.
+    if (seed / 2).is_multiple_of(4)
+        && let Some(lengths) = &mut rules.lengths
+    {
+        lengths.heavy_falls = Some(HeavyFallRules {
+            last_falls: 2,
+            extra_slag: HeavySizes {
+                short: 0,
+                normal: 4,
+                hard: 6,
+            },
         });
     }
     // In a third of the runs few can pay for treatment, so that crews also come back for free.

@@ -6,8 +6,8 @@ use super::masts::{mast_rules, put_up};
 use super::settled::settling_rules;
 use super::*;
 use slagfall_sim::{
-    Carried, DangerView, FallKind, Land, LastingUpgrade, LengthRules, MapRules, Record, ShapeEvent,
-    WaveEvent,
+    Carried, DangerView, FallKind, HeavyFallRules, HeavySizes, Land, LastingUpgrade, LengthRules,
+    MapRules, Record, ShapeEvent, WaveEvent,
 };
 
 /// A run with one of each upgrade, so that the player may choose up to three.
@@ -232,11 +232,26 @@ fn danger_adds_to_runs_of_every_length() {
         short: map.clone(),
         normal: map.clone(),
         hard: map,
+        heavy_falls: None,
     });
     let slag = |danger| slag_of_falls(&to_the_end(&mut start(4, rules.clone(), facing(danger))));
     let first = rules.falls.first_slag;
     assert_eq!(slag(0), [first, first + 3]);
     assert_eq!(slag(3), [first + 1, first + 4]);
+
+    // On top of what heavy falls add, as far as the zones can hold it.
+    for (extra_slag, in_last) in [(1, first + 5), (100, 15)] {
+        rules.lengths.as_mut().unwrap().heavy_falls = Some(HeavyFallRules {
+            last_falls: 1,
+            extra_slag: HeavySizes {
+                short: extra_slag,
+                normal: extra_slag,
+                hard: extra_slag,
+            },
+        });
+        let mut sim = start(4, rules.clone(), facing(3));
+        assert_eq!(slag_of_falls(&to_the_end(&mut sim)), [first + 1, in_last]);
+    }
 }
 
 #[test]
