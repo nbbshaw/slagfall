@@ -57,7 +57,8 @@ pub(crate) struct Trainings {
     rally: Option<Rally>,
     /// Since the last calm began.
     rally_used: bool,
-    drill_used: bool,
+    /// The crews that the drill has made leave since then, in that order.
+    drilled: Vec<u32>,
 }
 
 /// From the call until crews have caught their breath.
@@ -86,7 +87,8 @@ impl Sim {
         let (Some(rules), Some(all)) = (&self.rules.trainings, &mut self.trainings) else {
             return;
         };
-        (all.rally_used, all.drill_used) = (false, false);
+        all.rally_used = false;
+        all.drilled.clear();
         all.card.clear();
         if asked || fall < rules.first_card_fall || all.taken.len() >= rules.most() {
             return;
@@ -324,33 +326,45 @@ impl Sim {
 impl Sim {
     /// Goes after crews have looked around, and before anything lands.
     pub(crate) fn evacuate(&mut self) {
-        let used = self.trainings.as_ref().is_none_or(|all| all.drill_used);
-        if used || !self.has_taken(Training::EvacuationDrill) {
+        if !self.has_taken(Training::EvacuationDrill) {
             return;
         }
         let drill = self.rules.trainings.as_ref();
         let Some(drill) = drill.and_then(|rules| rules.evacuation_drill.as_ref()) else {
             return;
         };
-        let left = drill.seconds_before * STEPS_PER_SECOND;
-        let lands = Some(self.clock.step + left);
-        let known = |index: &usize| {
-            let zone = &self.zones[*index];
-            self.is_shown(zone) && self.known_landing(zone) == lands
-        };
-        // Two can land on the same step.
-        let zones: Vec<usize> = (0..self.zones.len()).filter(known).collect();
-        for zone in zones {
-            let id = self.zones[zone].id;
-            for crew in 0..self.crews.len() {
-                if !self.must_leave(crew, zone, left) {
-                    continue;
-                }
-                if let Some(to) = self.way_out(crew) {
-                    self.leave_zone(crew, id, to);
-                }
+        let spare = drill.spare_seconds * STEPS_PER_SECOND;
+        for crew in 0..self.crews.len() {
+            let id = self.crews[crew].id;
+            if self
+                .trainings
+                .as_ref()
+                .is_none_or(|all| all.drilled.contains(&id))
+            {
+                continue;
+            }
+            // The first to land. Of two that land together, the one that was announced first.
+            let Some((left, zone)) = self.zone_to_leave(crew) else {
+                continue;
+            };
+            if let Some((steps, to)) = self.way_out(crew)
+                && steps + spare >= left
+            {
+                self.leave_zone(crew, zone, to);
             }
         }
+    }
+
+    /// The next exact zone that this crew must leave, after how long its slag lands.
+    fn zone_to_leave(&self, crew: usize) -> Option<(u32, u32)> {
+        let shown = self.zones.iter().enumerate();
+        let shown = shown.filter(|(_, zone)| self.is_shown(zone));
+        let landing = shown.filter_map(|(index, zone)| {
+            let left = self.known_landing(zone)?.checked_sub(self.clock.step)?;
+            self.must_leave(crew, index, left)
+                .then_some((left, zone.id))
+        });
+        landing.min_by_key(|&(left, _)| left)
     }
 
     /// Whether this crew is where slag of the zone could hurt it, and still will be as it lands.
@@ -368,8 +382,8 @@ impl Sim {
     }
 
     /// The place outside every zone that the player knows exactly, to which this crew gets
-    /// first.
-    fn way_out(&self, index: usize) -> Option<Point> {
+    /// first, and how long that takes.
+    fn way_out(&self, index: usize) -> Option<(u32, Point)> {
         let from = self.crews[index].at;
         let exact = self.zones.iter();
         let exact: Vec<_> = exact
@@ -398,7 +412,7 @@ impl Sim {
             }
             ring += 1;
         }
-        best.map(|(_, at)| at)
+        best
     }
 
     /// The crew drops what it is doing, and does not go back.
@@ -406,10 +420,10 @@ impl Sim {
         if !self.send_crew(index, Task::Move, to) {
             return;
         }
-        if let Some(all) = &mut self.trainings {
-            all.drill_used = true;
-        }
         let crew = self.crews[index].id;
+        if let Some(all) = &mut self.trainings {
+            all.drilled.push(crew);
+        }
         // It must not stop for slag that has just come to light.
         self.walk_on(crew);
         self.crew_leaves_post(crew);
@@ -438,9 +452,9 @@ impl Sim {
             rare_metal_cost: rules.rare_metal.get(all.taken.len()).copied(),
             instead_of_metal: rules.instead_of_metal.clone().filter(|_| has_goods),
             rally,
-            drill_ready: self
+            drilled: self
                 .has_taken(Training::EvacuationDrill)
-                .then_some(!all.drill_used),
+                .then(|| all.drilled.clone()),
         })
     }
 
@@ -466,11 +480,15 @@ impl Sim {
                         && all.taken.len() < rules.most()),
             "the trainings",
         )?;
+        let once = |(index, id): (usize, &u32)| {
+            self.crews.iter().any(|crew| crew.id == *id) && !all.drilled[..index].contains(id)
+        };
         let rallied = all.rally_used || all.rally.is_some();
         ensure(
             (!rallied || self.has_taken(Training::Rally))
-                && (!all.drill_used || self.has_taken(Training::EvacuationDrill))
-                && !(calm && (all.rally_used || all.drill_used)),
+                && (all.drilled.is_empty() || self.has_taken(Training::EvacuationDrill))
+                && !(calm && (all.rally_used || !all.drilled.is_empty()))
+                && all.drilled.iter().enumerate().all(once),
             "a training that was used",
         )?;
         let (Some(rally), Some(rules)) = (all.rally, &rules.rally) else {

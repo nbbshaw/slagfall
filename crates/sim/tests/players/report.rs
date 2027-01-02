@@ -9,7 +9,7 @@ use slagfall_sim::Rules;
 use super::{Calm, Causes, Fight, Move, Plan, Run, Shelter, play};
 use crate::shipped::{shipped_content, shipped_rules};
 
-const PLAYERS: [(Plan, &str); 16] = [
+const PLAYERS: [(Plan, &str); 18] = [
     (Plan::ABSENT, "Does nothing"),
     (Plan::CAREFUL, "Always shelters"),
     (Plan::WATCHFUL, "Shelters when in reach"),
@@ -32,6 +32,8 @@ const PLAYERS: [(Plan, &str); 16] = [
         Plan::ROUTINE_WITH_SHIELDS,
         "The same with a gun and more shields",
     ),
+    (Plan::LEAVING, "Leaves zones that show exactly"),
+    (Plan::RELYING, "Works on there until the drill"),
 ];
 
 /// Whether these rules have what makes this player different. Otherwise it would do the same as
@@ -41,7 +43,15 @@ fn plays(rules: &Rules, plan: Plan) -> bool {
         let has_all = rules.waves.is_some() && rules.walls.is_some() && rules.beacon.is_some();
         return has_all && (plan.defends.guns == 0 || rules.guns.is_some());
     }
-    plan != Plan::KIND_READER || rules.shapes.is_some()
+    let rough = rules.falls.rough.is_some();
+    let drill = rules.trainings.as_ref();
+    let drill = drill.is_some_and(|all| all.evacuation_drill.is_some());
+    match plan {
+        Plan::KIND_READER => rules.shapes.is_some(),
+        Plan::LEAVING => rough,
+        Plan::RELYING => rough && drill,
+        _ => true,
+    }
 }
 
 /// Players who look at where slag will land before they shelter.

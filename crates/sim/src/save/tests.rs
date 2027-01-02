@@ -2023,6 +2023,18 @@ fn a_save_with_impossible_trainings_is_refused() {
             serde_json::json!([]),
         ),
         (
+            "the drill took one twice",
+            &rallying,
+            "/drilled",
+            serde_json::json!([2, 2]),
+        ),
+        (
+            "the drill took nobody we know",
+            &rallying,
+            "/drilled",
+            serde_json::json!([99]),
+        ),
+        (
             "used the drill untrained",
             &rallying,
             "/taken",

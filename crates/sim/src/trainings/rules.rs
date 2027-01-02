@@ -51,8 +51,8 @@ pub struct RallyRules {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DrillRules {
-    /// How long before a piece lands crews leave its zone.
-    pub seconds_before: u32,
+    /// A crew leaves as late as it can and still be out this long before the piece lands.
+    pub spare_seconds: u32,
 }
 
 impl TrainingRules {
@@ -84,9 +84,8 @@ impl TrainingRules {
             in_range("rally rest_seconds", rally.rest_seconds, 0, 3600)?;
         }
         if let Some(drill) = &self.evacuation_drill {
-            // Earlier, and crews would know more than the player.
             let most = rough.map_or(1000, |rough| rough.exact_seconds);
-            in_range("drill seconds_before", drill.seconds_before, 1, most)?;
+            in_range("drill spare_seconds", drill.spare_seconds, 0, most)?;
         }
         Ok(())
     }

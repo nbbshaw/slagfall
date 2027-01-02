@@ -81,8 +81,9 @@ pub struct TrainingsView {
     pub instead_of_metal: Option<GoodsPrice>,
     /// `None` without that training.
     pub rally: Option<RallyView>,
-    /// Whether the drill can still make crews leave in this fall. `None` without that training.
-    pub drill_ready: Option<bool>,
+    /// The crews that the drill has made leave in this fall. It does so once for each. `None`
+    /// without that training.
+    pub drilled: Option<Vec<u32>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

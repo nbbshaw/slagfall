@@ -26,6 +26,9 @@ pub enum Shelter {
     /// From every piece of a shower, whose zones may not show the large one, and otherwise while
     /// such a piece is still to land.
     ByKind(u32),
+    /// Only out of a zone that shows exactly. With `true`, a crew goes on there as long as the
+    /// evacuation drill will still make it leave.
+    OutOfExact(bool),
 }
 
 /// What a player moves shields for.
@@ -193,6 +196,16 @@ impl Plan {
     pub const ROUTINE_WITH_SHIELDS: Self = Self {
         builds: true,
         ..Self::ROUTINE_WITH_GUN
+    };
+    /// Never shelters before a fall, but leaves each zone that shows exactly, and goes on elsewhere.
+    pub const LEAVING: Self = Self {
+        shelter: Shelter::OutOfExact(false),
+        ..Self::BOLD
+    };
+    /// The same, but works on in such a zone until the evacuation drill makes the crew leave.
+    pub const RELYING: Self = Self {
+        shelter: Shelter::OutOfExact(true),
+        ..Self::BOLD
     };
     /// The same as watchful, and moves shields, fetches crews and hires one too, so it makes every choice there is.
     pub const EVERYTHING: Self = Self {
@@ -561,6 +574,19 @@ fn flees_weather(now: &Snapshot, crew: &CrewView, rules: &Rules) -> bool {
     crew.health <= (walk + 5) * damage
 }
 
+/// Whether the evacuation drill would still make this crew leave in this fall.
+fn drill_waits_for(now: &Snapshot, crew: &CrewView) -> bool {
+    let trainings = now.trainings.as_ref();
+    let drilled = trainings.and_then(|all| all.drilled.as_ref());
+    drilled.is_some_and(|drilled| !drilled.contains(&crew.id))
+}
+
+/// Whether slag of the likely size could hurt somebody there, from a zone that shows exactly.
+fn in_exact_zone(now: &Snapshot, at: (i32, i32)) -> bool {
+    let mut exact = now.zones.iter().filter(|zone| !zone.rough);
+    exact.any(|zone| within(zone.radius + zone.blast_radius, at, (zone.x, zone.y)))
+}
+
 fn shelters(plan: Plan, now: &Snapshot, crew: &CrewView) -> bool {
     let still_to_land = |smallest| now.zones.iter().any(|zone| zone.likely_size >= smallest);
     let danger = matches!(now.phase, Phase::Warning | Phase::Fall);
@@ -574,6 +600,10 @@ fn shelters(plan: Plan, now: &Snapshot, crew: &CrewView) -> bool {
                     .next_fall
                     .is_some_and(|news| news.kind == FallKind::Shower);
                 still_to_land(if shower { 1 } else { smallest })
+            }
+            Shelter::OutOfExact(relies) => {
+                let waits = relies && drill_waits_for(now, crew);
+                !waits && in_exact_zone(now, (crew.x, crew.y))
             }
             Shelter::InReach(smallest) => {
                 // Starts to look 15 seconds before the fall. A crew in the shelter stays there
@@ -1000,7 +1030,13 @@ fn orders(plan: Plan, sim: &Sim, now: &Snapshot, rules: &Rules) -> Vec<Order> {
             let (dx, dy) = (i64::from(pile.x - crew.x), i64::from(pile.y - crew.y));
             (dx * dx + dy * dy).isqrt()
         };
-        let best = (0..wanted.len()).min_by_key(|&index| {
+        let avoids = match plan.shelter {
+            Shelter::OutOfExact(relies) => !(relies && drill_waits_for(now, crew)),
+            _ => false,
+        };
+        let best = (0..wanted.len())
+            .filter(|&index| !avoids || !in_exact_zone(now, (wanted[index].x, wanted[index].y)));
+        let best = best.min_by_key(|&index| {
             distance(wanted[index]) - 200 * i64::from(wanted[index].rare_metal)
         });
         if let Some(best) = best {

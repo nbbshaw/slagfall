@@ -7,9 +7,10 @@ use slagfall_sim::{
     TrainingOrder, TrainingRules, TrainingsView, ZoneView,
 };
 
-/// How long before a landing its zone shows exactly, and the drill begins.
+/// How long before a landing its zone shows exactly.
 const EXACT: u32 = 100;
-const DRILL: u32 = 30;
+/// How long before it crews are out of there.
+const SPARE: u32 = 10;
 
 const BOTH: [Training; 2] = [Training::Rally, Training::EvacuationDrill];
 
@@ -23,7 +24,7 @@ fn training_rules() -> TrainingRules {
     rules.rare_metal = vec![0, 0, 0];
     let rally = rules.rally.as_mut().unwrap();
     (rally.speed_percent, rally.seconds, rally.rest_seconds) = (200, 10, 3);
-    rules.evacuation_drill.as_mut().unwrap().seconds_before = DRILL / STEPS_PER_SECOND;
+    rules.evacuation_drill.as_mut().unwrap().spare_seconds = SPARE / STEPS_PER_SECOND;
     rules
 }
 
@@ -123,8 +124,12 @@ fn numbers_out_of_range_are_refused() {
             "count of instead_of_metal",
         ),
         ("_percent\": 200", "_percent\": 99", "rally speed_percent"),
-        ("\"seconds\": 10", "\"seconds\": 0", "rally seconds"),
-        ("_before\": 3", "_before\": 11", "drill seconds_before"),
+        ("\"seconds\": 20", "\"seconds\": 0", "rally seconds"),
+        (
+            "spare_seconds\": 1",
+            "spare_seconds\": 11",
+            "drill spare_seconds",
+        ),
     ] {
         assert!(content("trainings").contains(from), "no {from}");
         let error = Rules::from_files(|name| match name {
@@ -480,63 +485,95 @@ fn drilled(seed: u64, speed: i32) -> Sim {
 }
 
 #[test]
-fn the_drill_takes_crews_out_of_the_first_zone_that_could_hurt_them() {
-    let (mut left, mut covered) = (0, 0);
+fn the_drill_takes_each_crew_out_as_late_as_it_can() {
+    let (mut left, mut just_in_time, mut covered) = (0, 0, 0);
     for seed in 0..40 {
         let mut sim = drilled(seed, 384);
-        let mut exact = Vec::new();
-        let mut is_used = false;
+        let mut lands = Vec::new();
+        let mut drilled_crews = Vec::new();
+        // Where each one that left must be by when.
+        let mut on_their_way: Vec<(u32, (i32, i32), u32)> = Vec::new();
         while sim.snapshot().phase != Phase::Salvage {
             let before = sim.snapshot();
             let events = sim.advance();
             let now = sim.snapshot();
+            let mut fresh = Vec::new();
             for event in &events {
                 if let EventKind::Rough(RoughEvent::ZoneExact(view)) = &event.kind {
-                    exact.push((now.step + EXACT, view.zone));
+                    lands.push((view.zone, now.step + EXACT));
+                    fresh.push(view.zone);
                 }
             }
-            let evacuated = told(&events);
-            let due: Vec<&ZoneView> = now
+            let lands_at = |zone: u32| {
+                let mut all = lands.iter();
+                all.find(|(id, _)| *id == zone).map(|(_, step)| *step)
+            };
+            let exact: Vec<&ZoneView> = now.zones.iter().filter(|zone| !zone.rough).collect();
+            for event in told(&events) {
+                let TrainingEvent::CrewEvacuated { crew, zone, x, y } = event else {
+                    continue;
+                };
+                assert!(!drilled_crews.contains(&crew), "seed {seed}: twice");
+                drilled_crews.push(crew);
+                left += 1;
+                let at = before.crews.iter().find(|one| one.id == crew).unwrap();
+                let at = (at.x, at.y);
+                let view = exact.iter().find(|one| one.zone == zone).unwrap();
+                assert!(reaches(view, at) && !is_covered(&now, at), "seed {seed}");
+                for other in &exact {
+                    assert!(!reaches(other, (x, y)), "seed {seed}: into {other:?}");
+                }
+                let is = now.crews.iter().find(|one| one.id == crew).unwrap();
+                assert_eq!((is.target_x, is.target_y), (x, y));
+                assert_eq!(is.task, TaskKind::Move);
+                // A zone that has just shown can leave it less time, or make its way longer.
+                if fresh.is_empty() {
+                    on_their_way.push((crew, (x, y), lands_at(zone).unwrap()));
+                }
+            }
+            on_their_way.retain(|&(crew, to, by)| {
+                let is = now.crews.iter().find(|one| one.id == crew).unwrap();
+                if (is.x, is.y) != to {
+                    assert!(now.step < by, "seed {seed}: crew {crew} is too late");
+                    return true;
+                }
+                let spare = by - now.step;
+                assert!(
+                    (9..=SPARE).contains(&spare),
+                    "seed {seed}: {spare} too early"
+                );
+                just_in_time += 1;
+                false
+            });
+            // Nobody is left behind.
+            for zone in before
                 .zones
                 .iter()
-                .filter(|zone| exact.contains(&(now.step + DRILL, zone.zone)))
-                .collect();
-            for (was, crew) in before.crews.iter().zip(&now.crews) {
-                let at = (was.x, was.y);
-                let said = evacuated.iter().find_map(|event| match *event {
-                    TrainingEvent::CrewEvacuated {
-                        crew: id,
-                        zone,
-                        x,
-                        y,
-                    } if id == crew.id => Some((zone, (x, y))),
-                    _ => None,
-                });
-                let in_it = due.iter().any(|zone| reaches(zone, at));
-                covered += u32::from(in_it && is_covered(&now, at));
-                let leaves = !is_used && in_it && !is_covered(&now, at);
-                assert_eq!(said.is_some(), leaves, "seed {seed}, step {}", now.step);
-                let Some((zone, to)) = said else { continue };
-                left += 1;
-                assert!(due.iter().any(|one| one.zone == zone && reaches(one, at)));
-                // Never into another zone that the player sees exactly.
-                let shown = |zone: &&ZoneView| exact.iter().any(|(_, id)| *id == zone.zone);
-                for other in now.zones.iter().filter(shown) {
-                    assert!(!reaches(other, to), "seed {seed}: into {other:?}");
+                .filter(|zone| lands_at(zone.zone) == Some(now.step))
+            {
+                for crew in &now.crews {
+                    let at = (crew.x, crew.y);
+                    let hit = reaches(zone, at);
+                    covered += u32::from(hit && is_covered(&before, at));
+                    let left_behind =
+                        hit && !is_covered(&before, at) && !drilled_crews.contains(&crew.id);
+                    assert!(!left_behind, "seed {seed}: crew {}", crew.id);
                 }
-                assert_eq!((crew.target_x, crew.target_y), to);
-                assert_eq!(crew.task, TaskKind::Move);
             }
-            is_used |= !evacuated.is_empty();
-            let ready = trainings(&sim).drill_ready;
-            assert_eq!(ready, Some(!is_used), "seed {seed}");
+            assert_eq!(trainings(&sim).drilled.as_ref(), Some(&drilled_crews));
         }
         // They stay where they went.
         let places = [0, 1, 2].map(|crew| place_of(&sim, crew));
         run(&mut sim, 200);
         assert_eq!(places, [0, 1, 2].map(|crew| place_of(&sim, crew)));
+        // The next fall begins anew.
+        run_to(&mut sim, 2 * CYCLE);
+        assert_eq!(trainings(&sim).drilled, Some(vec![]));
     }
-    assert!(left > 30 && covered > 0, "{left} {covered}");
+    assert!(
+        left > 30 && just_in_time > 20 && covered > 0,
+        "{left} {just_in_time} {covered}"
+    );
 }
 
 /// Two seeds differ only in what is hidden until the landing, so crews must do the same.

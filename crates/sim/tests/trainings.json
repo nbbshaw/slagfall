@@ -109,7 +109,7 @@
         "rest_seconds": 2
       },
       "evacuation_drill": {
-        "seconds_before": 3
+        "spare_seconds": 1
       }
     }
   },
@@ -150,5 +150,5 @@
       "type": "rally"
     }
   ],
-  "checksum": "b5337bcd1e83ba59"
+  "checksum": "85ec9697aba798ae"
 }
