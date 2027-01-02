@@ -247,8 +247,6 @@ fn the_shipped_rules_have_the_features_of_this_build() {
     assert_eq!(file("guns")["powder"]["on"], true);
     assert_eq!(file("falls")["rough"]["on"], false);
     let parts = file("upgrades")["parts"].clone();
-    let off = parts.as_array().unwrap().iter();
-    let off: Vec<_> = off.filter(|part| part["on"] == false).collect();
-    assert_eq!(off.len(), 1);
-    assert_eq!(off[0]["name"], "magnet_beacon");
+    let mut parts = parts.as_array().unwrap().iter();
+    assert!(parts.all(|part| part["on"] != false));
 }

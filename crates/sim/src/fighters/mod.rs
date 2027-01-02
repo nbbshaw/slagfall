@@ -621,6 +621,35 @@ impl Sim {
         fighters.any(|fighter| fighter.at.within(blast, at))
     }
 
+    /// A zone that was a rough area has just shown exactly where it is.
+    pub(crate) fn warn_fighters_in_zone(
+        &mut self,
+        zone: u32,
+        middles: &[Point],
+        reach: i32,
+        lands_at_step: u32,
+    ) {
+        let fighters = self.all_fighters().iter().filter(|fighter| {
+            !fighter.is_sheltered()
+                && self.shield_over(fighter.at).is_none()
+                && middles
+                    .iter()
+                    .any(|middle| middle.within(reach, fighter.at))
+        });
+        let warnings: Vec<FighterEvent> = fighters
+            .map(|fighter| FighterEvent::FighterInZone {
+                fighter: fighter.id,
+                zone,
+                x: fighter.at.x,
+                y: fighter.at.y,
+                lands_at_step,
+            })
+            .collect();
+        for warning in warnings {
+            self.tell_of_fighter(warning);
+        }
+    }
+
     /// The same shelter, walls and shields keep slag from fighters as from crews.
     pub(crate) fn hurt_fighters(&mut self, zone: &Zone, toll: &mut Toll) {
         for id in self.fighters_under(zone) {

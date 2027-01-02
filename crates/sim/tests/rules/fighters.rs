@@ -6,7 +6,7 @@ use super::ways::{BEHIND_CLIFF, LEDGE, SEED};
 use super::*;
 use slagfall_sim::{
     EnemyView, FighterEvent, FighterOrder, FighterView, FightersView, HomeReason, Land, LevelOrder,
-    LevelRules, Specialist, WaveEvent, WaveView,
+    LevelRules, RoughEvent, RoughRules, Specialist, WaveEvent, WaveView,
 };
 
 /// Numbers of their own, so that tuning the game never changes what tests expect.
@@ -725,6 +725,63 @@ fn slag_that_hurts_one_was_always_forecast() {
         }
     }
     assert!(told > 0);
+}
+
+/// One waits beside a shield and one under it.
+#[test]
+fn one_out_in_the_open_is_told_when_it_stands_in_an_exact_zone() {
+    let (mut told, mut spared) = (0, 0);
+    for seed in 0..40 {
+        let mut rules = rules_with_fighters();
+        rules.falls = super::rules().falls;
+        rules.falls.rough = Some(RoughRules {
+            first_fall: 1,
+            radius: 1_536,
+            exact_seconds: 10,
+        });
+        let fighters = rules.fighters.as_mut().unwrap();
+        (fighters.at_start, fighters.health) = (2, 10_000);
+        rules.shields.health = 10_000;
+        let mut sim = sim_with(seed, rules);
+        run(&mut sim, WARNING_AT);
+        let pad = sim.snapshot().pad;
+        send(&mut sim, &[1], pad.x + 1_500, pad.y);
+        send(&mut sim, &[2], pad.x + 800, pad.y);
+        while sim.snapshot().phase != Phase::Salvage {
+            let events = sim.advance();
+            let all = fighters_out(&sim);
+            for event in &events {
+                let EventKind::Rough(RoughEvent::ZoneExact(zone)) = &event.kind else {
+                    continue;
+                };
+                for one in &all {
+                    let was_told = events.iter().any(|event| {
+                        matches!(event.kind, EventKind::Fighters(FighterEvent::FighterInZone {
+                            fighter, zone: id, x, y, lands_at_step,
+                        }) if (fighter, id, x, y) == (one.id, zone.zone, one.x, one.y)
+                            && lands_at_step == event.step + 100)
+                    });
+                    let reach = zone.radius + zone.blast_radius;
+                    let in_it = (one.x - zone.x).pow(2) + (one.y - zone.y).pow(2) <= reach.pow(2);
+                    let shields = sim.snapshot().shields;
+                    let covered = shields.iter().any(|shield| {
+                        let (dx, dy) = (one.x - shield.x, one.y - shield.y);
+                        dx.pow(2) + dy.pow(2) <= shield.radius.pow(2)
+                    });
+                    assert_eq!(was_told, in_it && !covered, "seed {seed}: {one:?}");
+                    told += u32::from(was_told);
+                    spared += u32::from(in_it && covered);
+                }
+            }
+        }
+    }
+    assert!(told > 10 && spared > 10, "{told} {spared}");
+}
+
+fn fighters_out(sim: &Sim) -> Vec<FighterView> {
+    let mut all = fighters(sim).all;
+    all.retain(|one| !one.sheltered);
+    all
 }
 
 fn forecast(events: &[EventKind], id: u32) -> bool {
