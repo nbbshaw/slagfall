@@ -268,17 +268,16 @@ fn storehouses_that_cannot_be_are_refused() {
         .position(|belt| belt["to"] == store["building"]);
     let to_store = to_store.expect("a belt ends there");
 
-    let mut backwards = good.clone();
-    let chains = &mut backwards["settled"]["state"]["chains"];
+    // The flows allow a belt from the storehouse to the pad.
+    let mut onwards = good.clone();
+    let chains = &mut onwards["settled"]["state"]["chains"];
     let flow = chains["belts"][to_store]["flow"].as_u64().unwrap() as usize;
-    let turn = |belt: &mut Value| {
-        let from = belt["from"].take();
-        belt["from"] = belt["to"].take();
-        belt["to"] = from;
-    };
-    turn(&mut chains["belts"][to_store]);
-    turn(&mut chains["flows"]["belts"][flow]);
-    assert_eq!(load(&backwards), refused("a belt"));
+    chains["belts"][to_store]["from"] = store["building"].clone();
+    chains["belts"][to_store]["to"] = Value::Null;
+    let pad = chains["pad"].clone();
+    let belt = &mut chains["flows"]["belts"][flow];
+    (belt["from"], belt["to"]) = (json!([store["flow"], 0]), json!([pad, 0]));
+    assert_eq!(load(&onwards), refused("a belt"));
 
     let mut roomy = good.clone();
     let site = store["flow"].as_u64().unwrap() as usize;
