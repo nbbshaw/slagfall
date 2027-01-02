@@ -1655,7 +1655,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             "mortar",
             "watch_mast",
         ];
-        let kind = kinds[random.below(7) as usize].to_owned();
+        let kind = kinds[random.below(8) as usize].to_owned();
         let belt = 1 + random.below(3);
         let to = 1 + random.below(5);
         let lay = ChainOrder::LayBelt {
