@@ -614,12 +614,11 @@ func _narrow_rows(width: float) -> Array[Array]:
 		# A panel needs the room more.
 		if _has_crew() and not makes_room and not menu.visible:
 			for_crew += _orders_for_crew()
-		var per_row := maxi(floori((width + GAP) / (SLOT * TextSize.factor + GAP)), 1)
-		if for_crew.size() > per_row:
-			per_row = ceili(for_crew.size() / 2.0)
-		for from in range(0, for_crew.size(), per_row):
-			rows.append(for_crew.slice(from, from + per_row).map(
-					func(button: Button) -> Array: return [button, SLOT * TextSize.factor, true]))
+		var count := 1
+		rows = _crew_order_rows(for_crew, count, width)
+		while count < for_crew.size() and rows.any(func(row: Array) -> bool: return _needed(row) > width):
+			count += 1
+			rows = _crew_order_rows(for_crew, count, width)
 	_beam_from = rows.size()
 	if not makes_room:
 		width -= _rigs_room()
@@ -643,6 +642,20 @@ func _narrow_rows(width: float) -> Array[Array]:
 	else:
 		rows.append(orders)
 	rows.append(pace_row)
+	return rows
+
+
+## The orders for the chosen crew in so many rows. All in a row are as wide, unless one has words
+## too long for that.
+func _crew_order_rows(buttons: Array, count: int, width: float) -> Array[Array]:
+	var rows: Array[Array] = []
+	var per_row := maxi(ceili(buttons.size() / float(count)), 1)
+	for from in range(0, buttons.size(), per_row):
+		var row := buttons.slice(from, from + per_row)
+		var each := (width + GAP) / row.size() - GAP
+		var fits := each >= SLOT * TextSize.factor and row.all(func(button: Button) -> bool: return _least(button) <= each)
+		rows.append(row.map(func(button: Button) -> Array: return [
+				button, SLOT * TextSize.factor if fits else maxf(SLOT * TextSize.factor, _least(button)), true]))
 	return rows
 
 
