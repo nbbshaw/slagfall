@@ -50,6 +50,7 @@ fn each_task_is_building_or_not() {
         Task::RepairBelt { belt: 1 },
         Task::RepairRoad { tile: 1 },
         Task::RepairTruck { truck: 1 },
+        Task::RepairMender { mender: 1 },
         Task::BuildMemorial { memorial: 1 },
         Task::RaiseWall {
             side: 1,

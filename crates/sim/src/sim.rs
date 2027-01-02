@@ -21,6 +21,7 @@ use crate::levels::Levels;
 use crate::loss::Loss;
 use crate::machines::Machines;
 use crate::masts::Masts;
+use crate::menders::Menders;
 use crate::opponents::Hold;
 use crate::pad::Pad;
 use crate::paths::{HomeWays, Ways};
@@ -126,6 +127,8 @@ pub struct Sim {
     pub(crate) lasting: Option<Lasting>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) masts: Option<Masts>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) menders: Option<Menders>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -185,6 +188,7 @@ impl Sim {
             fighters: None,
             lasting,
             masts: Masts::new(&rules),
+            menders: Menders::new(&rules),
             pad,
             ways,
             to_scout: ground_to_scout(home),
@@ -300,6 +304,7 @@ impl Sim {
             Order::Hiring(ref order) => self.order_hiring(order),
             Order::Levels(ref order) => self.order_level(order),
             Order::Fighters(ref order) => self.order_fighters(order),
+            Order::Menders(ref order) => self.order_mender(order),
         }
     }
 
@@ -319,6 +324,7 @@ impl Sim {
         self.move_crews();
         self.carry_crews();
         self.fighters_act();
+        self.move_menders();
         self.shields_ready();
         self.buildings_ready();
         self.move_goods();
@@ -346,6 +352,8 @@ impl Sim {
             // After both, so that it also sees the harm that weather does.
             self.watch_audit();
             self.work();
+            // After crews, who get the last of the metal.
+            self.menders_work();
             // Before the next phase, which can start a wave.
             self.watch_factory();
             self.hold_phase();
@@ -440,6 +448,7 @@ impl Sim {
             levels: self.levels_view(),
             fighters: self.fighters_view(),
             lasting: self.lasting_view(),
+            menders: self.menders_view(),
         }
     }
 

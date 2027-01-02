@@ -113,6 +113,7 @@ screen.left_work.stops.repair_building,,repairing the building,{work} in the lin
 screen.left_work.stops.repair_belt,,mending the belt,{work} in the lines above.
 screen.left_work.stops.repair_road,,mending the road,{work} in the lines above.
 screen.left_work.stops.repair_truck,,repairing the truck,{work} in the lines above.
+screen.left_work.stops.repair_mender,,repairing the drone,{work} in the lines above.
 screen.left_work.stops.raise_wall,,raising the wall,{work} in the lines above.
 screen.left_work.stops.build_memorial,,building the memorial,{work} in the lines above.
 screen.left_work.stops.set_up_building,,setting up the gun,{work} in the lines above.
@@ -123,6 +124,7 @@ screen.left_work.to.repair_building,,repair the building,{next} in the lines abo
 screen.left_work.to.repair_belt,,mend the belt,{next} in the lines above.
 screen.left_work.to.repair_road,,mend the road,{next} in the lines above.
 screen.left_work.to.repair_truck,,repair the truck,{next} in the lines above.
+screen.left_work.to.repair_mender,,repair the drone,{next} in the lines above.
 screen.left_work.to.raise_wall,,raise the wall,{next} in the lines above.
 screen.left_work.to.build_memorial,,build the memorial,{next} in the lines above.
 screen.left_work.to.set_up_building,,set up the gun,{next} in the lines above.
