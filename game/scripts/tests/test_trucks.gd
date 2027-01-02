@@ -64,6 +64,23 @@ func test_buy_and_drive() -> void:
 	_check(_was_sent(sim, {"type": "take_truck", "crew": 2, "truck": 1}), "the next crew goes to it: %s" % sim.command)
 
 
+func test_price_with_rare_metal() -> void:
+	var sim := _truck_run()
+	sim.state.trucks["truck_rare_metal_cost"] = 30
+	sim.state.rare_metal = 29
+	_show(sim)
+	await tree.process_frame
+	var offer := _control("NewTruck") as Button
+	_check("50 + ◆30" in offer.text, "the button has both: " + offer.text)
+	_check(offer.disabled and offer.get_meta(&"why") == tr("screen.refused.not_enough_rare_metal"), "and is grey without enough rare metal")
+	sim.state.rare_metal = 30
+	_show(sim)
+	await tree.process_frame
+	offer.pressed.emit()
+	var buy := _control("BuyTruck") as Button
+	_check(not buy.disabled and "50 + ◆30" in buy.text, "so has the one that pays: " + buy.text)
+
+
 func test_offer_closes() -> void:
 	var sim := _truck_run()
 	await tree.process_frame

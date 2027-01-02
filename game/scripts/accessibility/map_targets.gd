@@ -144,6 +144,8 @@ func _still_zone(zone: Dictionary, snapshot: Dictionary) -> String:
 func _pile(pile: Dictionary, snapshot: Dictionary, steps_per_second: int) -> String:
 	if pile.get("scrap", false):
 		return tr("accessibility.pile.scrap").format({"metal": pile.metal})
+	if pile.get("vent", false):
+		return VentWords.open(snapshot, steps_per_second)
 	var weathered := ""
 	if pile.get("cracked", false):
 		weathered = " " + tr("weather.cold_snap.cracked")

@@ -389,10 +389,12 @@ impl Sim {
 
     /// The last step on which this crew, with what it carries now, can set off and be on the
     /// pad in time. In a warning that is before the fall, and in the last salvage before the
-    /// run ends. Nothing is lost at the end of any other phase, so there it is `None`.
+    /// run ends. In calm it is before the next fall, and only for a crew so far out that the
+    /// warning alone is too short for its way home. Otherwise it is `None`.
     fn leave_by(&self, index: usize) -> Option<u32> {
         let crew = &self.crews[index];
-        if !self.must_be_home()
+        let is_calm = self.clock.phase == Phase::Calm;
+        if !(self.must_be_home() || is_calm)
             || crew.health == 0
             || crew.is_sheltered()
             || self.clock.outcome.is_some()
@@ -400,7 +402,13 @@ impl Sim {
             return None;
         }
         let length = self.length_to_walk(index, crew.at, self.pad.at)?;
-        Some(self.last_start(index, length, self.clock.phase_ends))
+        let ends = self.clock.phase_ends;
+        if !is_calm {
+            return Some(self.last_start(index, length, ends));
+        }
+        let fall = ends + self.rules.phases.warning_seconds * STEPS_PER_SECOND;
+        let last = self.last_start(index, length, fall);
+        (last < ends).then_some(last)
     }
 
     /// Whether this crew has something to bring home.

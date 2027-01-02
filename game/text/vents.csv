@@ -1,0 +1,10 @@
+keys,?plural,en,_notes
+vents.map.later,,"Vent, opens\nfrom fall {fall}","Shown on the map at a crack in the ground far from the outpost, until the first one opens. Keep it short."
+vents.map.closed,,Vent closed,The same later in the run. Keep it short.
+vents.map.open,,"Vent open: {seconds} s\n◆{rare} rare",The same while it is open. Keep both lines short.
+vents.later,,"A vent. From fall {fall} on, one of the vents opens each time the slag has landed, with {rare} rare metal. Nobody knows which.",What a closed vent is. {fall} is the number of a fall.
+vents.closed,,"This vent is closed. Each time the slag has landed, one of the vents opens with {rare} rare metal. Nobody knows which.",The same later in the run.
+vents.open,,"This vent is open for {seconds} seconds, with {rare} rare metal. Choose a crew to gather it.",Shown when the player touches it or reads the list of the map.
+vents.stir,,"After this fall, a far vent opens with {rare} rare metal.",A message in the calm before the first fall that opens a vent.
+vents.opened,,A vent is open for {seconds} seconds.,A message as it opens. A sentence follows that says where it is.
+vents.truck,,Only a truck brings it all home in time.,Follows the message that a vent will open or that one is open.
