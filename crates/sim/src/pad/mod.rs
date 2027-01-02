@@ -8,11 +8,12 @@ use slagfall_planet::Region;
 pub use rules::PadRules;
 
 use crate::falls::Zone;
+use crate::lasting::Blow;
 use crate::point::Point;
 use crate::save::ensure;
 use crate::shields::Toll;
 use crate::sim::Sim;
-use crate::{EventKind, MAP_SIZE, Outcome, PadView, Rules, UNITS_PER_TILE};
+use crate::{EventKind, MAP_SIZE, PadView, Rules, UNITS_PER_TILE};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
 pub(crate) const VERSION: u32 = 1;
@@ -73,9 +74,12 @@ impl Sim {
             }
             Err(why) => why,
         };
-        let damage = rest
-            .of(zone.size * self.rules.pad.damage_per_size)
-            .min(self.pad.health);
+        let damage = if self.is_pad_spared() {
+            0
+        } else {
+            rest.of(zone.size * self.rules.pad.damage_per_size)
+                .min(self.pad.health)
+        };
         self.pad.health -= damage;
         self.say(EventKind::PadDamaged {
             zone: zone.id,
@@ -87,9 +91,7 @@ impl Sim {
             cover,
             shield,
         });
-        if self.pad.health == 0 {
-            self.end(Outcome::PadLost);
-        }
+        self.pad_was_hit(damage, Blow::Slag { size: toll.size });
     }
 
     pub(crate) fn pad_view(&self) -> PadView {

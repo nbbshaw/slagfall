@@ -1,0 +1,132 @@
+{
+  "seed": 1,
+  "steps": 1500,
+  "checksum": "a17dae2b440817d0",
+  "rules": {
+    "phases": {
+      "calm_seconds": [
+        25
+      ],
+      "calm_percent": {
+        "flat": 100,
+        "glass_desert": 85,
+        "slag_sea": 90,
+        "fungus_forest": 100,
+        "polar_ice": 110,
+        "canyon": 110,
+        "megastructure": 100
+      },
+      "hard_fall_seconds": 0,
+      "shortest_calm_seconds": 1,
+      "warning_seconds": 10,
+      "fall_seconds": 20,
+      "salvage_seconds": 15
+    },
+    "falls": {
+      "count": 4,
+      "first_zones": 4,
+      "extra_zones": 1,
+      "first_slag": 8,
+      "extra_slag": 2,
+      "largest_size": 3,
+      "zone_radius": 768,
+      "near_pad_percent": 60,
+      "near_pad_distance": 1792,
+      "surprise_percent": 50,
+      "blast_radius_per_size": 1
+    },
+    "pad": {
+      "health": 100,
+      "radius": 640,
+      "damage_per_size": 15
+    },
+    "shields": {
+      "health": 90,
+      "radius": 1024,
+      "damage_per_size": 30,
+      "setup_seconds": 15,
+      "metal_cost": 20,
+      "metal_cost_rise": 15,
+      "rare_metal_cost": 10,
+      "rare_metal_cost_rise": 5,
+      "start": []
+    },
+    "crews": {
+      "health": 100,
+      "speed_per_second": 1500,
+      "damage_per_size": 30,
+      "heal_per_second": 2,
+      "treatment_cost": 0,
+      "gather_per_second": 1,
+      "repair_per_second": 2,
+      "repair_metal_per_second": 1,
+      "start": [
+        {
+          "name": "Anvil",
+          "x": -768,
+          "y": 0
+        },
+        {
+          "name": "Bellows",
+          "x": 0,
+          "y": -768
+        },
+        {
+          "name": "Crucible",
+          "x": 768,
+          "y": 0
+        }
+      ]
+    },
+    "salvage": {
+      "old_piles": 10,
+      "old_pile_metal": 40,
+      "metal_per_size": 10,
+      "rare_metal_per_size": [
+        9,
+        6,
+        3
+      ],
+      "cooling_step_seconds": 20
+    },
+    "lasting": {
+      "losses_count_from_fall": 2,
+      "giving_up_counts_from_fall": 3,
+      "most_choices": 3,
+      "wins_before_harder": 2,
+      "causes": {
+        "crews_down": 2,
+        "no_metal_seconds": 20,
+        "big_hit_size": 3
+      },
+      "grace_period": [
+        {
+          "health_percent": 10,
+          "spared_seconds": 3
+        }
+      ],
+      "longer_form": [
+        {
+          "more_choices": 1
+        }
+      ],
+      "lost_property": [
+        {
+          "metal": 60,
+          "least_tiles_away": 12,
+          "gone_after_fall": 2
+        }
+      ]
+    }
+  },
+  "carried": {
+    "run": 3,
+    "upgrades": {
+      "grace_period": 1,
+      "longer_form": 1,
+      "lost_property": 1
+    },
+    "danger": 2
+  },
+  "commands": []
+}

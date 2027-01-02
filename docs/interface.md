@@ -30,6 +30,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | The button that ends a run once it is safe | `game/scripts/finish/`, `game/text/finish.csv` |
 | Waves of enemies: the way they walk, the enemies and their hits. Off in `game/data/waves.json` | `game/scenes/waves/`, `game/scripts/waves/` |
 | The hive: its nests, pods and watcher, and what it has learned. Off in `game/data/hive.json` | `game/scripts/hive/`, `game/text/hive.csv` |
+| Guard rigs, which fight for the player: their badges, the row of buttons for them, orders, buying and losing one. The code calls them fighters. Off in `game/data/fighters.json` | `game/scripts/rigs/`, `game/text/rigs.csv` |
 | Playing by keyboard, changing keys | `game/scenes/keys/`, `game/scripts/keys/` |
 | Words | `game/text/` |
 | Tests | `game/scripts/tests/` |
@@ -58,6 +59,7 @@ A feature is one kind of thing that a region can hold, such as buildings or scou
 2. `is_on` looks for the feature's own part of the snapshot. While the simulation leaves that out, the feature is not asked for anything.
 3. `things` is what a tap and the list of the map can choose, with whole sentences for the list. `pick` does what choosing one means.
 4. To let the player choose a place, call `orders.place_with(self, hint)`. The places come to `place`, from a tap as well as from the list, until you call `orders.clear()`. To choose a thing of your own, such as a building to remove, call `orders.choose_thing(self, id, hint)`. Cancel, Escape, choosing a crew and opening More end both by themselves, and `show_choice` tells you.
+   For units that the player leads, call `orders.lead_with(self, hint)` instead, and let `leads_units` say true. Then a press on the badge of a crew, or on one that `unit_at_badge` finds, still means that one.
 5. For a preview, read the mouse or a finger in your own `_unhandled_input` without marking the event as handled, and turn it into ground with `camera.ground_at`. Check that `show_choice` said the place is yours.
 6. Ask the simulation for what is not in the snapshot with `sim.ask(&"method", [arguments])`. It must change nothing.
 7. Give a button that starts to put something on the map from `offers`, with its price, instead of `buttons`. All of them stand behind one Build button. Give each a group in `GROUPS` in `build_menu.gd`: Supply, Fight, Defend or Power. A test fails without it. While more than six things can be built, the list shows one group at a time. Read its key with `is_order_key`, which also works while they are out of sight. Grey the button out while it cannot be paid.
