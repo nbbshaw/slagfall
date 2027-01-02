@@ -526,6 +526,8 @@ pub enum RefusedReason {
     NotTrained,
     /// Crews rally once a fall.
     AlreadyRallied,
+    /// Nobody is left to do it.
+    AllCrewsDown,
     /// A rally is for the warning, the fall and the salvage.
     NoRallyInCalm,
     NotEnoughGoods,

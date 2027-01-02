@@ -160,13 +160,12 @@ impl Sim {
         });
     }
 
-    /// How many steps this crew takes from one place to another with what it carries now.
-    /// `None` if there is no way.
-    pub(crate) fn steps_to_walk(&self, index: usize, from: Point, to: Point) -> Option<u32> {
+    /// How long the way is for this crew, as if it were all open ground. `None` if
+    /// there is no way.
+    pub(crate) fn length_to_walk(&self, index: usize, from: Point, to: Point) -> Option<i64> {
         let route = self.route(self.crews[index].id, from, to)?;
         let starts = std::iter::once(from).chain(route.iter().map(|line| line.end));
-        let length: i64 = starts.zip(&route).map(|(at, line)| line.cost(at)).sum();
-        Some(self.steps_for(index, length))
+        Some(starts.zip(&route).map(|(at, line)| line.cost(at)).sum())
     }
 
     /// Whether a crew at the pad can walk to a pile, work there for a second and be back before
@@ -178,9 +177,12 @@ impl Sim {
         if !self.must_be_home() {
             return true;
         }
-        let left = self.clock.phase_ends - self.clock.step;
-        let there = self.steps_to_walk(index, self.pad.at, pile);
-        there.is_some_and(|there| 2 * (there + STEPS_PER_SECOND) <= left)
+        let Some(length) = self.length_to_walk(index, self.pad.at, pile) else {
+            return false;
+        };
+        // Each walk on its own, because a rally can end between them.
+        let walk = |start: u32| start + self.steps_for(index, length, start) + STEPS_PER_SECOND;
+        walk(walk(self.clock.step)) <= self.clock.phase_ends
     }
 
     /// Whether something is lost by not being on the pad when this phase ends: a crew in a
@@ -326,8 +328,8 @@ impl Sim {
         {
             return None;
         }
-        let walk = self.steps_to_walk(index, crew.at, self.pad.at)?;
-        Some(self.clock.phase_ends.saturating_sub(walk))
+        let length = self.length_to_walk(index, crew.at, self.pad.at)?;
+        Some(self.last_start(index, length, self.clock.phase_ends))
     }
 
     /// Whether this crew has something to bring home.

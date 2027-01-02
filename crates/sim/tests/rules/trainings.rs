@@ -29,7 +29,7 @@ fn training_rules() -> TrainingRules {
 }
 
 /// Free trainings, and zones that start out rough from the first fall on.
-fn with_trainings(mut rules: Rules) -> Rules {
+pub(super) fn with_trainings(mut rules: Rules) -> Rules {
     rules.trainings = Some(training_rules());
     rules.falls.rough = Some(RoughRules {
         first_fall: 1,
@@ -46,7 +46,7 @@ fn harmless() -> Rules {
     rules
 }
 
-fn trainings(sim: &Sim) -> TrainingsView {
+pub(super) fn trainings(sim: &Sim) -> TrainingsView {
     sim.snapshot().trainings.expect("trainings are on")
 }
 
@@ -57,19 +57,19 @@ fn train_with(sim: &mut Sim, training: Training, pay: Pay) -> Vec<EventKind> {
     )
 }
 
-fn train(sim: &mut Sim, training: Training) -> Vec<EventKind> {
+pub(super) fn train(sim: &mut Sim, training: Training) -> Vec<EventKind> {
     train_with(sim, training, Pay::Metal)
 }
 
-fn rally(sim: &mut Sim) -> Vec<EventKind> {
+pub(super) fn rally(sim: &mut Sim) -> Vec<EventKind> {
     give(sim, Order::Trainings(TrainingOrder::Rally))
 }
 
-fn refused(reason: RefusedReason) -> Vec<EventKind> {
+pub(super) fn refused(reason: RefusedReason) -> Vec<EventKind> {
     vec![EventKind::OrderRefused { reason }]
 }
 
-fn told(events: &[Event]) -> Vec<TrainingEvent> {
+pub(super) fn told(events: &[Event]) -> Vec<TrainingEvent> {
     let only = events.iter().filter_map(|event| match &event.kind {
         EventKind::Trainings(said) => Some(said.clone()),
         _ => None,
@@ -77,12 +77,12 @@ fn told(events: &[Event]) -> Vec<TrainingEvent> {
     only.collect()
 }
 
-fn run_to(sim: &mut Sim, step: u32) -> Vec<Event> {
+pub(super) fn run_to(sim: &mut Sim, step: u32) -> Vec<Event> {
     run(sim, step - sim.step())
 }
 
 /// A run in the calm before fall 2, whose governor has just learned this.
-fn trained(seed: u64, rules: Rules, training: Training) -> Sim {
+pub(super) fn trained(seed: u64, rules: Rules, training: Training) -> Sim {
     let mut sim = sim_with(seed, rules);
     run_to(&mut sim, CYCLE);
     let bought = train(&mut sim, training);
@@ -96,7 +96,7 @@ fn trained(seed: u64, rules: Rules, training: Training) -> Sim {
     sim
 }
 
-fn place_of(sim: &Sim, crew: usize) -> (i32, i32) {
+pub(super) fn place_of(sim: &Sim, crew: usize) -> (i32, i32) {
     let crew = &sim.snapshot().crews[crew];
     (crew.x, crew.y)
 }
@@ -459,11 +459,11 @@ fn within(one: (i32, i32), other: (i32, i32), reach: i32) -> bool {
 }
 
 /// Whether slag of the likely size could hurt somebody there.
-fn reaches(zone: &ZoneView, at: (i32, i32)) -> bool {
+pub(super) fn reaches(zone: &ZoneView, at: (i32, i32)) -> bool {
     within((zone.x, zone.y), at, zone.radius + zone.blast_radius)
 }
 
-fn is_covered(now: &Snapshot, at: (i32, i32)) -> bool {
+pub(super) fn is_covered(now: &Snapshot, at: (i32, i32)) -> bool {
     now.shields.iter().any(|shield| {
         shield.health > 0
             && shield.ready_at_step <= now.step
@@ -472,7 +472,7 @@ fn is_covered(now: &Snapshot, at: (i32, i32)) -> bool {
 }
 
 /// Crews that stand in the open all around the pad, for the whole fall.
-fn drilled(seed: u64, speed: i32) -> Sim {
+pub(super) fn drilled(seed: u64, speed: i32) -> Sim {
     let mut rules = with_trainings(rules());
     rules.crews.speed_per_second = speed;
     rules.pad.health = 10_000;

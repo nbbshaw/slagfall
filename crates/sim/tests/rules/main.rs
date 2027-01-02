@@ -40,6 +40,7 @@ mod shapes;
 mod shields;
 mod stages;
 mod trainings;
+mod trainings_and_others;
 mod trucks;
 mod upgrades;
 mod walls;

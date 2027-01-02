@@ -2085,13 +2085,13 @@ fn a_save_with_impossible_trainings_is_refused() {
             "the drill took one twice",
             &rallying,
             "/drilled",
-            serde_json::json!([2, 2]),
+            serde_json::json!([{"crew": 2, "to": {"x": 1, "y": 1}}, {"crew": 2, "to": {"x": 1, "y": 1}}]),
         ),
         (
             "the drill took nobody we know",
             &rallying,
             "/drilled",
-            serde_json::json!([99]),
+            serde_json::json!([{"crew": 99, "to": {"x": 1, "y": 1}}]),
         ),
         (
             "used the drill untrained",
@@ -2114,7 +2114,7 @@ fn a_save_with_impossible_trainings_is_refused() {
         (
             "ends too late",
             &rallying,
-            "/rally/ends_on_step",
+            "/rally/rested_on_step",
             serde_json::json!(step + 99_999),
         ),
         ("trainings are off", &rallying, "", Value::Null),
