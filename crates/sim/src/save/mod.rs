@@ -314,6 +314,9 @@ impl Sim {
             let rules = &rules.fighters;
             write(&mut out, "fighters", fighters::VERSION, rules, state);
         }
+        if let Some(kinds) = &rules.enemies {
+            write(&mut out, "enemies", waves::KINDS_VERSION, kinds, &());
+        }
         if let Some(lengths) = &rules.lengths {
             write(&mut out, "lengths", lengths::VERSION, lengths, &());
         }
@@ -384,6 +387,8 @@ impl Sim {
         let (blueprint_rules, _) =
             read_if_there::<_, ()>(&mut saved, "blueprints", blueprints::VERSION)?.unzip();
         let (hiring_rules, hiring) = read_if_there(&mut saved, "hiring", hiring::VERSION)?.unzip();
+        let (kinds, _) =
+            read_if_there::<_, ()>(&mut saved, "enemies", waves::KINDS_VERSION)?.unzip();
         let (fighter_rules, fighters) =
             read_if_there(&mut saved, "fighters", fighters::VERSION)?.unzip();
         nothing_left(&saved)?;
@@ -426,6 +431,7 @@ impl Sim {
                 hiring: hiring_rules,
                 lengths,
                 fighters: fighter_rules,
+                enemies: kinds,
             },
             region,
             region_checksum: core.region_checksum,
@@ -621,6 +627,7 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "blueprints" => blueprints::VERSION,
         "lengths" => lengths::VERSION,
         "fighters" => fighters::VERSION,
+        "enemies" => waves::KINDS_VERSION,
         _ => panic!("{file} needs a version here"),
     }
 }

@@ -1,0 +1,50 @@
+{
+  "on": false,
+  "points_percent": 30,
+  "most_in_a_run": 3,
+  "climber": {
+    "on": false,
+    "points": 1,
+    "ignores": ["wall"],
+    "numbers": {
+      "health": 60,
+      "speed_per_second": 512,
+      "reach": 384,
+      "pad_damage_per_second": 1,
+      "crew_damage_per_second": 5,
+      "wall_damage_per_second": 1,
+      "building_damage_per_second": 5,
+      "damage_per_size": 100
+    }
+  },
+  "roofback": {
+    "on": false,
+    "points": 4,
+    "ignores": [],
+    "numbers": {
+      "health": 200,
+      "speed_per_second": 180,
+      "reach": 384,
+      "pad_damage_per_second": 1,
+      "crew_damage_per_second": 5,
+      "wall_damage_per_second": 1,
+      "building_damage_per_second": 5,
+      "damage_per_size": 100
+    }
+  },
+  "lobber": {
+    "on": false,
+    "points": 2,
+    "ignores": [],
+    "numbers": {
+      "health": 80,
+      "speed_per_second": 288,
+      "reach": 384,
+      "pad_damage_per_second": 1,
+      "crew_damage_per_second": 5,
+      "wall_damage_per_second": 1,
+      "building_damage_per_second": 5,
+      "damage_per_size": 100
+    }
+  }
+}

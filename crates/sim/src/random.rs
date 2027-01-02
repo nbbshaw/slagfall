@@ -35,6 +35,12 @@ impl Random {
         Self::for_fall(seed ^ 0x656e_656d_7920_7721, fall)
     }
 
+    /// What kinds of enemies come with the wave of a fall, and for fall 0, in which order they are
+    /// met. The constant does the same here.
+    pub(crate) fn for_kinds(seed: u64, fall: u32) -> Self {
+        Self::for_fall(seed ^ 0x6b69_6e64_7320_2121, fall)
+    }
+
     /// Which way the wind of a gale blows, and how far it carries slag.
     pub(crate) fn for_wind(seed: u64, fall: u32) -> Self {
         Self::for_fall(seed ^ 0x6761_6c65_2077_696e, fall)

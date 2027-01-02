@@ -115,7 +115,8 @@ pub use upgrades::{
 };
 pub use walls::{WallEvent, WallOrder, WallRules, WallView, WallsView};
 pub use waves::{
-    EnemyKind, EnemyRules, EnemyView, WaveEvent, WaveRules, WaveTiming, WaveView, WavesView,
+    EnemyCount, EnemyKind, EnemyKindRules, EnemyKindView, EnemyKindsRules, EnemyRules, EnemyTarget,
+    EnemyView, WaveEvent, WaveRules, WaveTiming, WaveView, WavesView,
 };
 pub use weather::{
     ColdRules, Compass, DustRules, FlareRules, FogRules, GaleRules, RegionWeather, WeatherEffect,
