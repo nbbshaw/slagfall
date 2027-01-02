@@ -22,6 +22,7 @@ use crate::loss::Loss;
 use crate::machines::Machines;
 use crate::masts::Masts;
 use crate::menders::Menders;
+use crate::mines::Mines;
 use crate::mortars::Mortars;
 use crate::opponents::Hold;
 use crate::pad::Pad;
@@ -132,6 +133,8 @@ pub struct Sim {
     pub(crate) masts: Option<Masts>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) menders: Option<Menders>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) mines: Option<Mines>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -193,6 +196,7 @@ impl Sim {
             lasting,
             masts: Masts::new(&rules),
             menders: Menders::new(&rules),
+            mines: Mines::new(&rules),
             pad,
             ways,
             to_scout: ground_to_scout(home),
@@ -309,6 +313,7 @@ impl Sim {
             Order::Levels(ref order) => self.order_level(order),
             Order::Fighters(ref order) => self.order_fighters(order),
             Order::Menders(ref order) => self.order_mender(order),
+            Order::Mines(order) => self.order_mine(order),
         }
     }
 
@@ -456,6 +461,7 @@ impl Sim {
             mortars: self.mortars_view(),
             lasting: self.lasting_view(),
             menders: self.menders_view(),
+            mines: self.mines_view(),
         }
     }
 

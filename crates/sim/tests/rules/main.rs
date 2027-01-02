@@ -29,6 +29,7 @@ mod loss;
 mod machines;
 mod masts;
 mod menders;
+mod mines;
 mod mortars;
 mod pad;
 mod people;

@@ -29,6 +29,7 @@ use crate::loss::LossRules;
 use crate::machines::MachineRules;
 use crate::masts::MastRules;
 use crate::menders::MenderRules;
+use crate::mines::MineRules;
 use crate::mortars::MortarRules;
 use crate::opponents::HiveRules;
 use crate::pad::PadRules;
@@ -133,6 +134,8 @@ pub struct Rules {
     pub masts: Option<MastRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub menders: Option<MenderRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mines: Option<MineRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -141,7 +144,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 39] = [
+    pub const FILES: [&str; 41] = [
         "phases",
         "falls",
         "pad",
@@ -182,6 +185,7 @@ impl Rules {
         "lasting",
         "masts",
         "menders",
+        "mines",
     ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
@@ -229,6 +233,7 @@ impl Rules {
             lasting: from_file("lasting", &read)?,
             masts: from_file("masts", &read)?,
             menders: from_file("menders", &read)?,
+            mines: from_file("mines", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -316,6 +321,12 @@ impl Rules {
             ("mortars", self.check_mortars()),
             ("stores", self.check_stores()),
             ("masts", self.check_masts()),
+            (
+                "mines",
+                (self.mines.as_ref()).map_or(Ok(()), |all| {
+                    all.check(self.waves.as_ref(), self.chains.as_ref())
+                }),
+            ),
             (
                 "blueprints",
                 (self.blueprints.as_ref()).map_or(Ok(()), BlueprintRules::check),

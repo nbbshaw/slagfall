@@ -275,6 +275,13 @@ static func sound_for(event: Dictionary) -> String:
 			return "gun_not_loaded"
 		"hive_hurt_crew":
 			return "" if event.health > 0 else "crew_down"
+		# Mines have no sounds of their own yet.
+		"mine_laid":
+			return "building_set_up"
+		"mine_dug_up":
+			return "building_packed"
+		"mine_set_off":
+			return "charge_used"
 		"person_joined", "level_bought":
 			return "crew_hired"
 		"hive_grows_nothing":

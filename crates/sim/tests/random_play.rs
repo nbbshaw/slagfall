@@ -19,7 +19,7 @@ use slagfall_sim::{
     Land, LastingEvent, LastingUpgrade, LearningRules, LengthRules, LevelEvent, LevelOrder,
     LevelPrice, LevelRules, LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder,
     MachineRules, MapRules, MastRules, MenderEvent, MenderHomeReason, MenderJob, MenderOrder,
-    MenderRules, MenderView, Mends, NestRules, Order, Outcome, PeopleRules, Phase, PileView, PowderRules, PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent, RoughRules, Rules, ScoutingEvent, ScoutingRules, ScrapEvent, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot, Specialist, SpecialistRules, StageEvent, StageOrder, StageRules, StoreEvent, StoreRules, StoreView, TaskKind, TruckEvent, TruckOrder, TruckRules, UncoveredEvent, UncoveredRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView, MortarEvent, MortarRules,
+    MenderRules, MenderView, Mends, NestRules, Order, Outcome, PeopleRules, Phase, PileView, PowderRules, PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent, RoughRules, Rules, ScoutingEvent, ScoutingRules, ScrapEvent, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot, Specialist, SpecialistRules, StageEvent, StageOrder, StageRules, StoreEvent, StoreRules, StoreView, TaskKind, TruckEvent, TruckOrder, TruckRules, UncoveredEvent, UncoveredRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView, MortarEvent, MortarRules, MineEvent, MineOrder, MineRules,
 };
 
 const RUNS: u64 = 48;
@@ -39,6 +39,9 @@ const RUNS_WITH_FIGHTERS: u64 = 8;
 const RUNS_WITH_LASTING: u64 = 8;
 /// The same for menders, with belts, guns and walls for them.
 const RUNS_WITH_MENDERS: u64 = 8;
+/// The same for mines that cost metal, which is seldom short as goods are. Half of them also have
+/// fighters.
+const RUNS_WITH_MINES: u64 = 8;
 const HIVE_RUNS: u64 = 12;
 
 /// SplitMix64. The simulation keeps its own to itself.
@@ -427,6 +430,26 @@ impl Random {
                     building: (!self.one_in(3)).then_some(building),
                 })
             }
+            _ if now.mines.is_some() && self.one_in(5) => {
+                let laid = now.mines.iter().flat_map(|all| &all.laid);
+                let mine = self.id(laid.map(|mine| mine.id));
+                // Anywhere else, hardly any place would be on the way of a wave.
+                let waves = now.waves.iter().flat_map(|all| [&all.here, &all.coming]);
+                let route = waves.flatten().next().map_or(&[][..], |wave| &wave.route);
+                let (x, y) = match route {
+                    [.., from, to] if !self.one_in(8) => {
+                        let part = self.between(50, 99);
+                        let along = |from: i32, to: i32| from + (to - from) * part / 100;
+                        (along(from.x, to.x), along(from.y, to.y))
+                    }
+                    _ => (x, y),
+                };
+                Order::Mines(if self.one_in(6) {
+                    MineOrder::DigUpMine { crew, mine }
+                } else {
+                    MineOrder::LayMine { crew, x, y }
+                })
+            }
             _ if now.walls.is_some() && self.one_in(6) => {
                 let side = self.between(0, 8) as u32;
                 Order::Walls(WallOrder::RaiseWall { crew, side })
@@ -483,7 +506,9 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
                 | RoadEvent::RoadRepaired { metal: paid, .. },
             )
             | EventKind::Trucks(TruckEvent::TruckBuilt { metal: paid, .. })
-            | EventKind::Fighters(FighterEvent::FighterBought { metal: paid, .. }) => metal -= paid,
+            | EventKind::Fighters(FighterEvent::FighterBought { metal: paid, .. })
+            | EventKind::Mines(MineEvent::MineLaid { metal: paid, .. }) => metal -= paid,
+            EventKind::Mines(MineEvent::MineDugUp { metal: back, .. }) => metal += back,
             EventKind::Menders(MenderEvent::MenderBought { metal: paid, .. }) => metal -= paid,
             EventKind::Menders(MenderEvent::MenderMended {
                 metal: used,
@@ -681,6 +706,11 @@ struct Reached {
     charges_from_pad: u32,
     charges_fetched: u32,
     charges_used: u32,
+    mines_laid: u32,
+    mines_dug_up: u32,
+    mines_set_off_by_enemies: u32,
+    mines_set_off_by_slag: u32,
+    wrecked_by_mines: u32,
     deaths: u32,
     joined: u32,
     grieved: u32,
@@ -1091,6 +1121,16 @@ fn stores(now: &Snapshot) -> Option<&[StoreView]> {
     now.chains.as_ref()?.stores.as_deref()
 }
 
+/// The shipped ones, for sulphur straight from a drill, and easier for slag to hit.
+fn with_mines(mut rules: Rules) -> Rules {
+    let shipped = fall_loop::content("mines").replace("\"on\": false,", "");
+    let mut mines: MineRules = serde_json::from_str(&shipped).unwrap();
+    mines.goods = "sulphur".into();
+    (mines.goods_each, mines.slag_reach) = (1, 1024);
+    rules.mines = Some(mines);
+    rules
+}
+
 /// The eight sides, or none while walls are off.
 fn walls(now: &Snapshot) -> &[WallView] {
     now.walls.as_ref().map_or(&[], |walls| &walls.sides)
@@ -1224,6 +1264,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
         "seed {seed}, step {step}: the pad lost health without an event"
     );
     check_menders(before, after, events, seed);
+    check_mines(before, after, events, seed);
     let all_down = after.crews.iter().all(|crew| crew.health == 0);
     assert!(
         after.phase != Phase::Calm || !all_down || after.rare_metal >= cheapest,
@@ -1770,6 +1811,33 @@ fn check_power(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64)
     );
 }
 
+/// Mines come and go only with an event, and there are never too many.
+fn check_mines(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
+    let laid = |now: &Snapshot| -> Option<Vec<u32>> {
+        let mines = now.mines.as_ref()?;
+        assert!(mines.laid.len() <= mines.most as usize, "seed {seed}");
+        Some(mines.laid.iter().map(|mine| mine.id).collect())
+    };
+    let mut expected = laid(before);
+    for event in events {
+        let EventKind::Mines(event) = &event.kind else {
+            continue;
+        };
+        let expected = expected.as_mut().unwrap();
+        match *event {
+            MineEvent::MineLaid { mine, ready, .. } => {
+                expected.push(mine);
+                assert_eq!(ready as usize, expected.len(), "seed {seed}");
+            }
+            MineEvent::MineDugUp { mine, .. } | MineEvent::MineSetOff { mine, .. } => {
+                assert!(expected.contains(&mine), "seed {seed}: no such mine");
+                expected.retain(|other| *other != mine);
+            }
+        }
+    }
+    assert_eq!(expected, laid(after), "seed {seed}: other mines");
+}
+
 /// A crew has a charge from when it takes one until it uses it.
 fn check_charges(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
     let carried = |now: &Snapshot| now.charges.as_ref().map(|all| all.crews.clone());
@@ -2231,6 +2299,14 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 }
                 ChargeEvent::ChargeUsed { .. } => reached.charges_used += 1,
             },
+            EventKind::Mines(ref event) => match event {
+                MineEvent::MineLaid { .. } => reached.mines_laid += 1,
+                MineEvent::MineDugUp { .. } => reached.mines_dug_up += 1,
+                MineEvent::MineSetOff { enemy: Some(_), .. } => {
+                    reached.mines_set_off_by_enemies += 1;
+                }
+                MineEvent::MineSetOff { .. } => reached.mines_set_off_by_slag += 1,
+            },
             EventKind::Waves(WaveEvent::EnemyWrecked { kind, .. })
                 if kind != EnemyKind::Marcher =>
             {
@@ -2242,6 +2318,7 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 WaveEvent::WaveLeft { .. } => reached.waves_left += 1,
                 WaveEvent::EnemyHitCrew { health: 0, .. } => reached.downed_by_enemies += 1,
                 WaveEvent::EnemyWrecked { crew: Some(_), .. } => reached.wrecked_by_crews += 1,
+                WaveEvent::EnemyWrecked { mine: Some(_), .. } => reached.wrecked_by_mines += 1,
                 WaveEvent::EnemyWrecked {
                     fighter: Some(_), ..
                 } => reached.wrecked_by_fighters += 1,
@@ -2300,7 +2377,16 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     let stores_end = fighters_end + RUNS_WITH_STORES;
     let has_stores = (fighters_end..stores_end).contains(&seed);
     let lasting_end = stores_end + RUNS_WITH_LASTING;
-    let mut rules = if seed >= lasting_end && !against_hive {
+    let menders_end = lasting_end + RUNS_WITH_MENDERS;
+    let mut rules = if seed >= menders_end && !against_hive {
+        let mut rules = with_mines(with_waves(easier(fall_loop)));
+        let mines = rules.mines.as_mut().unwrap();
+        (mines.metal, mines.goods_each) = (1, 0);
+        if seed.is_multiple_of(2) {
+            rules = with_kinds(with_fighters(rules));
+        }
+        rules
+    } else if seed >= lasting_end && !against_hive {
         let mut rules = with_waves(with_chains(easier(fall_loop)));
         rules.guns.as_mut().unwrap().powder = None;
         // Straight from a drill, as with the loads below.
@@ -2344,6 +2430,8 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
             let charges = rules.charges.as_mut().unwrap();
             charges.goods = "sulphur".into();
             charges.goods_each = 1;
+        } else {
+            rules = with_mines(rules);
         }
         rules
     } else if seed >= RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES && !against_hive {
@@ -2568,7 +2656,7 @@ fn random_orders_never_break_a_run() {
     let mut reached = Reached::default();
     let others = RUNS_WITH_SITES + RUNS_WITH_WAVES + RUNS_WITH_CHARGES + RUNS_WITH_LOADS;
     let others = others + RUNS_WITH_FIGHTERS + RUNS_WITH_STORES + RUNS_WITH_LASTING;
-    for seed in 0..RUNS + others + RUNS_WITH_MENDERS {
+    for seed in 0..RUNS + others + RUNS_WITH_MENDERS + RUNS_WITH_MINES {
         play(seed, false, &mut reached);
     }
     println!("{reached:?}");
@@ -2658,6 +2746,11 @@ fn random_orders_never_break_a_run() {
             && reached.charges_from_pad > 0
             && reached.charges_fetched > 0
             && reached.charges_used > 0
+            && reached.mines_laid > 0
+            && reached.mines_dug_up > 0
+            && reached.mines_set_off_by_enemies > 0
+            && reached.mines_set_off_by_slag > 0
+            && reached.wrecked_by_mines > 0
             && reached.deaths > 0
             && reached.joined > 0
             && reached.grieved > 0

@@ -14,8 +14,8 @@ use crate::stages::{StageOrder, StageRules};
 use crate::{
     BeaconOrder, BuildingOrder, ChainOrder, ChargeOrder, Command, FetchingOrder, FighterOrder,
     GunOrder, HiringOrder, HiveOrder, LossOrder, MAP_SIZE, MachineOrder, MenderJob, MenderOrder,
-    Order, Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim, TaskKind,
-    TruckOrder, UpgradeOrder, WallOrder,
+    MineOrder, Order, Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim,
+    TaskKind, TruckOrder, UpgradeOrder, WallOrder,
 };
 
 const BUILD: &str = "test";
@@ -1032,6 +1032,42 @@ fn impossible_storehouses_are_refused() {
     }
 }
 
+#[test]
+fn impossible_mines_are_refused() {
+    let lies = |sim: &Sim| sim.mines_view().is_some_and(|all| !all.laid.is_empty());
+    let good = save_when(|sim| {
+        lies(sim) && (sim.crews.iter()).any(|crew| matches!(crew.task, Task::DigUpMine { .. }))
+    });
+    assert!(load(&with_header(&good.to_string(), BUILD)).is_ok());
+    let edits: [fn(&mut Value); 5] = [
+        |mines| mines["laid"][0]["id"] = 99.into(),
+        |mines| mines["laid"][0]["at"]["x"] = (-1).into(),
+        |mines| mines["laid"] = Value::Array(Vec::new()),
+        |mines| mines["last_id"] = u32::MAX.into(),
+        |mines| {
+            let mut second = mines["laid"][0].clone();
+            second["id"] = (second["id"].as_u64().unwrap() + 1).into();
+            mines["last_id"] = second["id"].clone();
+            mines["laid"].as_array_mut().unwrap().push(second);
+        },
+    ];
+    for (index, edit) in edits.iter().enumerate() {
+        let refused = is_refused(&good, |save| edit(&mut save["mines"]["state"]));
+        assert!(refused, "edit {index}");
+    }
+    for part in ["rules", "state"] {
+        assert!(is_refused(&good, |save| save["mines"][part] = Value::Null));
+    }
+    // One more than there can be: a crew that buries one counts too.
+    let laying = save_when(|sim| sim.crews.iter().any(|crew| crew.task == Task::LayMine));
+    assert!(is_refused(&laying, |save| {
+        save["mines"]["rules"]["most"] = 1.into();
+        save["mines"]["state"] = serde_json::json!({
+            "laid": [{"id": 1, "at": {"x": 1, "y": 1}}], "last_id": 1
+        });
+    }));
+}
+
 /// What a save says of the audit must fit the moment it was made.
 #[test]
 fn a_question_that_does_not_fit_the_moment_is_refused() {
@@ -1564,7 +1600,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let pick = if sim.rules.blueprints.is_some() && random.below(3) == 0 {
             30
         } else {
-            random.below(48)
+            random.below(50)
         };
         let order = match pick {
             0 => Order::MoveCrew { crew, x, y },
@@ -1695,6 +1731,8 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
                 crew,
                 mender: truck,
             }),
+            48 => Order::Mines(MineOrder::LayMine { crew, x, y }),
+            49 => Order::Mines(MineOrder::DigUpMine { crew, mine: truck }),
             37 => Order::Hive(HiveOrder::BreakNest { crew, nest: site }),
             38 => Order::Hive(HiveOrder::BreakPods { crew }),
             _ => Order::Gather { crew, pile },

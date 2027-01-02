@@ -129,7 +129,7 @@ pub enum WaveEvent {
         damage: u32,
         health: u32,
     },
-    /// By a crew, by slag, by a gun or by a fighter. Not said of an enemy out of view.
+    /// By a crew, by slag, by a gun, by a fighter or by a mine. Not said of an enemy out of view.
     EnemyHurt {
         enemy: u32,
         crew: Option<u32>,
@@ -138,6 +138,9 @@ pub enum WaveEvent {
         /// Left out if it was no fighter.
         #[serde(skip_serializing_if = "Option::is_none")]
         fighter: Option<u32>,
+        /// Left out unless a mine did it.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        mine: Option<u32>,
         x: i32,
         y: i32,
         damage: u32,
@@ -153,6 +156,9 @@ pub enum WaveEvent {
         /// Left out if it was no fighter.
         #[serde(skip_serializing_if = "Option::is_none")]
         fighter: Option<u32>,
+        /// Left out unless a mine did it.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        mine: Option<u32>,
         x: i32,
         y: i32,
     },

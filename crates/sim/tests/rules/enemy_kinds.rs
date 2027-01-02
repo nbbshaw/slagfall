@@ -50,7 +50,7 @@ fn rules_with_shipped_kinds() -> Rules {
     rules
 }
 
-fn only(kind: EnemyKind, change: impl FnOnce(&mut EnemyKindRules)) -> Rules {
+pub(super) fn only(kind: EnemyKind, change: impl FnOnce(&mut EnemyKindRules)) -> Rules {
     let mut rules = rules_with_kinds();
     let kinds = kinds_of(&mut rules);
     let all = [
@@ -261,7 +261,7 @@ fn there_are_never_more_than_the_most() {
 }
 
 /// The calm of fall 7, whose wave brings this kind, with what it is made of.
-fn calm_with(rules: Rules) -> (Sim, Vec<EnemyCount>) {
+pub(super) fn calm_with(rules: Rules) -> (Sim, Vec<EnemyCount>) {
     let mut sim = sim_with(1, rules);
     until(&mut sim, |now| (now.fall, now.phase) == (7, Phase::Calm));
     let here = waves(&sim).here.unwrap();

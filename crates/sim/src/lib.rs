@@ -29,6 +29,7 @@ mod machines;
 mod masts;
 mod menders;
 mod messages;
+mod mines;
 mod mortars;
 mod opponents;
 mod pad;
@@ -105,6 +106,7 @@ pub use menders::{
     Mends, OrderedMender,
 };
 pub use messages::*;
+pub use mines::{MineEvent, MineOrder, MineRules, MineView, MinesView};
 pub use mortars::{MortarEvent, MortarKindView, MortarRules, MortarView, MortarsView, ShellView};
 pub use opponents::{
     FlightView, HiveEvent, HiveOrder, HiveRules, HiveView, LearningRules, NestRules, NestView,

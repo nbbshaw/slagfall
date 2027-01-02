@@ -71,6 +71,7 @@ fn main() {
             None if line.starts_with("{\"nests\":") => &guide.hive,
             None if line.starts_with("{\"truck_metal_cost\":") => &guide.trucks,
             None if line.starts_with("{\"goods\":") => &guide.charges,
+            None if line.starts_with("{\"laid\":") => &guide.mines,
             None if line.starts_with("{\"coming\":") => &guide.waves,
             None if line.starts_with("{\"metal\":") => &guide.load,
             None => line,
