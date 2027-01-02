@@ -23,6 +23,7 @@ use crate::questions::{QuestionEvent, QuestionOrder, QuestionsView};
 use crate::roads::{RoadEvent, RoadOrder, RoadsView};
 use crate::scouting::{ScoutingEvent, ScoutingView};
 use crate::stages::{StageEvent, StageOrder, StagesView};
+use crate::stores::StoreEvent;
 use crate::trucks::{TruckEvent, TruckOrder, TrucksView};
 use crate::upgrades::{UpgradeEvent, UpgradeOrder, UpgradesView};
 use crate::walls::{WallEvent, WallOrder, WallsView};
@@ -340,6 +341,8 @@ pub enum EventKind {
     Hiring(HiringEvent),
     #[serde(untagged)]
     Rough(RoughEvent),
+    #[serde(untagged)]
+    Stores(StoreEvent),
 }
 
 /// Why a shield did not save something.

@@ -35,6 +35,7 @@ use crate::scouting::ScoutingRules;
 use crate::settled::SettledRules;
 use crate::shields::ShieldRules;
 use crate::stages::StageRules;
+use crate::stores::StoreRules;
 use crate::trucks::TruckRules;
 use crate::upgrades::UpgradeRules;
 use crate::walls::WallRules;
@@ -105,6 +106,9 @@ pub struct Rules {
     pub hiring: Option<HiringRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lengths: Option<LengthRules>,
+    /// Needs buildings and goods.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stores: Option<StoreRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -113,7 +117,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 32] = [
+    pub const FILES: [&str; 33] = [
         "phases",
         "falls",
         "pad",
@@ -146,6 +150,7 @@ impl Rules {
         "blueprints",
         "hiring",
         "lengths",
+        "stores",
     ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
@@ -185,6 +190,7 @@ impl Rules {
             blueprints: from_file("blueprints", &read)?,
             hiring: from_file("hiring", &read)?,
             lengths: from_file("lengths", &read)?,
+            stores: from_file("stores", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -269,6 +275,7 @@ impl Rules {
                 self.waves.as_ref().map_or(Ok(()), WaveRules::check),
             ),
             ("guns", self.check_guns()),
+            ("stores", self.check_stores()),
             (
                 "blueprints",
                 (self.blueprints.as_ref()).map_or(Ok(()), BlueprintRules::check),
@@ -349,8 +356,9 @@ impl Rules {
         )
     }
 
-    /// Every kind of building but the generators and guns. `None` while buildings are off.
-    fn building_names(&self) -> Option<Vec<&str>> {
+    /// Every kind of building but the generators, guns and storehouses. `None` while buildings
+    /// are off.
+    pub(crate) fn building_names(&self) -> Option<Vec<&str>> {
         let plain = self.buildings.as_ref()?.kinds.iter();
         let works = self.chains.iter().flat_map(|all| &all.kinds);
         let kinds = plain.chain(works.map(|kind| &kind.building));

@@ -43,6 +43,7 @@ mod settled;
 mod shields;
 mod sim;
 mod stages;
+mod stores;
 mod trucks;
 mod upgrades;
 mod walls;
@@ -104,6 +105,9 @@ pub use settled::{
 pub use shields::{ShieldRules, ShieldStart};
 pub use sim::Sim;
 pub use stages::{ProvingReason, Stage, StageEvent, StageOrder, StageRules, StagesView};
+pub use stores::{
+    ExplosionRules, LostGoods, StoreEvent, StoreKind, StoreKindView, StoreRules, StoreView,
+};
 pub use trucks::{TruckEvent, TruckOrder, TruckRules, TruckView, TrucksView};
 pub use upgrades::{
     Changes, FittedView, PartView, Upgrade, UpgradeEvent, UpgradeOrder, UpgradeRules,

@@ -302,6 +302,8 @@ impl Sim {
         self.follow_stages();
         self.enemies_act();
         if self.clock.outcome.is_none() {
+            // Not while they act, because an explosion can wreck some of them.
+            self.broken_stores_explode();
             self.guns_hurt_nests();
             self.land_slag();
         }

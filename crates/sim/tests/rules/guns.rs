@@ -675,7 +675,7 @@ fn an_enemy_that_can_hit_a_building_is_shown_until_it_is_broken() {
 }
 
 /// The shipped powder, a line that makes it, and room for 20 on the pad.
-fn rules_with_powder() -> Rules {
+pub(super) fn rules_with_powder() -> Rules {
     let mut rules = rules_with_guns();
     rules.chains = chain_rules().chains;
     // Long enough to set up two guns before.

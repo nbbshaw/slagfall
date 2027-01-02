@@ -20,10 +20,10 @@ use slagfall_sim::{
     PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules,
     RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent, RoughRules, Rules,
     ScoutingEvent, ScoutingRules, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot,
-    StageEvent, StageOrder, StageRules, TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent,
-    UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent, WallOrder, WallRules, WallView,
-    WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView,
-    ZoneView,
+    StageEvent, StageOrder, StageRules, StoreEvent, StoreRules, StoreView, TaskKind, TruckEvent,
+    TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent,
+    WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind,
+    WeatherRules, WorkView, ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -35,6 +35,8 @@ const RUNS_WITH_WAVES: u64 = 12;
 const RUNS_WITH_CHARGES: u64 = 12;
 /// The same for waves and goods together, so that guns load with powder.
 const RUNS_WITH_LOADS: u64 = 8;
+/// The same with storehouses, half of them also with charges.
+const RUNS_WITH_STORES: u64 = 12;
 const HIVE_RUNS: u64 = 12;
 
 /// SplitMix64. The simulation keeps its own to itself.
@@ -89,6 +91,12 @@ impl Random {
         let shops = works().filter(|work| any || work.makes == "powder");
         let to = self.id(shops.map(|work| work.building));
         let to_pad = self.one_in(if is_drill { 8 } else { 2 });
+        let stores = stores(now).unwrap_or_default();
+        let to = if !stores.is_empty() && !self.one_in(4) {
+            self.id(stores.iter().map(|store| store.building))
+        } else {
+            to
+        };
         let bend = self.one_in(3).then_some(bend);
         ChainOrder::LayBelt {
             from,
@@ -145,6 +153,7 @@ impl Random {
         let kind = match now.charges {
             Some(_) if !has("sulphur") && self.one_in(2) => "sulphur_drill",
             Some(_) if !has("powder") && self.one_in(2) => "powder_workshop",
+            _ if stores(now).is_some() && self.one_in(3) => "storehouse",
             _ if has_guns && self.one_in(2) => "ground_gun",
             _ => kind,
         }
@@ -321,6 +330,12 @@ impl Random {
                 let any = !shops.iter().any(|work| has_some(&work));
                 let shops = shops.iter().filter(|work| any || has_some(work));
                 let building = self.id(shops.map(|work| work.building));
+                let stores = stores(now).unwrap_or_default();
+                let building = if !stores.is_empty() && !self.one_in(4) {
+                    self.id(stores.iter().map(|store| store.building))
+                } else {
+                    building
+                };
                 Order::Charges(ChargeOrder::FetchCharge {
                     crew,
                     building: (!self.one_in(3)).then_some(building),
@@ -546,6 +561,11 @@ struct Reached {
     guns_moved: u32,
     guns_loaded: u32,
     guns_not_loaded: u32,
+    charges_from_stores: u32,
+    stores_lost: u32,
+    downed_by_explosions: u32,
+    belts_cut_by_explosions: u32,
+    hurt_by_explosions: u32,
     shots: u32,
     buildings_hit: u32,
     charges_from_pad: u32,
@@ -840,6 +860,29 @@ fn with_charges(mut rules: Rules) -> Rules {
     rules
 }
 
+/// So weak that slag and enemies break some, and for what comes straight from a drill.
+fn with_stores(mut rules: Rules) -> Rules {
+    let shipped = fall_loop::content("stores").replace("\"on\": false,", "");
+    let mut stores: StoreRules = serde_json::from_str(&shipped).unwrap();
+    let kind = &mut stores.kinds[0];
+    kind.goods = vec!["sulphur".into()];
+    (kind.building.price.metal, kind.building.health) = (5, 10);
+    (kind.holds, kind.reach) = (10, MAP_SIZE);
+    stores.explosion.goods = "sulphur".into();
+    (stores.explosion.radius, stores.explosion.damage_each) = (3_000, 12);
+    // It must outlast every explosion.
+    for gun in rules.guns.iter_mut().flat_map(|all| &mut all.guns) {
+        gun.building.health = 200;
+    }
+    rules.stores = Some(stores);
+    rules
+}
+
+/// `None` while storehouses are off.
+fn stores(now: &Snapshot) -> Option<&[StoreView]> {
+    now.chains.as_ref()?.stores.as_deref()
+}
+
 /// The eight sides, or none while walls are off.
 fn walls(now: &Snapshot) -> &[WallView] {
     now.walls.as_ref().map_or(&[], |walls| &walls.sides)
@@ -903,6 +946,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
                 | EventKind::CrewRecovered { crew, .. }
                 | EventKind::Hive(HiveEvent::HiveHurtCrew { crew, .. })
                 | EventKind::Waves(WaveEvent::EnemyHitCrew { crew, .. })
+                | EventKind::Stores(StoreEvent::ExplosionHurtCrew { crew, .. })
                 | EventKind::Weather(WeatherEvent::FogHurtCrew { crew, .. }) if crew == is.id)
         });
         assert!(
@@ -914,6 +958,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
         let told = events.iter().any(|event| {
             matches!(event.kind, EventKind::ShieldHeld { shield, .. }
                 | EventKind::ShieldFailed { shield, .. }
+                | EventKind::Stores(StoreEvent::ExplosionHurtShield { shield, .. })
                 | EventKind::ShieldTookBlast { shield, .. } if shield == is.id)
         });
         assert!(
@@ -1139,6 +1184,7 @@ fn check_buildings(before: &Snapshot, after: &Snapshot, events: &[Event], seed: 
                 | BuildingEvent::BuildingRemoved { building, .. }
                 | BuildingEvent::BuildingDamaged { building, .. })
                 | EventKind::Waves(WaveEvent::EnemyHitBuilding { building, .. })
+                | EventKind::Stores(StoreEvent::ExplosionHurtBuilding { other: building, .. })
                 if building == id)
         })
     };
@@ -1400,17 +1446,22 @@ fn check_chains(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64
                 ChainEvent::BeltLaid { belt, .. }
                 | ChainEvent::BeltRemoved { belt, .. }
                 | ChainEvent::BeltCut { belt, .. }
-                | ChainEvent::BeltMended { belt, .. }) if belt == id)
+                | ChainEvent::BeltMended { belt, .. })
+                | EventKind::Stores(StoreEvent::ExplosionCutBelt { belt, .. }) if belt == id)
         })
     };
     let works = |id: u32| is.works.iter().any(|work| work.building == id);
+    let keeps = |id: u32| stores(after).is_some_and(|all| all.iter().any(|one| one.building == id));
     for belt in &is.belts {
         let same = was.belts.iter().find(|other| other.id == belt.id);
         assert!(
             told(belt.id) || same.is_some_and(|same| same.cuts == belt.cuts),
             "seed {seed}: {belt:?}"
         );
-        assert!(works(belt.from) && belt.to.is_none_or(works), "{belt:?}");
+        assert!(
+            works(belt.from) && belt.to.is_none_or(|id| works(id) || keeps(id)),
+            "{belt:?}"
+        );
         let stands_still = !belt.cuts.is_empty() || belt.ready_at_step > after.step;
         assert!(!stands_still || belt.goods_an_hour == 0, "{belt:?}");
     }
@@ -1428,8 +1479,40 @@ fn check_chains(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64
         let is = is.deposits.iter().find(|is| is.id == was.id).unwrap();
         assert!(is.left <= was.left, "seed {seed}: {is:?}");
     }
-    for stock in is.works.iter().flat_map(|work| &work.stocks).chain(&is.pad) {
+    let shelves = stores(after).unwrap_or_default().iter();
+    let shelves = shelves.flat_map(|store| &store.stocks);
+    let works = is.works.iter().flat_map(|work| &work.stocks);
+    for stock in works.chain(&is.pad).chain(shelves) {
         assert!(stock.count <= stock.holds, "seed {seed}: {stock:?}");
+    }
+    check_stores(before, after, events, seed);
+}
+
+/// A broken storehouse is empty, and the events say what was in it. It never harms another.
+fn check_stores(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
+    let placed = || after.buildings.iter().flat_map(|all| &all.placed);
+    for store in stores(after).unwrap_or_default() {
+        let stands = placed().any(|one| one.id == store.building && one.health > 0);
+        let count: u32 = store.stocks.iter().map(|stock| stock.count).sum();
+        assert!(stands || count == 0, "seed {seed}: {store:?}");
+    }
+    for event in events {
+        match &event.kind {
+            EventKind::Stores(StoreEvent::StoreLost {
+                building, goods, ..
+            }) => {
+                let was = stores(before).unwrap().iter();
+                let mut was = was.filter(|was| was.building == *building);
+                let had = was.next().unwrap().stocks[0].count;
+                // A little can come in or be taken in the same step.
+                assert!(goods[0].count <= had + 1, "seed {seed}: {event:?}");
+            }
+            EventKind::Stores(StoreEvent::ExplosionHurtBuilding { other, .. }) => {
+                let mut stores = stores(after).unwrap().iter();
+                assert!(stores.all(|store| store.building != *other), "{event:?}");
+            }
+            _ => {}
+        }
     }
 }
 
@@ -1721,7 +1804,15 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
             EventKind::Power(PowerEvent::PowerBack { .. }) => reached.power_back += 1,
             EventKind::Charges(ref event) => match event {
                 ChargeEvent::ChargeTaken { building: None, .. } => reached.charges_from_pad += 1,
-                ChargeEvent::ChargeTaken { .. } => reached.charges_fetched += 1,
+                ChargeEvent::ChargeTaken {
+                    building: Some(building),
+                    ..
+                } => {
+                    reached.charges_fetched += 1;
+                    let mut stores = stores(before).unwrap_or_default().iter();
+                    let from_store = stores.any(|store| store.building == *building);
+                    reached.charges_from_stores += u32::from(from_store);
+                }
                 ChargeEvent::ChargeUsed { .. } => reached.charges_used += 1,
             },
             EventKind::Waves(ref event) => match event {
@@ -1732,6 +1823,15 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 WaveEvent::EnemyWrecked { crew: Some(_), .. } => reached.wrecked_by_crews += 1,
                 WaveEvent::EnemyWrecked { .. } => reached.wrecked_by_slag += 1,
                 _ => {}
+            },
+            EventKind::Stores(ref event) => match event {
+                StoreEvent::StoreLost { .. } => reached.stores_lost += 1,
+                StoreEvent::StoreExploded { .. } => {}
+                StoreEvent::ExplosionCutBelt { .. } => reached.belts_cut_by_explosions += 1,
+                StoreEvent::ExplosionHurtCrew { health: 0, .. } => {
+                    reached.downed_by_explosions += 1;
+                }
+                _ => reached.hurt_by_explosions += 1,
             },
             EventKind::SlagLanded { size: 4, .. } => reached.huge_pieces += 1,
             EventKind::RunEnded { outcome, .. } => match outcome {
@@ -1752,6 +1852,7 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     let fall_loop = fall_loop_rules();
     // Pairs of seeds, so that both kinds of rules meet both kinds of land.
     let charges_end = RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES + RUNS_WITH_CHARGES;
+    let loads_end = charges_end + RUNS_WITH_LOADS;
     let mut rules = if seed >= charges_end && !against_hive {
         let mut rules = with_waves(with_chains(easier(fall_loop)));
         // Straight from a drill, because a workshop and two belts are seldom ready in time.
@@ -1762,6 +1863,9 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
             goods_each: 1,
             damage_percent: 200,
         });
+        if seed >= loads_end {
+            rules = with_stores(rules);
+        }
         // In half of them crews want the same goods for charges, and leave guns their share.
         if seed.is_multiple_of(2) {
             rules = with_charges(rules);
@@ -1959,7 +2063,8 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
 #[test]
 fn random_orders_never_break_a_run() {
     let mut reached = Reached::default();
-    for seed in 0..RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES + RUNS_WITH_CHARGES + RUNS_WITH_LOADS {
+    let runs = RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES + RUNS_WITH_CHARGES + RUNS_WITH_LOADS;
+    for seed in 0..runs + RUNS_WITH_STORES {
         play(seed, false, &mut reached);
     }
     println!("{reached:?}");
@@ -2031,6 +2136,11 @@ fn random_orders_never_break_a_run() {
             && reached.guns_moved > 0
             && reached.guns_loaded > 0
             && reached.guns_not_loaded > 0
+            && reached.charges_from_stores > 0
+            && reached.stores_lost > 0
+            && reached.downed_by_explosions > 0
+            && reached.belts_cut_by_explosions > 0
+            && reached.hurt_by_explosions > 0
             && reached.shots > 0
             && reached.buildings_hit > 0
             && reached.charges_from_pad > 0

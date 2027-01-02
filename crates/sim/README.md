@@ -24,6 +24,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `paths/` | Which steps the land allows, and the shortest way over it. Belts use it, and crews when `walk_around` is true in `crews.json` |
 | `production/` | What buildings make and belts carry, worked out from change to change. `chains/` uses it |
 | `chains/` | Goods, drills, workshops, and the belts between them. New goods, drills and workshops are just entries in `chains.json` |
+| `stores/` | Storehouses: who takes goods from them, and what happens when one is broken. Off for now. The goods themselves are in `chains/stores.rs` |
 | `power/` | Generators, and what shields lose while there is too little power |
 | `blueprints/` | Placing a group of buildings and belts with one order. Off for now |
 | `settled/` | A region that was won, once an administrator runs it. Off for now, and nothing uses it until there is a second region |
@@ -109,6 +110,7 @@ time target/release/examples/background calculated 96
 - After each fall the administrator mends one belt at a time, the one cut nearest to the pad first, as long as that fall's metal lasts. If it runs out, the cuts that are left wait for the next fall. So do belts that were already cut when the region was settled.
 - `Settled::save` and `Settled::load` work like those of a run: the rules are in the save, the land is made again from the seed, and a save that makes no sense is refused. It is a text of its own, which `Sim::load` refuses.
 - As a fall begins, all mending stops, also a repair due on that very step. Then goods leave the pad, up to a limit.
+- What lies in a storehouse stays there. Goods are sent only from the pad.
 - `set_priority` says what the administrator cares about most, from the next fall on. **Supply** sends more goods and has less metal for mending. **Grow** sends fewer and uses up some of what is left on the pad, for points towards the next level of the colony. **Fortify** saves metal that a fall did not need, for a bad one. It is what a region starts with. Metal that was saved stays when the priority changes.
 - A drill in a settled region never stops. Once its deposit is empty it goes on at a quarter of its speed, and `drills_on_empty` names it, so that a screen can say why less is coming. In a region that is still being fought over, an empty deposit stays empty.
 - A region cannot send more than its lines make. If they make less than the limit, supply gains nothing, and a screen should say so.

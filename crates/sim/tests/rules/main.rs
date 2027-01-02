@@ -35,6 +35,7 @@ mod settled;
 mod shapes;
 mod shields;
 mod stages;
+mod stores;
 mod trucks;
 mod upgrades;
 mod walls;

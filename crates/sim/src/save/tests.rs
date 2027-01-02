@@ -921,6 +921,37 @@ fn impossible_charges_are_refused() {
     }));
 }
 
+#[test]
+fn impossible_storehouses_are_refused() {
+    let good = save_when(|sim| {
+        let stores = sim.store_views().into_iter().flatten();
+        let mut stocks = stores.flat_map(|store| store.stocks);
+        stocks.any(|stock| stock.count > 0)
+    });
+    assert!(load(&with_header(&good.to_string(), BUILD)).is_ok());
+    assert!(is_refused(&good, |save| save["stores"]["rules"] = Value::Null));
+    let stores = |save: &mut Value, change: &dyn Fn(&mut Vec<Value>)| {
+        let state = &mut save["chains"]["state"]["stores"];
+        change(state.as_array_mut().unwrap());
+    };
+    // One that is missing, one too many, and one that is the workshop.
+    assert!(is_refused(&good, |save| stores(save, &|all| {
+        all.pop();
+    })));
+    assert!(is_refused(&good, |save| stores(save, &|all| {
+        all.push(all[0].clone());
+    })));
+    assert!(is_refused(&good, |save| stores(save, &|all| {
+        all[0]["building"] = 2.into();
+    })));
+    // The goods of another building.
+    for flow in 0..3 {
+        assert!(is_refused(&good, |save| stores(save, &|all| {
+            all[0]["flow"] = flow.into();
+        })));
+    }
+}
+
 /// What a save says of the audit must fit the moment it was made.
 #[test]
 fn a_question_that_does_not_fit_the_moment_is_refused() {

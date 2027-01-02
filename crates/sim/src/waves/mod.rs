@@ -107,7 +107,8 @@ enum Sight {
 pub(crate) enum By {
     Crew(u32),
     Slag(u32),
-    Gun(u32),
+    /// A gun, or a storehouse that blew up.
+    Building(u32),
 }
 
 /// A wave of this run, whether or not it has started.
@@ -480,7 +481,7 @@ impl Sim {
 
     /// Calm began without these crews being down, so what it does for those that are comes now.
     /// After every enemy has hit, or a crew that comes back could be hit again at once.
-    fn care_for_downed(&mut self, stood: &[bool]) {
+    pub(crate) fn care_for_downed(&mut self, stood: &[bool]) {
         self.rescue_if_stuck();
         for (index, _) in stood.iter().enumerate().filter(|(_, stood)| **stood) {
             self.ask_for_treatment(index);
@@ -687,7 +688,7 @@ impl Sim {
         enemy.expect("the enemy was just there")
     }
 
-    fn enemies_at(&self) -> Vec<(u32, Point)> {
+    pub(crate) fn enemies_at(&self) -> Vec<(u32, Point)> {
         let route = self.wave_route();
         let enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
         enemies.map(|enemy| (enemy.id, enemy.at(route))).collect()
@@ -825,7 +826,7 @@ impl Sim {
         let (crew, zone, building) = match by {
             By::Crew(crew) => (Some(crew), None, None),
             By::Slag(zone) => (None, Some(zone), None),
-            By::Gun(building) => (None, None, Some(building)),
+            By::Building(building) => (None, None, Some(building)),
         };
         if shown {
             self.tell_of_wave(WaveEvent::EnemyHurt {
