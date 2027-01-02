@@ -1691,7 +1691,7 @@ fn check_trucks(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64
     for (index, truck) in is.placed.iter().enumerate() {
         match truck.driver {
             Some(driver) => {
-                let driver = &after.crews[driver as usize - 1];
+                let driver = after.crews.iter().find(|crew| crew.id == driver).unwrap();
                 assert_eq!((truck.x, truck.y), (driver.x, driver.y), "seed {seed}");
                 assert!(driver.health > 0 && truck.health > 0, "seed {seed}");
             }
@@ -2242,6 +2242,12 @@ fn check_charges(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u6
     let carried = |now: &Snapshot| now.charges.as_ref().map(|all| all.crews.clone());
     let mut crews = carried(before);
     for event in events {
+        // It takes its charge along, or hands it back.
+        if let EventKind::Supplies(SupplyEvent::ReliefLeft { crew, .. }) = event.kind
+            && let Some(crews) = &mut crews
+        {
+            crews.retain(|other| *other != crew);
+        }
         let EventKind::Charges(event) = &event.kind else {
             continue;
         };

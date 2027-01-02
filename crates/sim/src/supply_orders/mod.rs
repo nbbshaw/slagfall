@@ -251,13 +251,8 @@ impl Sim {
             return;
         }
         self.warn_of_leaving();
-        let mut has_left = false;
         for crew in self.relief_with(|stage| stage == ReliefStage::GoesHome) {
-            has_left |= self.leaves_if_it_can(crew);
-        }
-        if has_left {
-            // It may have been the last one that was up.
-            self.rescue_if_stuck();
+            self.leaves_if_it_can(crew);
         }
     }
 

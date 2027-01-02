@@ -316,13 +316,13 @@ static func sound_for(event: Dictionary) -> String:
 		"mine_set_off":
 			return "charge_used"
 		"supply_order_filled":
-			return "building_removed"  # Something leaves the outpost, and something comes back for it.
+			return "rations_delivered"  # Supplies come in, as with food.
 		"relief_leaves_soon":
-			return "food_runs_out"  # Both warn of what the next calm takes away.
+			return "truck_taken"  # A truck starts up to fetch it.
 		"relief_goes_home":
 			return "crew_ordered"  # It answers as if it had been sent.
 		"relief_left":
-			return "truck_left"  # Stand-ins for now, until relief crews have sounds of their own.
+			return "carrying_started" if event.down else "truck_left"  # Stand-ins, until relief crews have sounds of their own.
 		"person_joined", "level_bought", "relief_arrived":
 			return "crew_hired"
 		"hive_grows_nothing":
