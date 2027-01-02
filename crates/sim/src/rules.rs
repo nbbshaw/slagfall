@@ -331,6 +331,7 @@ impl Rules {
                 "power",
                 (self.power.as_ref()).map_or(Ok(()), |all| all.check(self.building_names())),
             ),
+            ("salvage", self.check_vents()),
             ("roads", self.check_roads()),
             ("trucks", self.check_trucks()),
             (
@@ -438,6 +439,20 @@ impl Rules {
             return Err("roads need walk_around in crews.json to be true".into());
         }
         roads.check()
+    }
+
+    fn check_vents(&self) -> Result<(), String> {
+        let Some(vents) = &self.salvage.vents else {
+            return Ok(());
+        };
+        // How far out they are only matters if crews go round obstacles and bring home what they find.
+        if !self.crews.walk_around {
+            return Err("the vents need walk_around in crews.json to be true".into());
+        }
+        match &self.carry {
+            Some(carry) if carry.from_fall <= vents.from_fall => Ok(()),
+            _ => Err("the vents need carrying to start by the fall that opens one".into()),
+        }
     }
 
     fn check_trucks(&self) -> Result<(), String> {

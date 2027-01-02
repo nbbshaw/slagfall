@@ -473,7 +473,19 @@ fn rules_that_make_no_sense_are_refused() {
         ("Climber: it must ignore the wall", &|rules| {
             kinds_of(rules).climber.as_mut().unwrap().ignores.clear();
         }),
-    ] as [(&str, &dyn Fn(&mut Rules)); 10]
+        ("Roofback: roof reach", &|rules| {
+            let roofback = kinds_of(rules).roofback.as_mut().unwrap();
+            roofback.roof.as_mut().unwrap().reach = 0;
+        }),
+        ("Roofback: gun_damage_percent", &|rules| {
+            let roofback = kinds_of(rules).roofback.as_mut().unwrap();
+            roofback.roof.as_mut().unwrap().gun_damage_percent = 101;
+        }),
+        ("Roofback: roof keeps_apart", &|rules| {
+            let roofback = kinds_of(rules).roofback.as_mut().unwrap();
+            roofback.roof.as_mut().unwrap().keeps_apart = 505;
+        }),
+    ] as [(&str, &dyn Fn(&mut Rules)); 13]
     {
         let why = refused(change);
         assert!(

@@ -23,9 +23,13 @@ pub(super) fn rules_with_climbers() -> Rules {
 
 /// The calm of the first wave with climbers, with a wall on the side where it comes.
 pub(super) fn calm_behind_a_wall(rules: Rules) -> (Sim, u32) {
+    calm_of_fall_behind_a_wall(5, rules)
+}
+
+fn calm_of_fall_behind_a_wall(fall: u32, rules: Rules) -> (Sim, u32) {
     let mut sim = sim_with(1, rules);
     give(&mut sim, Order::Gather { crew: 1, pile: 1 });
-    until(&mut sim, |now| (now.fall, now.phase) == (5, Phase::Calm));
+    until(&mut sim, |now| (now.fall, now.phase) == (fall, Phase::Calm));
     let (pad, route) = (sim.snapshot().pad, waves(&sim).here.unwrap().route);
     let from = &route[route.len() - 2];
     let angle = f64::from(from.y - pad.y).atan2(f64::from(from.x - pad.x));
@@ -151,6 +155,38 @@ fn a_climber_goes_on_at_once_when_the_wall_falls_under_it() {
     assert_ne!((before.x, before.y), (after.x, after.y));
 }
 
+/// A roof holds its steps down to less than what it looks ahead for a wall.
+#[test]
+fn a_climber_behind_a_roof_climbs_a_wall_once() {
+    let mut rules = rules_with_climbers();
+    let with_roofs = only(EnemyKind::Roofback, |_| {}).enemies.unwrap();
+    let kinds = rules.enemies.as_mut().unwrap();
+    kinds.roofback = with_roofs.roofback;
+    kinds.points_percent = 60;
+    // The roof stops at the wall, and is still over them after their second on top.
+    kinds.roofback.as_mut().unwrap().numbers.health = 10_000;
+    rules.walls.as_mut().unwrap().distance = 2_048;
+    // Each wave before this one is beaten at the pad.
+    rules.pad.health = 10_000;
+    let wave = rules.waves.as_mut().unwrap();
+    (wave.first_count, wave.extra_count) = (3, 3);
+    (wave.idle_crews_defend, wave.crew_hits_for_per_second) = (true, 1_000);
+    // The first wave that mixes kinds.
+    let (mut sim, _) = calm_of_fall_behind_a_wall(9, rules);
+    let (mut told, mut under_a_roof) = (Vec::new(), 0);
+    while sim.snapshot().phase == Phase::Calm {
+        let events = sim.advance();
+        let now = climbers(&sim);
+        for (_, id, _) in climbs(&events) {
+            told.push(id);
+            under_a_roof += u32::from(now.iter().any(|one| one.id == id && one.covered));
+        }
+    }
+    let once: BTreeSet<u32> = told.iter().copied().collect();
+    assert_eq!(once.len(), told.len(), "{told:?}");
+    assert!(under_a_roof > 0, "{told:?}");
+}
+
 /// A wall doesn't protect a guard rig from it, and the rig holds it on top.
 #[test]
 fn a_guard_rig_behind_the_wall_holds_a_climber_on_top() {
@@ -159,25 +195,44 @@ fn a_guard_rig_behind_the_wall_holds_a_climber_on_top() {
     let fighters = rules.fighters.as_mut().unwrap();
     (fighters.damage_per_second, fighters.goes_home_under) = (0, 0);
     fighters.health = 10_000;
+    // So that it gets there while a climber stands on top.
+    fighters.speed_per_second = 10_000;
     let (mut sim, side) = calm_behind_a_wall(rules);
     let (pad, wall) = (sim.snapshot().pad, wall(&sim, side));
-    // Just inside the wall.
-    let inside = |pad: i32, wall: i32| pad + (wall - pad) * 9 / 10;
-    let order = FighterOrder::SendFighters {
-        fighters: vec![1],
-        x: inside(pad.x, wall.x),
-        y: inside(pad.y, wall.y),
+    let send = |sim: &mut Sim, tenths: i32| {
+        let order = FighterOrder::SendFighters {
+            fighters: vec![1],
+            x: pad.x + (wall.x - pad.x) * tenths / 10,
+            y: pad.y + (wall.y - pad.y) * tenths / 10,
+        };
+        give(sim, Order::Fighters(order));
     };
-    give(&mut sim, Order::Fighters(order));
-    let events = run(&mut sim, 400);
-    let pair: Vec<u32> = climbers(&sim).iter().map(|one| one.id).collect();
-    assert_eq!(pair.len(), 2);
-    assert!(climbers(&sim).iter().all(|one| !one.at_pad));
+    until_on_the_wall(&mut sim);
+    let on_top = climbers(&sim)[0].id;
+    let stands = |sim: &Sim| {
+        let all = climbers(sim);
+        all.iter().find(|one| one.id == on_top).unwrap().on_wall == Some(side)
+    };
+    // Just inside the wall.
+    send(&mut sim, 9);
+    let mut events = Vec::new();
+    for _ in 0..10 * CLIMB {
+        events.extend(sim.advance());
+        assert!(stands(&sim));
+    }
     let hits = |event: &Event| match &event.kind {
-        EventKind::Fighters(FighterEvent::EnemyHitFighter { enemy, .. }) => pair.contains(enemy),
+        EventKind::Fighters(FighterEvent::EnemyHitFighter { enemy, .. }) => *enemy == on_top,
         _ => false,
     };
     assert!(events.iter().any(hits));
+    // Its time on top stood still, and goes on once the rig is away.
+    send(&mut sim, 0);
+    let mut left = 0;
+    while stands(&sim) {
+        sim.advance();
+        left += 1;
+    }
+    assert!((2..=CLIMB).contains(&left), "{left} steps");
 }
 
 #[test]

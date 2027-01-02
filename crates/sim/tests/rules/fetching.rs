@@ -13,7 +13,7 @@ fn one_down(people: bool, usual: u32) -> Sim {
     one_down_with(people, usual, |_| {})
 }
 
-fn one_down_with(people: bool, usual: u32, edit: impl FnOnce(&mut Rules)) -> Sim {
+pub(super) fn one_down_with(people: bool, usual: u32, edit: impl FnOnce(&mut Rules)) -> Sim {
     let mut rules = rules_with_small_slag(1);
     rules.crews.speed_per_second = SPEED;
     rules.crews.damage_per_size = 100;

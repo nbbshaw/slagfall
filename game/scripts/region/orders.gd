@@ -31,6 +31,9 @@ const FOR_SEVERAL: Array[String] = ["move_crew", "shelter_crew", "gather", "repa
 		"repair_building", "repair_belt", "repair_road", "repair_truck", "repair_mender",
 		"set_up_building", "raise_wall", "break_site", "break_nest", "break_pods", "build_memorial", "fetch_charge"]
 
+## With fewer seconds of the warning left than this, no crew is called out of the shelter.
+const TIME_TO_REPAIR := 10
+
 var choice := Choice.NOTHING
 ## The chosen crew or shield, or 0.
 var chosen := 0
@@ -431,11 +434,15 @@ func _why_none_free() -> String:
 
 ## Gives an order to the free crew closest to where it is needed, and says which one goes. Then
 ## nothing stays chosen, so that the next tap does not move the shield. A repair also calls crews out
-## of the shelter in a warning, because it helps most before the slag lands.
+## of the shelter in a warning, because it helps most before the slag lands. In the last seconds
+## they would only stand outside as it does.
 func _send_free_crew(command: Dictionary, to: Dictionary) -> void:
 	if to.is_empty():
 		return
-	var free := _free_crews(["calm", "salvage", "warning"])
+	var phases: Array[String] = ["calm", "salvage"]
+	if _snapshot.phase_ends_at_step - _snapshot.step >= TIME_TO_REPAIR * steps_per_second:
+		phases.append("warning")
+	var free := _free_crews(phases)
 	if free.is_empty():
 		notice_wanted.emit(_why_none_free())
 		return

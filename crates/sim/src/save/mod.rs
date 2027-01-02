@@ -562,6 +562,7 @@ impl Sim {
         let home = sim.home_ways.as_ref().map(HomeWays::on_foot);
         sim.to_scout = scouting::ground_to_scout(home);
         sim.find_ways_home();
+        sim.check_saved_vents().map_err(LoadError::Damaged)?;
         sim.find_saved_routes().map_err(LoadError::Damaged)?;
         sim.find_saved_drives().map_err(LoadError::Damaged)?;
         sim.find_wave_routes();

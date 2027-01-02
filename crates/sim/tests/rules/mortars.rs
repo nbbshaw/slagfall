@@ -8,8 +8,8 @@ use super::stores::{STORE, store_rules, with_stores};
 use super::waves::{on_show, until, waves, with_fog_of_war};
 use super::*;
 use slagfall_sim::{
-    ChainEvent, EnemyKind, EnemyKindsRules, GunEvent, Land, MortarEvent, MortarRules, MortarView,
-    WallOrder, WaveEvent,
+    ChainEvent, EnemyKind, EnemyKindsRules, GunEvent, Land, LobberRules, LobberView, MortarEvent,
+    MortarRules, MortarView, WallOrder, WaveEvent,
 };
 
 fn shipped() -> MortarRules {
@@ -23,7 +23,7 @@ fn shipped() -> MortarRules {
 }
 
 /// The shipped mortar, but cheap, and no gun, and crews that are anywhere at once and rich.
-fn rules_with_mortars() -> Rules {
+pub(super) fn rules_with_mortars() -> Rules {
     let mut rules = rules_with_powder();
     rules.guns = None;
     rules.mortars = Some(shipped());
@@ -241,6 +241,62 @@ fn it_aims_at_a_faster_kind_by_that_ones_own_speed() {
         }
     }
     assert!(in_the_middle > 0);
+}
+
+#[test]
+fn it_knows_that_machines_under_a_roof_walk_slower() {
+    let mut rules = rules_with_mortars();
+    let on = content("enemies").replace("\"on\": false,", "");
+    let mut kinds: EnemyKindsRules = serde_json::from_str(&on).unwrap();
+    (kinds.climber, kinds.lobber) = (None, None);
+    // No slag hits the mortar while they come, and nobody else breaks it.
+    let wave = rules.waves.as_mut().unwrap();
+    (wave.through_a_fall_every, wave.gap_seconds) = (0, 3);
+    let marcher = &mut wave.marcher;
+    marcher.building_damage_per_second = 0;
+    let roofback = kinds.roofback.as_mut().unwrap();
+    roofback.numbers.building_damage_per_second = 0;
+    // So far behind it that only a shell between the two hits both.
+    roofback.roof.as_mut().unwrap().keeps_apart = 500;
+    // The first wave is all marchers, and the mortar has to be done with it.
+    marcher.health = 1;
+    rules.enemies = Some(kinds);
+    let mut sim = calm_with_line(rules);
+    let at = beside_the_way(&sim, 100, -1500.0);
+    let id = mortar_on_a_belt(&mut sim, at);
+    until(&mut sim, |now| {
+        let enemies = &now.waves.as_ref().unwrap().enemies;
+        enemies.iter().any(|one| one.covered)
+    });
+    let mut covered = 0;
+    while !wave_is_over(&sim.snapshot()) {
+        let before = waves(&sim).enemies;
+        let events = sim.advance();
+        for (_, said) in told(&events) {
+            let MortarEvent::ShellLanded { x, y, .. } = said else {
+                continue;
+            };
+            let hits = events.iter().filter_map(|event| match event.kind {
+                EventKind::Waves(WaveEvent::EnemyHurt {
+                    building,
+                    enemy,
+                    x: enemy_x,
+                    y: enemy_y,
+                    ..
+                }) if building == Some(id) => Some((enemy, away((x, y), (enemy_x, enemy_y)))),
+                _ => None,
+            });
+            let hits: Vec<(u32, f64)> = hits.collect();
+            // Right on one of them, or halfway between two.
+            let is_pair = |a: f64| hits.iter().filter(|(_, b)| (a - b).abs() < 2.0).count() > 1;
+            let is_aimed = |far: f64| far == 0.0 || is_pair(far);
+            for (enemy, far) in &hits {
+                let enemy = before.iter().find(|one| one.id == *enemy).unwrap();
+                covered += u32::from(enemy.covered && !enemy.at_pad && is_aimed(*far));
+            }
+        }
+    }
+    assert!(covered > 0);
 }
 
 #[test]
@@ -638,4 +694,68 @@ fn what_it_needs_is_named_in_the_error() {
             "{error}"
         );
     }
+}
+
+/// Of the shells shot while every lobber stood to throw, or while every one walked away: how many
+/// there were, and how many landed right on one.
+fn shells_on_lobbers(shells: u32, is_so: fn(&LobberView) -> bool) -> (u32, u32) {
+    let mut rules = rules_with_mortars();
+    let on = content("enemies").replace("\"on\": false,", "");
+    let mut kinds: EnemyKindsRules = serde_json::from_str(&on).unwrap();
+    (kinds.roofback, kinds.climber) = (None, None);
+    kinds.points_percent = 100;
+    // The mortar has to be done with the marchers, but not with these.
+    kinds.lobber.as_mut().unwrap().numbers.health = 1_000;
+    rules.waves.as_mut().unwrap().marcher.health = 1;
+    rules.enemies = Some(kinds);
+    let on = content("lobbers").replacen("\"on\": false,", "", 1);
+    let mut lobbers: LobberRules = serde_json::from_str(&on).unwrap();
+    (lobbers.shells, lobbers.throws_every_seconds) = (shells, 1);
+    rules.lobbers = Some(lobbers);
+    // It stands beyond the pad, has to outlast the falls and needs powder until they leave.
+    mortars(&mut rules).reach = 6_000;
+    mortars(&mut rules).building.health = 10_000;
+    mortars(&mut rules).goods_each = 1;
+    let mut sim = calm_with_line(rules);
+    let at = beside_the_way(&sim, 100, -1500.0);
+    mortar_on_a_belt(&mut sim, at);
+    until(&mut sim, |now| {
+        let here = &now.waves.as_ref().unwrap().here;
+        let mut kinds = here.iter().flat_map(|wave| &wave.kinds);
+        kinds.any(|one| one.kind == EnemyKind::Lobber)
+    });
+    let (mut lands_at, mut shot, mut right) = (None, 0, 0);
+    while !wave_is_over(&sim.snapshot()) {
+        let events = sim.advance();
+        let now = sim.snapshot();
+        let (enemies, lobbers) = (now.waves.unwrap().enemies, now.lobbers.unwrap().all);
+        for (step, said) in told(&events) {
+            match said {
+                MortarEvent::MortarFired { lands_at_step, .. } if lobbers.iter().all(is_so) => {
+                    shot += 1;
+                    lands_at = Some(lands_at_step);
+                }
+                MortarEvent::ShellLanded { x, y, .. } if lands_at == Some(step) => {
+                    right += u32::from(enemies.iter().any(|one| (one.x, one.y) == (x, y)));
+                }
+                _ => {}
+            }
+        }
+    }
+    (shot, right)
+}
+
+#[test]
+fn it_aims_at_a_lobber_where_it_stands_to_throw() {
+    let (shot, right) = shells_on_lobbers(100, |lobber| lobber.stands);
+    assert!(shot > 0);
+    assert_eq!(right, shot);
+}
+
+#[test]
+fn it_aims_at_a_lobber_that_walks_away_where_it_will_be() {
+    let (shot, right) = shells_on_lobbers(1, |lobber| lobber.shells == 0);
+    assert!(shot > 0);
+    // None was shot at one that had left before the shell came down.
+    assert_eq!(right, shot);
 }

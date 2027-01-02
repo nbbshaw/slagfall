@@ -143,6 +143,11 @@ impl Sim {
             .is_some_and(|lobber| lobber.shells == 0 || self.is_in_throwing_reach(at))
     }
 
+    /// Whether this is a lobber that has no shells left.
+    pub(crate) fn walks_away(&self, enemy: u32) -> bool {
+        self.lobber(enemy).is_some_and(|lobber| lobber.shells == 0)
+    }
+
     fn lobber_ids(&self) -> Vec<u32> {
         let all = self.lobbers.iter().flat_map(|lobbers| &lobbers.all);
         all.map(|lobber| lobber.enemy).collect()
@@ -151,7 +156,7 @@ impl Sim {
     /// Those without shells walk back the way they came. Nothing holds them up, because they can't hit it.
     pub(crate) fn lobbers_walk_away(&mut self) {
         for enemy in self.lobber_ids() {
-            if self.lobber(enemy).is_none_or(|lobber| lobber.shells > 0) {
+            if !self.walks_away(enemy) {
                 continue;
             }
             if let Some(Point { x, y }) = self.enemy_walks_back(enemy) {

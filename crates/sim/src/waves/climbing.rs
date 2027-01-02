@@ -106,7 +106,9 @@ mod tests {
         replay
             .watch(|sim, _| {
                 let step = sim.clock.step;
-                for enemy in sim.waves.iter().flat_map(|waves| &waves.enemies) {
+                let later = sim.enemies_after(AHEAD);
+                let enemies = sim.waves.iter().flat_map(|waves| &waves.enemies);
+                for (enemy, later) in enemies.zip(later) {
                     if enemy.kind != EnemyKind::Climber {
                         continue;
                     }
@@ -115,7 +117,7 @@ mod tests {
                         assert_eq!(enemy.at(sim.wave_route()), *place, "{now:?}");
                         on_wall += u32::from(enemy.on_wall_steps > 0);
                     }
-                    awaited.push((step + AHEAD, enemy.id, sim.enemy_after(enemy, AHEAD)));
+                    awaited.push((step + AHEAD, enemy.id, later.at(sim.wave_route())));
                 }
             })
             .unwrap();

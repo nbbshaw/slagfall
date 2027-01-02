@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::halved;
 use super::messages::{EnemyCount, EnemyKind, EnemyKindView, EnemyTarget, WaveTiming};
+use super::roofs::RoofRules;
 use super::rules::{EnemyRules, WaveRules};
 use crate::random::Random;
 use crate::rules::{if_on, in_range};
@@ -59,6 +60,9 @@ pub struct EnemyKindRules {
     /// it, a kind that ignores walls passes them as if they were not there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub climb_seconds: Option<u32>,
+    /// What it does for those near it, if it has a roof.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roof: Option<RoofRules>,
     pub numbers: EnemyRules,
 }
 
@@ -109,6 +113,9 @@ impl EnemyKindsRules {
                 if !rules.ignores.contains(&EnemyTarget::Wall) {
                     return Err(named("it must ignore the wall that it climbs".into()));
                 }
+            }
+            if let Some(roof) = &rules.roof {
+                roof.check().map_err(named)?;
             }
             rules.numbers.check().map_err(named)?;
         }
@@ -182,6 +189,7 @@ impl EnemyKindsRules {
             kind,
             ignores: rules.ignores.clone(),
             climb_seconds: rules.climb_seconds,
+            roof: rules.roof.clone(),
             max_health: rules.numbers.health,
             speed_per_second: rules.numbers.speed_per_second,
             reach: rules.numbers.reach,

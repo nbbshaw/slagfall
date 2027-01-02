@@ -3,7 +3,7 @@
 use super::climber::{
     calm_behind_a_wall, climbers, climbs, rules_with_climbers, until_on_the_wall,
 };
-use super::enemy_kinds::kinds_of;
+use super::enemy_kinds::{kinds_of, only};
 use super::fighters::{fighter, fighters, on_the_way, rules_with_fighters, send, with_metal};
 use super::lobbers::{
     lobber, lobbers, rich_calm, rules_with_lobbers, told as told_of_lobbers, until_it_stands,
@@ -13,8 +13,8 @@ use super::ways::SEED;
 use super::weather::rules_with_gale;
 use super::*;
 use slagfall_sim::{
-    Corner, FighterEvent, FighterOrder, Land, LobberEvent, RamEvent, RamOrder, RoughRules,
-    WaveEvent, ZoneView,
+    Corner, EnemyKind, FighterEvent, FighterOrder, Land, LobberEvent, RamEvent, RamOrder,
+    RoughRules, WaveEvent, ZoneView,
 };
 
 /// Numbers of their own, so that tuning the game never changes what tests expect.
@@ -231,6 +231,56 @@ fn it_shoves_a_climber_off_the_wall() {
         }
     }
     assert_eq!((climbs_again, steps), (1, 8 * STEPS_PER_SECOND));
+}
+
+#[test]
+fn a_roof_that_dropped_stays_down_when_a_ram_shoves_it_off_the_pad() {
+    let mut rules = only(EnemyKind::Roofback, |_| {});
+    let with_rams = rules_with_rams();
+    (rules.fighters, rules.rams) = (with_rams.fighters, with_rams.rams);
+    let rams = rules.rams.as_mut().unwrap();
+    (rams.metal_cost, rams.damage, rams.health) = (1, 0, 10_000);
+    let mut sim = with_metal(rules);
+    until(&mut sim, |now| (now.fall, now.phase) == (7, Phase::Calm));
+    buy(&mut sim);
+    let find = |sim: &Sim| {
+        let mut all = waves(sim).enemies.into_iter();
+        all.find(|one| one.kind == EnemyKind::Roofback)
+    };
+    until(&mut sim, |now| {
+        let enemies = &now.waves.as_ref().unwrap().enemies;
+        enemies.iter().any(|one| one.roof_dropped)
+    });
+    let roof = find(&sim).unwrap();
+    assert!(roof.at_pad);
+    let ram = sim.snapshot().rams.unwrap().all[0].fighter;
+    send(&mut sim, &[ram], roof.x, roof.y);
+    let (mut off_the_pad, mut comes_back, mut dropped) = (0, 0, 0);
+    while let Some(roof) = find(&sim)
+        && comes_back < 2
+    {
+        for event in sim.advance() {
+            match event.kind {
+                EventKind::Waves(WaveEvent::RoofDropped { .. }) => dropped += 1,
+                EventKind::Waves(WaveEvent::EnemyReachedPad { enemy, .. }) => {
+                    comes_back += u32::from(enemy == roof.id);
+                }
+                _ => {}
+            }
+        }
+        let now = waves(&sim).enemies;
+        assert!(now.iter().all(|one| !one.covered));
+        if let Some(roof) = find(&sim) {
+            assert!(roof.roof_dropped);
+            if !roof.at_pad && off_the_pad == 0 {
+                let (loaded, _) = Sim::load(&sim.save("run", Land::Flat)).unwrap();
+                assert_eq!(loaded.snapshot(), sim.snapshot());
+            }
+            off_the_pad += u32::from(!roof.at_pad);
+        }
+    }
+    assert!(off_the_pad > 10, "{off_the_pad}");
+    assert_eq!((comes_back, dropped), (2, 0));
 }
 
 /// What a part says it does is true of a guard rig only.

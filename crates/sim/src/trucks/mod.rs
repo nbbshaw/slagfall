@@ -130,7 +130,12 @@ impl Sim {
         if self.salvage.metal < metal {
             return Err(RefusedReason::NotEnoughMetal);
         }
+        let rare_metal = rules.rare_metal_cost;
+        if self.salvage.rare_metal < rare_metal {
+            return Err(RefusedReason::NotEnoughRareMetal);
+        }
         self.salvage.metal -= metal;
+        self.salvage.rare_metal -= rare_metal;
         let at = self.pad.at;
         trucks.placed.push(Truck {
             id,
@@ -144,6 +149,7 @@ impl Sim {
             x,
             y,
             metal,
+            rare_metal,
         });
         Ok(())
     }
@@ -374,6 +380,7 @@ impl Sim {
         };
         Some(TrucksView {
             truck_metal_cost: trucks.next_cost(rules),
+            truck_rare_metal_cost: rules.rare_metal_cost,
             road_speed_percent: rules.road_speed_percent,
             open_speed_percent: rules.open_speed_percent,
             damage_per_size: rules.damage_per_size,
@@ -402,7 +409,7 @@ impl Sim {
         let (Some(trucks), Some(rules)) = (&self.trucks, &self.rules.trucks) else {
             return Ok(());
         };
-        // Far more than anyone can build, and few enough that the next price cannot overflow.
+        // Far more than anyone can build at the price in `trucks.json`, and few enough that the next price cannot overflow.
         ensure(trucks.placed.len() <= 10_000, "the number of trucks")?;
         for (index, truck) in trucks.placed.iter().enumerate() {
             let drives = |driver: u32| {

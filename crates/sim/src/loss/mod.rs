@@ -84,11 +84,13 @@ impl Sim {
             && (self.hurt_worst(crew)).is_some_and(|(_, fall)| fall < self.clock.fall)
     }
 
-    /// Whether the crew could lose somebody in the next fall if it is left where it is.
+    /// Whether the crew could lose somebody in the next fall if it is left where it is. One that
+    /// gets first aid is up by then.
     pub(crate) fn is_in_danger(&self, crew: u32) -> bool {
         let another_fall = self.clock.fall < self.last_fall();
         self.can_lose_someone(crew) && self.clock.phase != Phase::Salvage
             || another_fall
+                && self.gets_first_aid() != Some(crew)
                 && self.hurt_worst(crew).is_some()
                 && !self.is_home(crew)
                 && self.people_in(crew) > 1

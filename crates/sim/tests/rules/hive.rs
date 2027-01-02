@@ -58,7 +58,7 @@ pub(super) fn hive_rules() -> HiveRules {
 }
 
 /// Slag hurts nobody and nothing but nests.
-fn rules_with_hive() -> Rules {
+pub(super) fn rules_with_hive() -> Rules {
     let mut rules = rules();
     rules.hive = Some(hive_rules());
     rules.falls.blast_radius_per_size = 0;

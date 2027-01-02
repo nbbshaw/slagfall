@@ -1,7 +1,7 @@
 {
   "on": false,
   "stops_within": 2560,
-  "shells": 8,
+  "shells": 12,
   "throws_every_seconds": 4,
   "flight_seconds": 2,
   "damage": 8,

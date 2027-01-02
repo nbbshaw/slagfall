@@ -197,10 +197,23 @@ impl Sim {
         Some(self.steps_for(index, length, start))
     }
 
+    /// A vent is gone as the salvage ends, so nobody sets out for it by itself without time to
+    /// get there and work for a second. Any other pile waits.
+    fn is_open_for(&self, index: usize, pile: u32, at: Point) -> bool {
+        if !self.is_vent(pile) {
+            return true;
+        }
+        let now = self.clock.step;
+        let there = self.steps_to_walk(index, self.crews[index].at, at, now);
+        there.is_some_and(|there| {
+            now.saturating_add(there).saturating_add(STEPS_PER_SECOND) < self.clock.phase_ends
+        })
+    }
+
     /// Whether a crew at the pad can walk to a pile, work there for a second and be back before
     /// something is lost by being away. Crews never set out by themselves during a fall.
-    fn has_time_for(&self, index: usize, pile: Point) -> bool {
-        if self.clock.phase == Phase::Fall {
+    fn has_time_for(&self, index: usize, id: u32, pile: Point) -> bool {
+        if self.clock.phase == Phase::Fall || !self.is_open_for(index, id, pile) {
             return false;
         }
         if !self.must_be_home() {
@@ -216,8 +229,8 @@ impl Sim {
 
     /// The same for a crew that is somewhere else. In calm it has all the time it wants, because
     /// the player sees when it must leave.
-    fn can_work_and_be_back(&self, index: usize, pile: Point) -> bool {
-        if self.clock.phase == Phase::Fall {
+    fn can_work_and_be_back(&self, index: usize, id: u32, pile: Point) -> bool {
+        if self.clock.phase == Phase::Fall || !self.is_open_for(index, id, pile) {
             return false;
         }
         let left = self.clock.phase_ends - self.clock.step;
@@ -239,7 +252,8 @@ impl Sim {
     pub(crate) fn pile_to_return_to(&self, index: usize, pile: u32) -> Option<(u32, Point)> {
         let mut piles = self.salvage.piles.iter();
         let at = piles.find(|other| other.id == pile)?.at;
-        self.can_work_and_be_back(index, at).then_some((pile, at))
+        self.can_work_and_be_back(index, pile, at)
+            .then_some((pile, at))
     }
 
     /// Whether something is lost by not being on the pad when this phase ends: a crew in a
@@ -269,7 +283,7 @@ impl Sim {
             _ => None,
         };
         let more = more.map(|pile| (pile.id, pile.at));
-        let back_to = more.filter(|&(_, at)| self.has_time_for(index, at));
+        let back_to = more.filter(|&(id, at)| self.has_time_for(index, id, at));
         self.tell_load(CarryEvent::LoadDelivered {
             crew,
             x: at.x,

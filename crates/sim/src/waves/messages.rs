@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::roofs::RoofRules;
 use crate::Corner;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -90,6 +91,9 @@ pub enum WaveEvent {
     },
     /// It is close enough to hit the pad, and goes no further.
     EnemyReachedPad { enemy: u32, x: i32, y: i32 },
+    /// Comes right after `EnemyReachedPad` for one with a roof. From now on it covers nobody, and
+    /// guns hit it like any other.
+    RoofDropped { enemy: u32, x: i32, y: i32 },
     /// It gets onto the wall on this side, which it does no harm, and climbs over it.
     EnemyClimbs {
         enemy: u32,
@@ -153,6 +157,13 @@ pub enum WaveEvent {
         y: i32,
         damage: u32,
         health: u32,
+    },
+    /// A shot of this gun hit the roof of an enemy and did little. Comes before the `EnemyHurt`.
+    ShotBounced {
+        enemy: u32,
+        building: u32,
+        x: i32,
+        y: i32,
     },
     /// Comes after the `EnemyHurt` that left it with no health.
     EnemyWrecked {
@@ -218,6 +229,9 @@ pub struct EnemyKindView {
     /// How long it stands on a wall that it climbs. Left out if it doesn't climb.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub climb_seconds: Option<u32>,
+    /// Left out if it has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub roof: Option<RoofRules>,
     pub max_health: u32,
     pub speed_per_second: u32,
     pub reach: i32,
@@ -259,6 +273,12 @@ pub struct EnemyView {
     /// The side of the wall that it stands on while it climbs over it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub on_wall: Option<u32>,
+    /// Whether it is under a roof, where ground guns can't hit it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub covered: bool,
+    /// Whether it had a roof and has been at the pad, so that its roof is of no use any more.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub roof_dropped: bool,
     /// Whether a solar flare keeps it from walking and hitting now.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub stopped: bool,

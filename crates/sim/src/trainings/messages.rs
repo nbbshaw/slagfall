@@ -81,7 +81,7 @@ pub enum TrainingEvent {
         x: i32,
         y: i32,
     },
-    /// It lay there since the last fall, and is up again with this much health.
+    /// It went down since the last calm began, and is up again with this much health.
     CrewGotUp {
         crew: u32,
         x: i32,
@@ -126,7 +126,8 @@ pub struct TrainingsView {
 pub struct AidView {
     /// Whether a crew has gone down since the last calm began. The next one needs treatment.
     pub used: bool,
-    /// The crew that gets up as the next calm begins, if it is not up already.
+    /// The crew that gets up as the next calm begins. `None` if it is up already, or if the run
+    /// ends before.
     pub gets_up: Option<u32>,
 }
 

@@ -2,7 +2,7 @@
   "seed": 44,
   "land": "generated",
   "steps": 1170,
-  "checksum": "590f511c67023312",
+  "checksum": "8231ac5fa616e9f0",
   "rules": {
     "phases": {
       "calm_seconds": [
@@ -62,7 +62,7 @@
       "speed_per_second": 384,
       "damage_per_size": 100,
       "heal_per_second": 2,
-      "treatment_cost": 5,
+      "treatment_cost": 0,
       "gather_per_second": 20,
       "repair_per_second": 2,
       "repair_metal_per_second": 1,
@@ -115,6 +115,11 @@
       "type": "gather",
       "crew": 2,
       "pile": 8
+    },
+    {
+      "step": 385,
+      "type": "treat_crew",
+      "crew": 1
     },
     {
       "step": 385,

@@ -128,6 +128,16 @@ fn numbers_out_of_range_are_refused() {
         ("_percent\": 200", "_percent\": 99", "rally speed_percent"),
         ("\"seconds\": 15", "\"seconds\": 0", "rally seconds"),
         (
+            "health_percent\": 50",
+            "health_percent\": 0",
+            "health_percent",
+        ),
+        (
+            "health_percent\": 50",
+            "health_percent\": 101",
+            "health_percent",
+        ),
+        (
             "spare_seconds\": 1",
             "spare_seconds\": 11",
             "drill spare_seconds",
@@ -582,8 +592,8 @@ fn the_drill_takes_each_crew_out_as_late_as_it_can() {
 #[test]
 fn the_drill_takes_every_zone_of_a_shower_for_the_huge_one() {
     const HUGE: u32 = 4;
-    let (mut left, mut only_for_the_huge_one, mut saved) = (0, 0, 0);
-    for seed in 0..40 {
+    let (mut left, mut only_for_the_huge_one, mut saved, mut stayed) = (0, 0, 0, 0);
+    for seed in 0..120 {
         let mut rules = with_trainings(rules());
         let mut shapes = shipped_with("shapes").shapes.unwrap();
         shapes.kinds = vec![FallKind::Shower];
@@ -621,7 +631,12 @@ fn the_drill_takes_every_zone_of_a_shower_for_the_huge_one() {
                 }
                 let at = before.crews.iter().find(|one| one.id == crew).unwrap();
                 let from = exact().find(|one| one.zone == zone).unwrap();
-                only_for_the_huge_one += u32::from(!reaches(from, (at.x, at.y)));
+                let only_for_huge = !reaches(from, (at.x, at.y));
+                assert!(
+                    !only_for_huge || hidden.is_some(),
+                    "seed {seed}: it is down"
+                );
+                only_for_the_huge_one += u32::from(only_for_huge);
             }
             for zone in &before.zones {
                 if now.zones.iter().any(|one| one.zone == zone.zone) {
@@ -631,7 +646,8 @@ fn the_drill_takes_every_zone_of_a_shower_for_the_huge_one() {
                     |event| matches!(event.kind, EventKind::SlagLanded { size, .. } if size == HUGE),
                 );
                 for crew in &now.crews {
-                    let is_in = within((zone.x, zone.y), (crew.x, crew.y), reach(zone));
+                    let at = (crew.x, crew.y);
+                    let is_in = within((zone.x, zone.y), at, reach(zone));
                     assert!(
                         !is_in || drilled.contains(&crew.id),
                         "seed {seed}: crew {} is left behind",
@@ -639,12 +655,19 @@ fn the_drill_takes_every_zone_of_a_shower_for_the_huge_one() {
                     );
                 }
                 saved += u32::from(landed_huge && !drilled.is_empty());
+                // Once the huge piece is down, nobody leaves for the sake of it.
+                let for_huge = reach(zone) + (HUGE - zone.likely_size) as i32 * blast;
+                let stays = now.crews.iter().any(|crew| {
+                    let in_reach = |reach| within((zone.x, zone.y), (crew.x, crew.y), reach);
+                    !drilled.contains(&crew.id) && in_reach(for_huge) && !in_reach(reach(zone))
+                });
+                stayed += u32::from(hidden.is_none() && stays);
             }
         }
     }
     assert!(
-        left > 30 && only_for_the_huge_one > 10 && saved > 10,
-        "{left} {only_for_the_huge_one} {saved}"
+        left > 30 && only_for_the_huge_one > 10 && saved > 10 && stayed > 2,
+        "{left} {only_for_the_huge_one} {saved} {stayed}"
     );
 }
 

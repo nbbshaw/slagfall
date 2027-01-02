@@ -60,7 +60,7 @@ impl Sim {
         let health = (self.rules.crews.health * aid.health_percent / 100).max(1);
         let step = self.clock.step;
         let crew = self.crews.iter_mut().find(|crew| crew.id == id);
-        // It can have been treated, if it went down in the last calm.
+        // It can be up already, because it was treated in the last calm or has just come back free.
         let Some(crew) = crew.filter(|crew| crew.health == 0) else {
             return;
         };
@@ -76,15 +76,22 @@ impl Sim {
         self.no_longer_down(id);
     }
 
-    pub(super) fn aid_view(&self) -> Option<AidView> {
-        let next = self.trainings.as_ref()?.first_down;
+    /// The crew that gets up as the next calm begins. Nobody does if no calm follows.
+    pub(crate) fn gets_first_aid(&self) -> Option<u32> {
+        let another_calm = self.clock.outcome.is_none() && self.clock.fall < self.last_fall();
         let is_down = |id: &u32| {
             let mut crews = self.crews.iter();
             crews.any(|crew| crew.id == *id && crew.health == 0)
         };
+        let first = self.trainings.as_ref()?.first_down;
+        first.filter(is_down).filter(|_| another_calm)
+    }
+
+    pub(super) fn aid_view(&self) -> Option<AidView> {
+        let used = self.trainings.as_ref()?.first_down.is_some();
         self.has_taken(Training::FirstAidCourse).then(|| AidView {
-            used: next.is_some(),
-            gets_up: next.filter(is_down),
+            used,
+            gets_up: self.gets_first_aid(),
         })
     }
 
