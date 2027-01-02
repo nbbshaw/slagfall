@@ -13,6 +13,8 @@ signal setup_opened
 const LEAST_TOP := 48.0
 ## A message needs at least this width beside another panel, at the normal text size.
 const LEAST_NOTICE := 200.0
+## Talk leaves at least this much of the map in sight above it.
+const LEAST_MAP := 64.0
 
 @onready var status: StatusPanel = %StatusPanel
 @onready var notice: NoticePanel = %NoticePanel
@@ -27,6 +29,8 @@ const LEAST_NOTICE := 200.0
 @onready var story_reply: Label = %StoryReply
 ## They lie there too.
 @onready var pointers: ZonePointers = %ZonePointers
+## Short remarks over crews, which lie there too.
+@onready var bubbles: CrewBubbles = %CrewBubbles
 @onready var _open_list: Button = %OpenList
 
 var _running := false
@@ -239,7 +243,8 @@ func _share_height() -> void:
 			left -= part.get_combined_minimum_size().y
 			gaps += 1
 	# A message lies over the map. Panels that would reach under it end above it instead.
-	if notice.visible and not notice.top_level:
+	# Talk never moves one: it shows only where there is room.
+	if notice.visible and not notice.top_level and not notice.is_comms():
 		left -= notice.get_combined_minimum_size().y
 	left -= gaps * _rows.get_theme_constant(&"separation")
 	if _run_order != null and _run_order.is_visible_in_tree() and _is_run_order_under():
@@ -250,7 +255,7 @@ func _share_height() -> void:
 	# A long message in large text can be too high even for the clock alone. Then it reaches over
 	# the orders, and not under the clock.
 	notice.lower(maxf(LEAST_TOP - left, 0.0))
-	left -= _place_hint(left - maxf(LEAST_TOP, notice.size.y if notice.visible and notice.top_level else 0.0))
+	left -= _place_hint(left - maxf(LEAST_TOP, notice.size.y if notice.visible and notice.top_level and not notice.is_comms() else 0.0))
 	# The outpost is in the middle of a low screen, so large words stop above it. A panel that came
 	# beside the clock has something new to say, and may take more.
 	status.put_stores_first(orders.is_flat())
@@ -278,6 +283,34 @@ func _place_hint(room: float) -> float:
 	hint.offset_bottom = -(notice.get_combined_minimum_size().y + gap) if above_message else 0.0
 	hint.offset_top = hint.offset_bottom - hint.get_combined_minimum_size().y
 	return height
+
+
+## Where talk of this size would stand in the place of messages, or nothing if it would cover a
+## panel, a hint or an order there.
+func place_for_comms(needed: Vector2) -> Rect2:
+	var gap := _rows.get_theme_constant(&"separation")
+	var place := Rect2(notice.corner() - Vector2(needed.x, 0.0), needed)
+	if not notice.top_level:
+		var room := _gap.get_global_rect()
+		place.position = Vector2(room.get_center().x - needed.x / 2.0, room.end.y - needed.y)
+		# A hint stands above it.
+		var above := hint.get_combined_minimum_size().y + gap if hint.has_hint() else 0.0
+		if needed.y + above + LEAST_MAP > room.size.y:
+			return Rect2()
+	elif place.end.y + gap > orders.get_global_rect().position.y:
+		return Rect2()
+	if not safe_part().grow(0.5).encloses(place):
+		return Rect2()
+	var others := covers()
+	others.erase(notice.get_global_rect())
+	if hint.visible and not notice.top_level:
+		others.erase(hint.get_global_rect())
+	return Rect2() if others.any(func(part: Rect2) -> bool: return part.grow(-0.5).intersects(place)) else place
+
+
+## Whether a panel besides the clock is open at the top.
+func has_open_top_panel() -> bool:
+	return _top_row.get_children().any(func(panel: Control) -> bool: return panel != status and panel.visible)
 
 
 ## The parts of the screen where panels hide the map. Messages do not count, because they go.

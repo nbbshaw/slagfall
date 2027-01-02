@@ -327,3 +327,6 @@ screen.map.saved,,Saved,Shown on the map. Keep it short.
 screen.map.stopped,,Stopped,Shown on the map. Keep it short.
 screen.map.shield_paid,,Shield -{damage},Shown on the map when slag lands beside a shield. Keep it short.
 screen.map.shield_broke,,Shield broke,Shown on the map. Keep it short.
+screen.comms.tally,,TALLY // ORBITAL OPS,Small tag over a line that the ship's computer says over the radio.
+screen.comms.crew,,{crew} // FIELD CREW,Small tag over a line that a crew says over the radio. {crew} is its call sign in capitals. Not "rig": guard rigs are machines.
+screen.comms.nobody,,FIELD CREW,The same for a crew whose name is not known.

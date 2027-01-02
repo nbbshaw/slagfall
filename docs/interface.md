@@ -29,6 +29,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | The four stages of taking a region, and the button that calls the last stand. Off in `game/data/stages.json` | `game/scenes/stages/`, `game/scripts/stages/` |
 | The list of everything that is stored | `game/scripts/stores/`, `game/text/stores.csv` |
 | The panel of the outpost, where the player buys its next level and picks a crew. Switched on and off by the simulation | `game/scenes/levels/`, `game/scripts/levels/`, `game/text/levels.csv` |
+| What Tally and the crews say besides messages: a line in the place of messages, and bubbles over crews. `CommsView` shows it, and somebody else decides what is said | `game/scripts/comms/` |
 | The button that ends a run once it is safe | `game/scripts/finish/`, `game/text/finish.csv` |
 | Waves of enemies: the way they walk, the enemies and their hits | `game/scenes/waves/`, `game/scripts/waves/` |
 | Lobbers, enemies that throw shells from far away: the shells in the air and the marks where they land | `game/scripts/lobbers/`, `game/text/lobbers.csv` |
@@ -152,6 +153,7 @@ The first import of a fresh copy prints "Cannot open file" for each translation,
 - Players can double the text size, so nothing may rely on text staying short. Put buttons in a `WrapRow`, which wraps when the screen is too narrow. Put panels that can grow in a `FitScroll`, which scrolls only when they do not fit. Use `TextSize.wrap` for a label that is one line at the normal size. `test_large_text.gd` checks the region screen at 130% and 200% on phone sizes.
 - Everything that is read or pressed goes inside a `SafeArea`, which keeps it clear of cameras, notches and rounded corners. This holds for windows and lists that lie on top of a screen too. Backgrounds and the map fill the whole screen. `test_layout.gd` checks this with a pretend phone.
 - Short messages go to `Hud.notice`. It lies over the map and lets touches through. Never put something that comes and goes by itself where it moves a panel, because the player may be about to tap there.
+- Talk from Tally and the crews uses the same place, through `CommsView`. It is never the only place that tells something. Any message replaces it, it moves no panel, and it does not show where it would cover a panel, a hint, an order or a landing area. To take a message away after an order, call `Hud.notice.make_way()`, which leaves talk alone.
 - Buttons are at least 48 by 48, and use the focus mode "Accessibility", so that a button that was pressed does not take keys such as Space.
 - Keys are actions in the project settings, such as `pause` or `map_left`. Never read a key directly. For a new action, add it there and name it in `keys.csv` as `keys.action.<name>`. The key settings then list it by themselves. On the region screen, `region_keys.gd` answers it.
 - Ask `Motion.reduced` before anything moves, spreads or flashes.

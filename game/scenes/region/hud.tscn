@@ -12,6 +12,7 @@
 [ext_resource type="PackedScene" path="res://scenes/accessibility/target_list.tscn" id="target_list"]
 [ext_resource type="PackedScene" path="res://scenes/hints/hint_panel.tscn" id="hint_panel"]
 [ext_resource type="Script" path="res://scripts/region/zone_pointers.gd" id="zone_pointers"]
+[ext_resource type="Script" path="res://scripts/comms/crew_bubbles.gd" id="crew_bubbles"]
 
 [node name="Hud" type="CanvasLayer"]
 script = ExtResource("hud")
@@ -41,6 +42,15 @@ layout_mode = 0
 theme_override_colors/font_outline_color = Color(0.09, 0.09, 0.1, 1)
 theme_override_constants/outline_size = 5
 horizontal_alignment = 1
+
+[node name="CrewBubbles" type="Control" parent="SafeArea/OverMap"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("crew_bubbles")
 
 [node name="Rows" type="VBoxContainer" parent="SafeArea"]
 layout_mode = 2
