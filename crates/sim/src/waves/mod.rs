@@ -702,11 +702,17 @@ impl Sim {
         }
     }
 
-    /// Every enemy this near, which the player sees in this step even if nothing else shows it.
-    pub(crate) fn show_enemies_within(&mut self, reach: i32, at: Point) -> Vec<u32> {
-        let near = self.enemies_at().into_iter();
-        let near = near.filter(|(_, enemy)| enemy.within(reach, at));
-        let near: Vec<u32> = near.map(|(id, _)| id).collect();
+    /// Up to `most` of the enemies this near, the nearest first, and of those at the same distance
+    /// the one that came first. The player sees them in this step even if nothing else shows them.
+    pub(crate) fn show_nearest_enemies(&mut self, most: u32, reach: i32, at: Point) -> Vec<u32> {
+        let mut near = self.enemies_at();
+        near.retain(|(_, enemy)| enemy.within(reach, at));
+        near.sort_by_key(|(id, enemy)| (enemy.squared_distance(at), *id));
+        let near: Vec<u32> = near
+            .into_iter()
+            .map(|(id, _)| id)
+            .take(most as usize)
+            .collect();
         for &id in &near {
             self.show_enemy(id);
         }

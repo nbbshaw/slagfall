@@ -61,6 +61,7 @@ pub struct MinesView {
     pub goods_each: u32,
     pub bury_seconds: u32,
     pub damage: u32,
+    pub hurts_most: u32,
     pub blast_radius: i32,
     pub slag_reach: i32,
     pub path_reach: i32,

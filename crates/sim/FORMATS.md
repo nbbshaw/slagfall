@@ -487,7 +487,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `wreck_left` | A fighter or an enemy left `pile`, with its `metal`. It also comes, without an `enemy_wrecked`, for an enemy that the player did not see, if they know the ground there. Not sent for ground that nobody has seen: then `pile_found` comes when somebody does. |
 | `mine_laid` | A crew has buried a mine at `x` and `y`. `metal` and `count` of its goods are what it took, and `ready` is how many lie ready now. |
 | `mine_dug_up` | A crew has dug up a mine. `metal` and `count` are what came back. Goods for which the pad has no room are lost, so `count` can be less than was paid. |
-| `mine_set_off` | A mine went off, and is gone. `enemy` came to it, or the slag of `zone` landed near it. The other is `null`. An `enemy_hurt` follows for each enemy in its blast, and the player sees all of those, also on hidden ground. |
+| `mine_set_off` | A mine went off, and is gone. `enemy` came to it, or the slag of `zone` landed near it. The other is `null`. An `enemy_hurt` follows for each enemy that it hurts, the nearest first, and the player sees all of those, also on hidden ground. |
 | `enemy_hurt` | A crew, slag, a gun, a fighter or a mine hurt an enemy. One of `crew`, `zone` and `building` says which, and the others are `null`. For a fighter or a mine all three are `null`, and there is also `fighter` or `mine`, which is left out otherwise. Nothing is said of an enemy that the player does not see. |
 | `enemy_wrecked` | Follows the `enemy_hurt` that left an enemy with no `health`. It is gone. If the player did not see it, neither event comes, and only `left` goes down. |
 | `wave_beaten` | The last enemy of a wave is wrecked and none is still to come. `wrecked_by_slag` of its `count` fell to slag, also those the player did not see. In calm, at least `rest_seconds` are left from now on, so `phase_ends_at_step` can move. |
@@ -809,12 +809,12 @@ For a preview while the player drags, `road_plan(x, y, to_x, to_y, bend)` on `Sl
 `mines` is in the snapshot only while they are on, and `game/data/mines.json` has them switched off. The numbers here are only for tests:
 
 ```json
-{"laid":[{"id":1,"x":7343,"y":7017}],"most":2,"metal":0,"goods":"powder","goods_each":2,"bury_seconds":1,"damage":100,"blast_radius":1000,"slag_reach":900,"path_reach":256}
+{"laid":[{"id":1,"x":7343,"y":7017}],"most":2,"metal":0,"goods":"powder","goods_each":2,"bury_seconds":1,"damage":100,"hurts_most":1,"blast_radius":1000,"slag_reach":900,"path_reach":256}
 ```
 
 - `laid` has every mine that lies ready, oldest first. At most `most` can. They stay after their wave, until something sets them off or a crew digs them up.
 - A mine costs `metal` and `goods_each` of `goods`, from the stores at the pad. Either can be 0. A crew needs `bury_seconds` at the place, to bury one or to dig it up, and a specialist more or less.
-- The first enemy to come to a mine sets it off. So does slag that lands within `slag_reach` of it, whatever its size, unless a shield stops the slag. Either way, every enemy within `blast_radius` loses `damage`. Mines never hurt or block anything of the player's, and never set off each other.
+- The first enemy to come to a mine sets it off. So does slag that lands within `slag_reach` of it, whatever its size, unless a shield stops the slag. Either way, the `hurts_most` enemies nearest to it within `blast_radius` lose `damage`, and of two at the same distance the one that came first. Mines never hurt or block anything of the player's, and never set off each other.
 
 ## Kinds of fall
 

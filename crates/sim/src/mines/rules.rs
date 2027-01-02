@@ -19,8 +19,11 @@ pub struct MineRules {
     pub bury_seconds: u32,
     /// How many can lie ready at once.
     pub most: u32,
-    /// What every enemy in the blast loses.
+    /// What each enemy that the blast hurts loses.
     pub damage: u32,
+    /// How many enemies one blast hurts, the nearest first. Without a limit, one mine would wreck
+    /// all that a wall or a fighter held up, as soon as they walk on.
+    pub hurts_most: u32,
     pub blast_radius: i32,
     /// How near an enemy must come to set one off.
     pub trigger_distance: i32,
@@ -49,6 +52,7 @@ impl MineRules {
         in_range("bury_seconds", self.bury_seconds, 1, 3600)?;
         in_range("most", self.most, 1, 100)?;
         in_range("damage", self.damage, 1, MOST)?;
+        in_range("hurts_most", self.hurts_most, 1, MOST)?;
         in_range("blast_radius", self.blast_radius, 1, MAP_SIZE)?;
         // An enemy must not step over one.
         let step = waves.marcher.speed_per_second.div_ceil(STEPS_PER_SECOND) as i32;

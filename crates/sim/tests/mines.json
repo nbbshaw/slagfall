@@ -2,7 +2,7 @@
   "seed": 79,
   "land": "flat",
   "steps": 1100,
-  "checksum": "93554be7c9a16171",
+  "checksum": "e519e8986764e5cf",
   "rules": {
     "phases": {
       "calm_seconds": [
@@ -241,6 +241,7 @@
       "bury_seconds": 1,
       "most": 2,
       "damage": 100,
+      "hurts_most": 1,
       "blast_radius": 1000,
       "trigger_distance": 128,
       "slag_reach": 900,

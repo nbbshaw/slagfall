@@ -1,7 +1,7 @@
 //! Mines that crews bury on the way of an announced wave.
 //!
 //! The first enemy to reach one sets it off, and so does slag that lands near it. Either way it
-//! hurts every enemy in its blast and nothing else, not even another mine. It stays until then,
+//! hurts the nearest few enemies in its blast and nothing else, not even another mine. It stays until then,
 //! also once its wave is over.
 
 mod messages;
@@ -123,7 +123,7 @@ impl Sim {
             return;
         };
         let Crew { id: crew, at, .. } = self.crews[index];
-        // Otherwise a crew could bury one under machines that a wall holds up, and wreck them all.
+        // Otherwise a crew could bury one after another under enemies that a wall holds up.
         if self.sees_enemy_within(rules.blast_radius, at) {
             self.finish(index, FinishedReason::EnemyNear);
             return;
@@ -238,14 +238,14 @@ impl Sim {
         let Some(rules) = &self.rules.mines else {
             return;
         };
-        let (radius, damage) = (rules.blast_radius, rules.damage);
+        let (radius, damage, most) = (rules.blast_radius, rules.damage, rules.hurts_most);
         let Mine { id, at } = self.remove_mine(mine.id);
         let (enemy, zone) = match by {
             SetOffBy::Enemy(enemy) => (Some(enemy), None),
             SetOffBy::Slag(zone) => (None, Some(zone)),
         };
         // The blast lights up what it hits.
-        let hit = self.show_enemies_within(radius, at);
+        let hit = self.show_nearest_enemies(most, radius, at);
         self.say(EventKind::Mines(MineEvent::MineSetOff {
             mine: id,
             enemy,
@@ -277,6 +277,7 @@ impl Sim {
             goods_each: rules.goods_each,
             bury_seconds: rules.bury_seconds,
             damage: rules.damage,
+            hurts_most: rules.hurts_most,
             blast_radius: rules.blast_radius,
             slag_reach: rules.slag_reach,
             path_reach: rules.path_reach,

@@ -6,6 +6,7 @@
   "bury_seconds": 3,
   "most": 3,
   "damage": 100,
+  "hurts_most": 3,
   "blast_radius": 640,
   "trigger_distance": 32,
   "slag_reach": 256,

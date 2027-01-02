@@ -1,11 +1,13 @@
 //! Mines on the way of a wave. Slag does no harm here unless a test says so.
 
 use super::chains::{chain_rules, chains, refused, whole_line};
-use super::waves::{on_show, rules_with_waves, until, waves, with_fog_of_war};
+use super::waves::{
+    calm_behind_a_wall, on_show, rules_with_walls, rules_with_waves, until, waves, with_fog_of_war,
+};
 use super::*;
 use slagfall_sim::{
-    LevelOrder, LevelRules, MineEvent, MineOrder, MineRules, MinesView, ShieldStart, Specialist,
-    WaveEvent,
+    FighterOrder, FighterRules, LevelOrder, LevelRules, MineEvent, MineOrder, MineRules, MinesView,
+    ShieldStart, Specialist, WaveEvent,
 };
 
 fn shipped_mines() -> MineRules {
@@ -184,6 +186,7 @@ fn numbers_that_make_no_sense_are_refused() {
         (|rules| mine_rules(rules).goods_each = 21, "goods_each"),
         (|rules| mine_rules(rules).bury_seconds = 0, "bury_seconds"),
         (|rules| mine_rules(rules).most = 0, "most"),
+        (|rules| mine_rules(rules).hurts_most = 0, "hurts_most"),
         // An enemy walks 28.8 a step.
         (
             |rules| mine_rules(rules).trigger_distance = 28,
@@ -417,7 +420,77 @@ fn a_mine_sets_off_no_other() {
     assert_eq!(set_off(&events), [(near, Some(3), None)]);
 }
 
-/// Otherwise one mine could wreck all that a wall holds up.
+/// Held up by a wall, the machines of a wave stand on one spot, and walk on together.
+#[test]
+fn a_mine_behind_a_wall_wrecks_only_three_of_the_stack() {
+    let mut rules = rules_with_walls();
+    rules.mines = free_mines().mines;
+    rules.waves.as_mut().unwrap().first_count = 6;
+    let (mut sim, side, _) = calm_behind_a_wall(rules, 0);
+    let mine = lay_at(&mut sim, 700);
+    let events = until(&mut sim, |now| now.mines.as_ref().unwrap().laid.is_empty());
+    assert_eq!(sim.snapshot().walls.unwrap().sides[side as usize].health, 0);
+    assert!(matches!(set_off(&events)[..], [(by, Some(_), None)] if by == mine));
+    assert_eq!(wrecked(&events).len(), 3);
+    let at = on_the_way(&sim, 700);
+    let left = waves(&sim).enemies;
+    assert_eq!(left.len(), 3);
+    for one in left {
+        let (dx, dy) = (f64::from(one.x - at.0), f64::from(one.y - at.1));
+        assert!(dx.hypot(dy) < 600.0, "it was in the blast too");
+    }
+}
+
+/// Two mines beside each other go off in one step, and the second hurts only what still stands.
+#[test]
+fn two_mines_wreck_six_that_a_fighter_held_up() {
+    let mut rules = free_mines();
+    rules.waves.as_mut().unwrap().first_count = 7;
+    let fighters = content("fighters").replace("\"on\": false,", "");
+    let mut fighters: FighterRules = serde_json::from_str(&fighters).unwrap();
+    // It holds them up, and does nothing else.
+    (
+        fighters.at_start,
+        fighters.health,
+        fighters.damage_per_second,
+    ) = (1, 10_000, 0);
+    rules.fighters = Some(fighters);
+    let mut sim = sim_in_fall(rules, 3);
+    let tile = |(x, y): (i32, i32)| (x / 256, y / 256);
+    let edge =
+        (900..1200).find(|away| tile(on_the_way(&sim, *away)) != tile(on_the_way(&sim, away + 8)));
+    let edge = edge.unwrap();
+    let mines = [lay_at(&mut sim, edge), lay_at(&mut sim, edge + 8)];
+    let send = |sim: &mut Sim, (x, y): (i32, i32)| {
+        let fighters = vec![1];
+        give(
+            sim,
+            Order::Fighters(FighterOrder::SendFighters { fighters, x, y }),
+        );
+    };
+    let post = on_the_way(&sim, 2000);
+    send(&mut sim, post);
+    until(&mut sim, |now| {
+        now.waves.as_ref().unwrap().enemies.len() == 7
+    });
+    let held = run(&mut sim, 200);
+    assert!(set_off(&held).is_empty());
+    let pad = sim.snapshot().pad;
+    send(&mut sim, (MAP_SIZE - pad.x / 4, pad.y / 4));
+    let events = until(&mut sim, |now| now.mines.as_ref().unwrap().laid.is_empty());
+    let steps: Vec<u32> = (events.iter())
+        .filter(|event| matches!(event.kind, EventKind::Mines(MineEvent::MineSetOff { .. })))
+        .map(|event| event.step)
+        .collect();
+    assert_eq!(steps[0], steps[1]);
+    let wrecked = wrecked(&events);
+    for mine in mines {
+        assert_eq!(wrecked.iter().filter(|(_, by)| *by == mine).count(), 3);
+    }
+    assert_eq!(waves(&sim).enemies.len(), 1);
+}
+
+/// Otherwise crews could bury one after another under machines that a wall holds up.
 #[test]
 fn nobody_buries_one_with_machines_in_its_blast() {
     let mut sim = sim_in_fall(free_mines(), 3);
