@@ -145,7 +145,7 @@ fn a_rough_area_never_lies_in_a_gale_or_to_scouts() {
     for seed in 0..40 {
         let mut rules = match seed / 2 % 2 {
             0 => with_rough(rules(), 1),
-            _ => with_narrows(rules(), 2048, 30, 5),
+            _ => with_narrows(rules(), 2048, 3),
         };
         rules.weather = Some(weather.clone());
         let weather = rules.weather.as_mut().unwrap();
@@ -239,7 +239,7 @@ fn a_beacon_preview_gives_no_zone_away_and_is_never_wrong() {
     for seed in 0..80 {
         let mut rules = match seed % 2 {
             0 => with_rough(rules(), 1),
-            _ => with_narrows(rules(), 2048, 30, 5),
+            _ => with_narrows(rules(), 2048, 3),
         };
         rules.pad.health = 10_000;
         let own = rules.beacon.as_mut().unwrap();
@@ -406,13 +406,9 @@ fn rough_areas_out_of_range_are_refused() {
     }
 }
 
-fn with_narrows(rules: Rules, radius: i32, from_seconds: u32, every_seconds: u32) -> Rules {
+fn with_narrows(rules: Rules, radius: i32, changes: u32) -> Rules {
     let mut rules = with_rough(rules, 1);
-    rules.falls.rough.as_mut().unwrap().narrows = Some(NarrowRules {
-        radius,
-        from_seconds,
-        every_seconds,
-    });
+    rules.falls.rough.as_mut().unwrap().narrows = Some(NarrowRules { radius, changes });
     rules
 }
 
@@ -425,9 +421,9 @@ fn holds(outer: &ZoneView, inner: &ZoneView) -> bool {
 #[test]
 fn an_area_narrows_in_steps_that_each_lie_inside_the_one_before() {
     let mut changes = 0;
-    for (radius, from, every) in [(2048, 30, 5), (2048, 29, 1), (800, 29, 1), (8000, 20, 5)] {
+    for (radius, many) in [(2048, 3), (2048, 20), (800, 20), (8000, 2)] {
         for seed in 0..40 {
-            let mut rules = with_narrows(rules(), radius, from, every);
+            let mut rules = with_narrows(rules(), radius, many);
             rules.pad.health = 10_000;
             let mut sim = start(seed, rules);
             let (mut plain, mut lands) = (Vec::new(), vec![0; 20]);
@@ -462,13 +458,13 @@ fn an_area_narrows_in_steps_that_each_lie_inside_the_one_before() {
                     assert!(holds(old, new), "seed {seed}: {old:?} {new:?}");
                 }
             }
-            let all = (from - 10) / every;
             for exact in &plain {
                 let told = &told[exact.zone as usize];
-                assert_eq!(told.len() as u32, all - 1);
+                assert_eq!(told.len() as u32, many);
+                // From the forecast to the exact zone they are evenly spread.
+                let whole = lands[exact.zone as usize] - EXACT - WARNING_AT;
                 for (count, (step, view)) in (1..).zip(told) {
-                    let left = lands[exact.zone as usize] - step;
-                    assert_eq!(left, 10 * (from - count * every));
+                    assert_eq!(step - WARNING_AT, (whole * count).div_ceil(many + 1));
                     assert!(holds(view, exact));
                     changes += 1;
                 }
@@ -485,7 +481,7 @@ fn an_area_narrows_in_steps_that_each_lie_inside_the_one_before() {
 fn the_middle_of_an_area_says_nothing_of_where_it_ends() {
     let (mut count, mut inner, mut further) = (0, 0, 0);
     for seed in 0..400 {
-        let mut sim = start(seed, with_narrows(rules(), 2048, 30, 5));
+        let mut sim = start(seed, with_narrows(rules(), 2048, 3));
         run(&mut sim, WARNING_AT);
         let first = sim.snapshot().zones;
         while sim.snapshot().phase != Phase::Salvage {
@@ -516,7 +512,7 @@ fn the_middle_of_an_area_says_nothing_of_where_it_ends() {
 /// A run goes on from its save in the middle of the narrowing, and its areas are the same.
 #[test]
 fn a_run_goes_on_from_a_save_while_areas_narrow() {
-    let rules = with_narrows(rules(), 2048, 30, 5);
+    let rules = with_narrows(rules(), 2048, 3);
     let mut sim = start(5, rules);
     run(&mut sim, WARNING_AT + 120);
     let mut again = Sim::load(&sim.save("test", Land::Flat)).unwrap().0;
@@ -528,20 +524,13 @@ fn a_run_goes_on_from_a_save_while_areas_narrow() {
 
 #[test]
 fn narrowing_out_of_range_is_refused() {
-    let refused = |radius, from, every| {
-        let rules = with_narrows(rules(), radius, from, every);
+    let refused = |radius, changes| {
+        let rules = with_narrows(rules(), radius, changes);
         Sim::new(1, rules, Region::flat()).is_err()
     };
-    assert!(!refused(2048, 30, 5));
-    for (radius, from, every) in [
-        (768, 30, 5),
-        (1_000_000, 30, 5),
-        (2048, 10, 5),
-        (2048, 31, 5),
-        (2048, 30, 0),
-        (2048, 1_000, 1),
-    ] {
-        assert!(refused(radius, from, every), "{radius} {from} {every}");
+    assert!(!refused(2048, 3));
+    for (radius, changes) in [(768, 3), (1_000_000, 3), (2048, 0), (2048, 21)] {
+        assert!(refused(radius, changes), "{radius} {changes}");
     }
 }
 

@@ -15,6 +15,6 @@
     "first_fall": 2,
     "radius": 1536,
     "exact_seconds": 10,
-    "narrows": { "on": false, "radius": 2048, "from_seconds": 30, "every_seconds": 5 }
+    "narrows": { "on": false, "radius": 2048, "changes": 3 }
   }
 }

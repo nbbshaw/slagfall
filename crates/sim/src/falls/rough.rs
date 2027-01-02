@@ -42,35 +42,18 @@ pub struct RoughRules {
 pub struct NarrowRules {
     /// How large the area is at first, in place of the `radius` that it has without this.
     pub radius: i32,
-    /// How long before its own slag lands a zone begins to narrow. The first change comes
-    /// `every_seconds` later.
-    pub from_seconds: u32,
-    /// The time from one change to the next. The last one shows the zone exactly.
-    pub every_seconds: u32,
+    /// How often the area changes before it gives way to the exact zone. These changes and that one
+    /// are evenly spread over the time from the start of the warning.
+    pub changes: u32,
 }
 
 /// Every step leaves this much room, so that rounding never puts an area outside the one before.
 const SPARE: i32 = 3;
 
 impl NarrowRules {
-    /// How many changes there are, the last of them to the exact zone.
-    fn changes(&self, exact_seconds: u32) -> u32 {
-        (self.from_seconds - exact_seconds) / self.every_seconds
-    }
-
-    fn check(&self, zone_radius: i32, exact_seconds: u32) -> Result<(), String> {
+    fn check(&self, zone_radius: i32) -> Result<(), String> {
         in_range("narrows radius", self.radius, zone_radius + 1, MAP_SIZE / 2)?;
-        in_range("narrows every_seconds", self.every_seconds, 1, 1000)?;
-        in_range(
-            "narrows from_seconds",
-            self.from_seconds,
-            exact_seconds + 1,
-            2000,
-        )?;
-        if !(self.from_seconds - exact_seconds).is_multiple_of(self.every_seconds) {
-            return Err("narrows from_seconds must be a whole number of changes earlier".into());
-        }
-        in_range("changes of narrows", self.changes(exact_seconds), 1, 20)
+        in_range("narrows changes", self.changes, 1, 20)
     }
 }
 
@@ -81,7 +64,7 @@ impl RoughRules {
         in_range("rough exact_seconds", self.exact_seconds, 1, 1000)?;
         self.narrows
             .as_ref()
-            .map_or(Ok(()), |rules| rules.check(zone_radius, self.exact_seconds))
+            .map_or(Ok(()), |rules| rules.check(zone_radius))
     }
 }
 
@@ -178,17 +161,16 @@ impl Sim {
         radius * self.zone_radius() / usual - self.zone_radius()
     }
 
-    /// How many changes a rough area has in all, and how many of them are still to come. Without
-    /// `narrows` there is only the one that shows the zone exactly.
-    fn changes_left(&self, rules: &RoughRules, zone: &Zone) -> (i32, i32) {
-        let Some(narrows) = &rules.narrows else {
-            return (1, 1);
-        };
-        let all = narrows.changes(rules.exact_seconds);
-        let exact_from = zone.lands_on_step - rules.exact_seconds * STEPS_PER_SECOND;
-        let wait = exact_from.saturating_sub(self.clock.step);
-        let left = wait.div_ceil(narrows.every_seconds * STEPS_PER_SECOND);
-        (all as i32, left.clamp(1, all) as i32)
+    /// How many changes the area around this zone has in all, and how many of them were over by
+    /// this step. The last one shows the zone exactly, and without `narrows` it is the only one.
+    fn changes_by(&self, step: u32, rules: &RoughRules, zone: &Zone) -> (i32, i32) {
+        let all = 1 + rules.narrows.as_ref().map_or(0, |narrows| narrows.changes);
+        let exact = zone.lands_on_step - rules.exact_seconds * STEPS_PER_SECOND;
+        let began = self.clock.warning_began(&self.rules).min(exact);
+        let (gone, whole) = (step.saturating_sub(began), (exact - began).max(1));
+        // It is still rough, so the last change is still to come.
+        let over = u64::from(gone) * u64::from(all) / u64::from(whole);
+        (all as i32, over.min(u64::from(all) - 1) as i32)
     }
 
     /// The middle of the area around this zone when `left` of its changes are still to come. Every
@@ -237,7 +219,8 @@ impl Sim {
         let Some(rules) = self.rough() else {
             return Area::spot(zone.centre);
         };
-        let (all, left) = self.changes_left(rules, zone);
+        let (all, over) = self.changes_by(self.clock.step, rules, zone);
+        let left = all - over;
         Area {
             centre: self.middle_of_area(rules, zone, all, left),
             radius: radius + self.first_offset(rules) * left / all,
@@ -310,15 +293,11 @@ impl Sim {
 
     /// Whether the area around this zone, which is still rough, is another one since this step.
     fn narrows_now(&self, zone: &Zone) -> bool {
-        let Some(rules) = self.rough() else {
-            return false;
-        };
-        let Some(narrows) = &rules.narrows else {
-            return false;
-        };
-        let every = narrows.every_seconds * STEPS_PER_SECOND;
-        let wait = zone.lands_on_step - rules.exact_seconds * STEPS_PER_SECOND - self.clock.step;
-        wait.is_multiple_of(every) && wait / every < narrows.changes(rules.exact_seconds)
+        let step = self.clock.step;
+        self.rough().is_some_and(|rules| {
+            let over = |step| self.changes_by(step, rules, zone).1;
+            over(step) > over(step.saturating_sub(1))
+        })
     }
 
     /// Says nothing of a zone that the player does not know of.

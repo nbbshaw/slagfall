@@ -3008,8 +3008,7 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
             // In half of them the area also narrows.
             narrows: (seed / 5).is_multiple_of(2).then_some(NarrowRules {
                 radius: 2_048,
-                from_seconds: 30,
-                every_seconds: 5,
+                changes: 3,
             }),
         });
         if rules.buildings.is_some() {

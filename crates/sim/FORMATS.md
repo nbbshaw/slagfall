@@ -218,7 +218,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":900,"type":"shelter_alone_set","on":false}
 {"step":1500,"type":"phase_started","phase":"warning","fall":1,"ends_at_step":1950}
 {"step":261,"type":"zone_exact","zone":3,"x":8292,"y":10122,"radius":768,"likely_size":2,"blast_radius":1024,"lands_at_step":361}
-{"step":111,"type":"zone_narrowed","zone":3,"x":7719,"y":10540,"radius":1728,"likely_size":2,"blast_radius":1024,"rough":true}
+{"step":141,"type":"zone_narrowed","zone":3,"x":7719,"y":10540,"radius":1728,"likely_size":2,"blast_radius":1024,"rough":true}
 {"step":261,"type":"crew_in_zone","crew":2,"zone":3,"x":8100,"y":9800,"lands_at_step":361}
 {"step":1750,"type":"fall_announced","fall":2,"kind":"hammer","total_size":10,"pieces":3,"then":"shower"}
 {"step":356,"type":"scrap_left","shield":1,"pile":11,"x":9472,"y":8320,"metal":6}
@@ -1125,12 +1125,12 @@ From the fall `first_fall` on, a landing zone first shows as a rough area: in `z
 
 `exact_seconds` before its own slag lands, each zone becomes exact. `zone_exact` tells so, `rough` is gone, and `lands_at_step` says when the slag comes down. Falls before `first_fall` have neither field. Slag that a beacon called has neither too: it shows exactly as the fall begins.
 
-With `narrows` on (off for now), the area starts at its own `radius`, in place of the one above. From `from_seconds` before the zone's own slag lands, it narrows every `every_seconds`, the first time that long after, until the zone is exact. Each time `zone_narrowed` tells so, and `x`, `y`, `radius` and `drifts_to` are new, also in `zones`.
+With `narrows` on (off for now), the area starts at its own `radius`, in place of the one above, and then changes `changes` times before the zone is exact. All of these are evenly spread from the start of the warning. Each time `zone_narrowed` tells so, and `x`, `y`, `radius` and `drifts_to` are new, also in `zones`.
 
 - Each area lies wholly inside the one before, in a gale too. So a place that was out of reach stays out of reach, and a screen can glide from one to the next: everything on the way still holds the zone.
 - The middle moves each time. The zone is as likely in one part of the first area as in any other, except at the edge of the map.
-- Each area goes by its own slag, so of two that were forecast together, the smaller one lands first. `lands_at_step` still comes only with the exact zone.
-- One that comes into view later, or is forecast later than `from_seconds` before it lands, shows at once as it is at that moment, and its next change comes at the usual time.
+- Each area goes by its own slag, so the one that changes first lands first. `lands_at_step` still comes only with the exact zone.
+- One that comes into view later shows at once as it is at that moment, and its next change comes at the usual time.
 - Where the middle of the area counts for a mast, it is the one of that moment. So a zone can come into a mast's reach as it narrows, and is then exact at once, without `zone_narrowed`. It can also leave the reach before the mast would have made it exact.
 - Checked twice and a beacon's call end it, as they end the rough area.
 

@@ -1,7 +1,7 @@
 {
   "seed": 8,
   "steps": 900,
-  "checksum": "bdafb48648fd4ca2",
+  "checksum": "e884e545f701f7c3",
   "rules": {
     "phases": {
       "calm_seconds": [
@@ -40,8 +40,7 @@
         "exact_seconds": 10,
         "narrows": {
           "radius": 2048,
-          "from_seconds": 30,
-          "every_seconds": 5
+          "changes": 3
         }
       }
     },
