@@ -16,14 +16,18 @@ const DRILL := "drill"
 const BELTS := "belts"
 const POWDER := "powder"
 const CHARGE := "charge"
+const LEVEL := "level"
 const NEW_SHIELD := "new_shield"
 const TREAT := "treat"
 const SPEED := "speed"
 const ALL: Array[String] = [GATHER, SHELTER, HOT_SLAG, REPAIR, MOVE_SHIELD, BEACON,
-		BUILD_GUN, MEET_MACHINES, SEND_RIGS, MARCH, DRILL, BELTS, POWDER, CHARGE, NEW_SHIELD, TREAT, SPEED]
+		BUILD_GUN, MEET_MACHINES, SEND_RIGS, MARCH, DRILL, BELTS, POWDER, CHARGE, LEVEL, NEW_SHIELD, TREAT, SPEED]
 
 ## Warnings rather than lessons in how to do something. To have read one is enough.
 const TO_READ: Array[String] = [BUILD_GUN, MEET_MACHINES, MARCH, DRILL, POWDER]
+
+## Worth saying again in later calms and later runs, until the player has done it.
+const TO_REPEAT: Array[String] = [LEVEL]
 
 const SECTION := "lessons"
 
