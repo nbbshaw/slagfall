@@ -14,6 +14,7 @@ use crate::fetching::{FetchingEvent, FetchingOrder};
 use crate::fighters::{FighterEvent, FighterOrder, FightersView};
 use crate::guns::{GunEvent, GunOrder};
 use crate::hiring::{Food, HiringEvent, HiringOrder, HiringView};
+use crate::lasting::CheckSight;
 use crate::lasting::{Cause, LastingEvent, LastingView};
 use crate::lengths::RunLength;
 use crate::levels::{LevelEvent, LevelOrder, LevelsView, Specialist};
@@ -878,6 +879,9 @@ pub struct ZoneView {
     /// Only for a zone that a watch mast made exact.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub by_mast: Option<MastSight>,
+    /// Only for the zone that Tally has checked in this fall, with Checked twice.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by_check: Option<CheckSight>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

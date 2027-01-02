@@ -2836,6 +2836,24 @@ fn impossible_lasting_upgrades_are_refused() {
     ] {
         assert!(is_refused(&passed, change));
     }
+    // A zone that Tally checks.
+    let checks = save_when(|sim| {
+        sim.snapshot()
+            .zones
+            .iter()
+            .any(|zone| zone.by_check.is_some())
+    });
+    for change in [
+        (|save| save["lasting"]["state"]["checked"] = 0.into()) as fn(&mut Value),
+        |save| save["lasting"]["state"]["checked"] = 99.into(),
+        |save| save["lasting"]["rules"]["checked_twice"] = serde_json::json!([]),
+    ] {
+        assert!(is_refused(&checks, change));
+    }
+    let calm = save_when(|sim| lasting(sim).is_some());
+    assert!(is_refused(&calm, |save| {
+        save["lasting"]["state"]["checked"] = checks["lasting"]["state"]["checked"].clone();
+    }));
 }
 
 #[test]

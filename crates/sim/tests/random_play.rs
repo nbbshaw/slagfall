@@ -881,6 +881,7 @@ struct Reached {
     rallies_over: u32,
     crews_evacuated: u32,
     outposts_spared: u32,
+    zones_checked: u32,
     property_found: u32,
     property_destroyed: u32,
     property_expired: u32,
@@ -2694,8 +2695,9 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 Outcome::PadLost => reached.pads_lost += 1,
                 Outcome::NotSecured => {}
             },
-            EventKind::Lasting(event) => match event {
+            EventKind::Lasting(ref event) => match event {
                 LastingEvent::OutpostSpared { .. } => reached.outposts_spared += 1,
+                LastingEvent::LargestZoneChecked(_) => reached.zones_checked += 1,
                 LastingEvent::LostPropertyFound { .. } => reached.property_found += 1,
                 LastingEvent::LostPropertyDestroyed { .. } => reached.property_destroyed += 1,
                 LastingEvent::LostPropertyExpired { .. } => reached.property_expired += 1,
@@ -2912,7 +2914,7 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         rules.lasting = Some(serde_json::from_str(&text).unwrap());
         // Lost property can lie anywhere, and ordinary blasts hardly ever reach it.
         rules.falls.blast_radius_per_size = 1536;
-        rules.pad.health = 150;
+        rules.pad.health = 250;
         // In every other run Handover notes have something to pass on.
         if (seed / 2).is_multiple_of(2) {
             rules = with_trainings(rules);
@@ -3216,6 +3218,7 @@ fn random_orders_never_break_a_run() {
             && reached.rallies_over > 0
             && reached.crews_evacuated > 0
             && reached.outposts_spared > 0
+            && reached.zones_checked > 0
             && reached.property_found > 0
             && reached.property_destroyed > 0
             && reached.property_expired > 0

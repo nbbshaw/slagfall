@@ -4,6 +4,7 @@
 //! What is kept between runs is in `record.rs`, apart from any run. A run is started with a
 //! [`Carried`], as it is with a seed, and knows nothing of the record.
 
+mod checked;
 mod messages;
 mod record;
 mod rules;
@@ -17,9 +18,11 @@ pub use messages::{
 };
 pub use record::Record;
 pub use rules::{
-    CauseRules, DangerRules, GraceRules, HandoverRules, LastingRules, LongerFormRules,
-    PropertyRules,
+    CauseRules, CheckedRules, DangerRules, GraceRules, HandoverRules, LastingRules,
+    LongerFormRules, PropertyRules,
 };
+
+pub use checked::CheckSight;
 
 use crate::falls::{Zone, place_by_risk_if_any};
 use crate::paths::{HomeWays, tile_of};
@@ -33,12 +36,13 @@ use crate::trainings::{Training, TrainingRules};
 use crate::{EventKind, Outcome, Rules, STEPS_PER_SECOND, UNITS_PER_TILE};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
-pub(crate) const VERSION: u32 = 3;
+pub(crate) const VERSION: u32 = 4;
 
 /// The names are also those in the player's record, so they must never change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LastingUpgrade {
+    CheckedTwice,
     GracePeriod,
     HandoverNotes,
     LongerForm,
@@ -46,7 +50,8 @@ pub enum LastingUpgrade {
 }
 
 impl LastingUpgrade {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
+        Self::CheckedTwice,
         Self::GracePeriod,
         Self::HandoverNotes,
         Self::LongerForm,
@@ -79,6 +84,7 @@ impl Cause {
             Self::Machines => Some(LastingUpgrade::HandoverNotes),
             Self::NoMetal => Some(LastingUpgrade::LostProperty),
             Self::BigHit => Some(LastingUpgrade::GracePeriod),
+            Self::NoCover => Some(LastingUpgrade::CheckedTwice),
             _ => None,
         }
     }
@@ -138,6 +144,8 @@ pub(crate) struct Lasting {
     /// What harmed the pad in this fall and the one before, the older first.
     troubles: Vec<Trouble>,
     lost_to: Option<Cause>,
+    /// The zone that Tally has checked in this fall.
+    checked: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -188,6 +196,7 @@ impl Lasting {
             property: None,
             troubles: Vec::new(),
             lost_to: None,
+            checked: None,
         }))
     }
 }
@@ -522,6 +531,7 @@ impl Sim {
                 || self.lost_property().is_none(),
             "lost property after its time",
         )?;
+        self.check_saved_check()?;
         let falls = 1..=self.clock.fall;
         // More than any rules can do, and few enough to add up.
         let most = 1_000_000_000;
