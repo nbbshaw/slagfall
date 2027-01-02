@@ -38,8 +38,11 @@ pub struct ChargesView {
     pub goods_each: u32,
     pub gather_times: u32,
     pub least_rare_metal: u32,
-    /// What the landing pad holds that crews leave there for the next wave.
-    pub kept_for_guns: u32,
+    /// What guns will take from the landing pad for the next wave, also if it holds less.
+    pub guns_need: u32,
+    /// How much of the goods can still be made from the deposits that have a drill. `None` if none
+    /// has one.
+    pub in_ground: Option<u32>,
     /// The crews that have a charge with them.
     pub crews: Vec<u32>,
 }

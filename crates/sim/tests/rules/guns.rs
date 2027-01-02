@@ -10,7 +10,7 @@ use slagfall_sim::{
     WaveEvent,
 };
 
-const GUN: &str = "ground_gun";
+pub(super) const GUN: &str = "ground_gun";
 
 /// The shipped gun, but cheap and twice as strong, and crews that are anywhere at once and rich.
 pub(super) fn rules_with_guns() -> Rules {
@@ -580,6 +580,163 @@ fn removing_or_moving_a_gun_ends_the_work_on_it() {
     run(&mut sim, 50);
 }
 
+#[test]
+fn a_part_makes_a_gun_stronger_and_a_crew_sets_it_up_again() {
+    let mut rules = rules_with_guns();
+    rules.upgrades = upgrades::shipped_parts();
+    let mut sim = calm_with_metal(rules);
+    let at = beside_the_way(&sim, 80, 700.0);
+    // Crew 1 sets it up only once it has its part, before the wave is near.
+    give(&mut sim, place(GUN, at.0, at.1));
+    give(&mut sim, place(GUN, at.0 + 1000, at.1));
+    run(&mut sim, STEPS_PER_SECOND);
+    let built = sim.snapshot().buildings.unwrap().placed;
+    let (id, plain) = (built[0].id, built[1].id);
+    let refund = building(&sim, id).refund;
+    let numbers = |sim: &Sim| {
+        let now = building(sim, id);
+        (now.health, now.max_health, gun(sim, id).reach)
+    };
+    assert_eq!(numbers(&sim), (40, 40, 2048));
+
+    for (part, full, reach) in [
+        ("heavy_barrel", 40, 2048),
+        ("armored_mount", 120, 2048),
+        ("long_barrel", 40, 2826),
+    ] {
+        let said = upgrades::fit(&mut sim, part, id);
+        let now = sim.step();
+        assert!(
+            matches!(
+                said[..],
+                [EventKind::Upgrades(UpgradeEvent::UpgradeFitted { ready_at_step, .. })]
+                    if ready_at_step == now
+            ),
+            "{said:?}"
+        );
+        // What the part adds is whole, and a weaker one leaves no more than it can have.
+        assert_eq!(numbers(&sim), (full, full, reach), "{part}");
+        assert_eq!(building(&sim, id).refund, refund, "nothing back for a part");
+        assert_eq!(gun(&sim, id).setup_steps_left, 10 * STEPS_PER_SECOND);
+        assert_eq!(gun(&sim, id).target, None);
+    }
+    assert_eq!(gun(&sim, plain).reach, 2048);
+    give(&mut sim, set_up(1, id));
+    let (mut shots, mut farthest) = (Vec::new(), 0.0_f64);
+    let from = building(&sim, id);
+    while waves(&sim).here.is_some() || shots.is_empty() {
+        for event in sim.advance() {
+            if let EventKind::Guns(GunEvent::GunFired {
+                building,
+                damage,
+                enemy_x,
+                enemy_y,
+                ..
+            }) = event.kind
+            {
+                shots.push((building, damage));
+                if building == id {
+                    let away = f64::from(enemy_x - from.x).hypot(f64::from(enemy_y - from.y));
+                    farthest = farthest.max(away);
+                }
+            }
+        }
+    }
+    assert!((2048.0..=2826.0).contains(&farthest), "{farthest}");
+    assert!(shots.contains(&(id, 30)), "{shots:?}");
+    assert!(shots.iter().all(|&(gun, _)| gun == id));
+
+    let (mut loaded, _) = Sim::load(&sim.save("run", slagfall_sim::Land::Flat)).unwrap();
+    assert_eq!(loaded.snapshot(), sim.snapshot());
+    assert_eq!(loaded.advance(), sim.advance());
+    // Its part goes with it.
+    give(
+        &mut sim,
+        Order::Buildings(BuildingOrder::RemoveBuilding { building: id }),
+    );
+    assert_eq!(sim.snapshot().upgrades.unwrap().fitted, []);
+}
+
+#[test]
+fn a_loaded_gun_doubles_its_stronger_shot() {
+    let mut rules = rules_with_powder();
+    rules.upgrades = upgrades::shipped_parts();
+    let mut sim = calm_with_powder(rules);
+    let at = beside_the_way(&sim, 80, 700.0);
+    let id = gun_at(&mut sim, at);
+    upgrades::fit(&mut sim, "heavy_barrel", id);
+    give(&mut sim, set_up(1, id));
+    let mut most = 0;
+    while most == 0 {
+        for event in sim.advance() {
+            if let EventKind::Guns(GunEvent::GunFired { damage, loaded, .. }) = event.kind {
+                assert!(loaded);
+                most = most.max(damage);
+            }
+        }
+    }
+    assert_eq!(most, 60);
+}
+
+#[test]
+fn a_gun_that_was_ready_needs_a_crew_again_after_a_part() {
+    let mut rules = rules_with_guns();
+    rules.upgrades = upgrades::shipped_parts();
+    let mut sim = calm_with_metal(rules);
+    let at = beside_the_way(&sim, 80, 700.0);
+    let id = gun_at(&mut sim, at);
+    let whole = 10 * STEPS_PER_SECOND;
+    for part in ["heavy_barrel", "armored_mount"] {
+        give(&mut sim, set_up(1, id));
+        run(&mut sim, whole + 2);
+        assert_eq!(gun(&sim, id).setup_steps_left, 0);
+        give(&mut sim, Order::ShelterCrew { crew: 1 });
+        upgrades::fit(&mut sim, part, id);
+        assert_eq!(gun(&sim, id).setup_steps_left, whole, "{part}");
+        run(&mut sim, 20);
+        assert_eq!(gun(&sim, id).setup_steps_left, whole, "nobody works on it");
+    }
+}
+
+#[test]
+fn a_gun_with_a_stronger_mount_is_repaired_to_its_own_full_health() {
+    let mut rules = rules_with_guns();
+    rules.crews.repair_per_second = 7;
+    rules.upgrades = upgrades::shipped_parts();
+    let mut sim = calm_with_metal(rules);
+    let at = beside_the_way(&sim, 80, 700.0);
+    let id = gun_at(&mut sim, at);
+    upgrades::fit(&mut sim, "heavy_barrel", id);
+    upgrades::fit(&mut sim, "armored_mount", id);
+    let repair = Order::Buildings(BuildingOrder::RepairBuilding {
+        crew: 1,
+        building: id,
+    });
+    assert_eq!(building(&sim, id).health, 120);
+    assert_eq!(
+        give(&mut sim, repair.clone()),
+        refused(RefusedReason::NothingToRepair)
+    );
+    // As much as a plain one has when it is whole.
+    let hurt = lasting::rewritten(&sim.save("test", Land::Flat), |save| {
+        save["buildings"]["state"]["placed"][0]["health"] = 40.into();
+    });
+    let (mut sim, _) = Sim::load(&hurt).unwrap();
+    assert_eq!(building(&sim, id).health, 40);
+    assert!(!give(&mut sim, repair).contains(&refused(RefusedReason::NothingToRepair)[0]));
+    let mut before = 40;
+    for _ in 0..60 * STEPS_PER_SECOND {
+        sim.advance();
+        let now = building(&sim, id).health;
+        assert!((before..=120).contains(&now), "{now} after {before}");
+        before = now;
+        if now == 120 {
+            break;
+        }
+    }
+    assert_eq!(before, 120);
+}
+
 /// Crews see far enough to place a gun, but the gun sees hardly further than its own walls.
 pub(super) fn rules_with_guns_in_fog() -> Rules {
     let mut rules = with_fog_of_war(rules_with_guns(), 3);
@@ -1006,16 +1163,12 @@ fn crews_that_shelter_leave_the_powder_that_guns_need() {
         let mut sim = calm_with_powder(rules);
         let pad = sim.snapshot().pad;
         gun_at(&mut sim, (pad.x + 1_500, pad.y));
-        assert_eq!(all_charges(&sim).kept_for_guns, 5);
+        assert_eq!(all_charges(&sim).guns_need, 5);
         let far = gun_at(&mut sim, (pad.x - 1_500, pad.y));
-        assert_eq!(all_charges(&sim).kept_for_guns, 10);
+        assert_eq!(all_charges(&sim).guns_need, 10);
         if switched_off {
             give(&mut sim, set_powder(far, false));
-            assert_eq!(
-                all_charges(&sim).kept_for_guns,
-                5,
-                "its share is free at once"
-            );
+            assert_eq!(all_charges(&sim).guns_need, 5, "its share is free at once");
         }
         for crew in 1..=3 {
             give(&mut sim, Order::ShelterCrew { crew });
@@ -1025,7 +1178,7 @@ fn crews_that_shelter_leave_the_powder_that_guns_need() {
     };
     let mut sim = run_with(false);
     assert_eq!(all_charges(&sim).crews, [1, 2]);
-    assert_eq!((in_store(&sim), all_charges(&sim).kept_for_guns), (10, 10));
+    assert_eq!((in_store(&sim), all_charges(&sim).guns_need), (10, 10));
     // The player may still use it all.
     let order = ChargeOrder::FetchCharge {
         crew: 3,
@@ -1034,7 +1187,8 @@ fn crews_that_shelter_leave_the_powder_that_guns_need() {
     give(&mut sim, Order::Charges(order));
     run(&mut sim, 1);
     assert_eq!(all_charges(&sim).crews, [1, 2, 3]);
-    assert_eq!((in_store(&sim), all_charges(&sim).kept_for_guns), (5, 5));
+    // They need more than is left.
+    assert_eq!((in_store(&sim), all_charges(&sim).guns_need), (5, 10));
 
     let sim = run_with(true);
     assert_eq!(all_charges(&sim).crews, [1, 2, 3]);

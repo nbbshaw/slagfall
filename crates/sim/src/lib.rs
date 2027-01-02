@@ -24,6 +24,7 @@ mod hiring;
 mod lasting;
 mod lengths;
 mod levels;
+mod lobbers;
 mod loss;
 mod machines;
 mod masts;
@@ -97,6 +98,7 @@ pub use levels::{
     LevelEvent, LevelOrder, LevelPrice, LevelPriceView, LevelRules, LevelsView, Specialist,
     SpecialistRules, SpecialistView,
 };
+pub use lobbers::{LobberEvent, LobberRules, LobberShellView, LobberView, LobbersView};
 pub use loss::{GriefReason, LossEvent, LossOrder, LossRules, MemorialView, NameView, PlaceView};
 pub use machines::{
     MachineEvent, MachineOrder, MachineRules, MachineSiteKind, SiteRules, SiteState, SiteView,

@@ -109,7 +109,8 @@ pub enum WaveEvent {
         x: i32,
         y: i32,
     },
-    /// Once a second for each enemy at the pad.
+    /// Once a second for each enemy at the pad. For a shell of a lobber, `x` and `y` are where it
+    /// lands.
     EnemyHitPad {
         enemy: u32,
         x: i32,
@@ -118,7 +119,7 @@ pub enum WaveEvent {
         /// What the pad has left.
         health: u32,
     },
-    /// Once a second for each enemy on its way with a crew in reach.
+    /// Once a second for each enemy on its way with a crew in reach, and for a shell that hits one.
     EnemyHitCrew {
         enemy: u32,
         crew: u32,
@@ -129,8 +130,8 @@ pub enum WaveEvent {
         /// What the crew has left.
         health: u32,
     },
-    /// Once a second for each enemy on its way with a building in reach, but no crew. The building
-    /// is broken if `health` is 0.
+    /// Once a second for each enemy on its way with a building in reach, but no crew, and for a
+    /// shell that hits one. The building is broken if `health` is 0.
     EnemyHitBuilding {
         enemy: u32,
         building: u32,
@@ -180,10 +181,11 @@ pub enum WaveEvent {
         x: i32,
         y: i32,
     },
-    /// What was left of a wave goes, because the next one starts or the run is over.
+    /// What was left of a wave goes, because the next one starts or the run is over. Or the last
+    /// of a wave is gone, and some walked off the map.
     WaveLeft {
         fall: u32,
-        /// How many go, with those that had not appeared yet.
+        /// How many go, with those that had not appeared yet and those that walked off before.
         left: u32,
     },
     /// The last of a wave is gone, and none is still to come.
