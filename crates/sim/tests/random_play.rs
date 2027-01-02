@@ -310,6 +310,10 @@ impl Random {
                 let placed = now.buildings.iter().flat_map(|all| &all.placed);
                 let mut placed = placed.filter(|building| Some(&building.kind) == kind);
                 let building_to_fit = placed.next_back().map(|building| building.id);
+                // The outpost itself sells what is for the beacon.
+                let at_outpost = part
+                    .is_some_and(|part| part.on == UpgradeTarget::Beacon && part.kind.is_none());
+                let building_to_fit = if at_outpost { Some(0) } else { building_to_fit };
                 Order::Upgrades(UpgradeOrder::FitUpgrade {
                     upgrade: upgrade.to_owned(),
                     id: match self.between(0, 4) {

@@ -5,6 +5,8 @@ beacon.not_now,,The beacon can only be placed in a calm or during the warning.,"
 beacon.choose_place,,Choose a place. It calls slag from up to {metres} metres away and holds up to size {size}.,"Shown after pressing Beacon. Small slag is size 1, medium 2, large 3 and huge 4. Keep it short."
 beacon.place_here,,Place here,Button.
 beacon.move_here,,Move here,Button.
+beacon.magnet,,Beacons call slag from {metres} metres away instead of {now}. Pay once.,Shown before paying for the upgrade called Magnet beacon. Keep it short.
+beacon.magnet_short,,Magnet,"Button that shows the upgrade called Magnet beacon, where large text has no room for the whole name."
 beacon.press_twice,,"Press once to mark this place for the beacon, and again to put it there.",In the list of the map. Added to a place on open ground.
 beacon.not_known_yet,,Nobody knows yet where slag will fall. You can still move the beacon after the warning.,Shown for a place during calm. Keep it short.
 beacon.takes_nothing,,The forecast shows no slag for the beacon.,Shown for a place during the warning if no landing zone is known at all.
