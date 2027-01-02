@@ -66,7 +66,7 @@ When two pull requests change the same recording, the second to merge takes in `
 
 ## Checking the balance
 
-`cargo run --release -p slagfall-sim --example balance` plays automatic players over 300 seeds and prints a report in Markdown: who survives, what they gather, which fall hurts them and why, and whether each choice in the game is worth making. It takes about 5 minutes, and `seeds=100` under 2.
+`cargo run --release -p slagfall-sim --example balance` plays automatic players over 300 seeds and prints a report in Markdown: who survives, what they gather, which fall hurts them and why, and whether each choice in the game is worth making. It takes about 7 seconds a seed, so half an hour for 300. Parts such as `seeds=50 from=50` can run at the same time.
 
 To try a change without editing `game/data/`, name the file and the number. The report then shows both sets of numbers side by side:
 

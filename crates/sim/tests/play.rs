@@ -224,6 +224,14 @@ fn a_balance_report_has_the_routine_once_its_defences_are_on() {
     assert_eq!(plays(&["guns.on=false"], plain), Some((true, true)));
     assert_eq!(plays(&["guns.on=false"], with_gun), Some((true, false)));
     assert_eq!(plays(&["walls.on=false"], plain), Some((true, false)));
+    let with_magnet = "| The same with those and the magnet beacon | ";
+    assert_eq!(plays(&[], with_magnet), Some((true, true)));
+    assert_eq!(
+        plays(&["upgrades.on=false"], with_magnet),
+        Some((true, false))
+    );
+    let buying = "| Buying the magnet beacon | The same with those and the magnet beacon | ";
+    assert!(plays(&[], buying).is_some());
 }
 
 fn setup(words: &[&str]) -> Result<Setup, String> {
