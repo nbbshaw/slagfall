@@ -2,7 +2,7 @@ use super::carry::with_carrying;
 use super::chains::{DRILL, SHOP, chain_rules, chains, lay, place, rich};
 use super::*;
 use crate::fall_loop::content;
-use slagfall_sim::Land;
+use slagfall_sim::{Changes, Land};
 
 /// The parts of the recording, so that tuning the shipped ones changes no test here.
 fn recorded_parts() -> serde_json::Value {
@@ -495,7 +495,7 @@ fn rich_with_works(change: impl FnOnce(&mut Rules)) -> Sim {
     let text = content("upgrades").replacen("\"on\": false,", "", 1);
     let mut upgrades: UpgradeRules = serde_json::from_str(&text).unwrap();
     for part in &mut upgrades.parts {
-        (part.on, part.metal, part.rare_metal) = (true, 0, 0);
+        (part.metal, part.rare_metal) = (0, 0);
     }
     rules.upgrades = Some(upgrades);
     change(&mut rules);
@@ -639,9 +639,56 @@ fn an_armored_drill_loses_half_as_much_to_slag() {
     assert_eq!(2 * lost(&["tuned_drill", "armored_drill"]), usual);
 }
 
+/// The magnet as it was first made: a workshop sells it, and it also lets a beacon hold more.
+fn sold_at_a_workshop(rules: &mut Rules) {
+    rules.beacon.as_mut().unwrap().reach = 1500;
+    let parts = &mut rules.upgrades.as_mut().unwrap().parts;
+    let magnet = parts.iter_mut().find(|part| part.name == "magnet_beacon");
+    magnet.unwrap().changes = Changes::Beacon {
+        bought_at: Some("powder_workshop".into()),
+        reach_percent: 150,
+        extra_hold: 1,
+    };
+}
+
 #[test]
-fn a_magnet_bought_once_helps_every_beacon() {
+fn a_magnet_is_bought_once_at_the_outpost() {
     let mut sim = rich_with_works(|_| {});
+    let beacon = |sim: &Sim| {
+        let now = sim.snapshot().beacon.unwrap();
+        assert_eq!(now.reach, sim.beacon_spot(8320, 8320).unwrap().reach);
+        (now.reach, now.hold)
+    };
+    assert_eq!(beacon(&sim), (1000, 3));
+    let refusal = refused(RefusedReason::NoSuchBuilding);
+    assert_eq!(fit(&mut sim, "magnet_beacon", 1), refusal);
+    let parts = sim.snapshot().upgrades.unwrap().parts;
+    let part = parts.iter().find(|part| part.on == UpgradeTarget::Beacon);
+    let part = part.unwrap();
+    assert_eq!((part.reach, part.hold), (Some(1500), Some(3)));
+    assert_eq!(part.kind, None);
+    let pad = sim.snapshot().pad;
+    let events = fit(&mut sim, "magnet_beacon", 0);
+    assert!(matches!(
+        events[0],
+        EventKind::Upgrades(UpgradeEvent::UpgradeFitted { id: 0, x, y, .. }) if (x, y) == (pad.x, pad.y)
+    ));
+    assert_eq!(beacon(&sim), (1500, 3));
+    assert_eq!(
+        fit(&mut sim, "magnet_beacon", 0),
+        refused(RefusedReason::AlreadyFitted)
+    );
+    let saved = Sim::load(&sim.save("test", Land::Flat)).unwrap().0;
+    assert_eq!(saved.checksum(), sim.checksum());
+    while sim.snapshot().phase != Phase::Warning {
+        sim.advance();
+    }
+    assert_eq!(beacon(&sim), (1500, 3));
+}
+
+#[test]
+fn a_magnet_from_a_workshop_helps_every_beacon() {
+    let mut sim = rich_with_works(sold_at_a_workshop);
     give(&mut sim, place("powder_workshop", SHOP));
     run(&mut sim, BUILT);
     let beacon = |sim: &Sim| {
@@ -678,6 +725,7 @@ fn a_magnet_bought_once_helps_every_beacon() {
 fn a_beacon_with_a_magnet_calls_more_slag() {
     let called = |magnet: bool| {
         let mut sim = rich_with_works(|rules| {
+            sold_at_a_workshop(rules);
             (rules.falls.first_zones, rules.falls.first_slag) = (20, 20);
         });
         give(&mut sim, place("powder_workshop", SHOP));
@@ -708,7 +756,13 @@ fn parts_for_buildings_are_offered_only_with_the_building() {
         parts.iter_mut().for_each(|part| part.on = false);
     };
     assert_eq!(offered(switch_off), (0, 0));
-    assert_eq!(offered(|rules| rules.chains = None), (0, 0));
+    // The outpost sells the magnet, so it needs no workshop.
+    assert_eq!(offered(|rules| rules.chains = None), (0, 1));
+    let at_a_workshop = |rules: &mut Rules| {
+        sold_at_a_workshop(rules);
+        rules.chains = None;
+    };
+    assert_eq!(offered(at_a_workshop), (0, 0));
 
     let mut rules = chain_rules();
     rules.upgrades = Some(

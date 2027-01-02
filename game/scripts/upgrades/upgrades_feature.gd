@@ -75,7 +75,8 @@ func show_event(event: Dictionary) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not is_order_key(event, _button):
+	# The beacon sells its own while a place for it is chosen.
+	if not is_order_key(event, _button) or orders.placing != null:
 		return
 	if event.is_action_pressed(&"upgrade"):
 		_look_at_next_part()
