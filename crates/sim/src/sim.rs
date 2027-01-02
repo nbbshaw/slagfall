@@ -36,6 +36,7 @@ use crate::salvage::Salvage;
 use crate::scouting::{Scouting, ground_to_scout};
 use crate::shields::{Shield, starting_shields};
 use crate::stages::{StageOrder, Stages};
+use crate::trainings::Trainings;
 use crate::trucks::Trucks;
 use crate::upgrades::Upgrades;
 use crate::walls::Walls;
@@ -128,6 +129,8 @@ pub struct Sim {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) mortars: Option<Mortars>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) trainings: Option<Trainings>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) lasting: Option<Lasting>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) masts: Option<Masts>,
@@ -193,6 +196,7 @@ impl Sim {
             guns: Guns::new(&rules),
             fighters: None,
             mortars: Mortars::new(&rules),
+            trainings: Trainings::new(&rules),
             lasting,
             masts: Masts::new(&rules),
             menders: Menders::new(&rules),
@@ -312,6 +316,7 @@ impl Sim {
             Order::Hiring(ref order) => self.order_hiring(order),
             Order::Levels(ref order) => self.order_level(order),
             Order::Fighters(ref order) => self.order_fighters(order),
+            Order::Trainings(ref order) => self.order_training(order),
             Order::Menders(ref order) => self.order_mender(order),
             Order::Mines(order) => self.order_mine(order),
         }
@@ -331,6 +336,7 @@ impl Sim {
         // The order of these is part of the rules: changing it changes results.
         let before: Vec<Point> = self.crews.iter().map(|crew| crew.at).collect();
         self.move_crews();
+        self.follow_rally();
         self.carry_crews();
         self.fighters_act();
         self.move_menders();
@@ -347,6 +353,7 @@ impl Sim {
         self.zones_become_exact();
         // After cooling, so that a pile found now holds what the player is told.
         self.look_around(&before);
+        self.evacuate();
         self.stop_watcher();
         self.follow_stages();
         self.enemies_act();
@@ -459,6 +466,7 @@ impl Sim {
             levels: self.levels_view(),
             fighters: self.fighters_view(),
             mortars: self.mortars_view(),
+            trainings: self.trainings_view(),
             lasting: self.lasting_view(),
             menders: self.menders_view(),
             mines: self.mines_view(),

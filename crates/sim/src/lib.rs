@@ -51,6 +51,7 @@ mod shields;
 mod sim;
 mod stages;
 mod stores;
+mod trainings;
 mod trucks;
 mod upgrades;
 mod walls;
@@ -133,6 +134,10 @@ pub use sim::Sim;
 pub use stages::{ProvingReason, Stage, StageEvent, StageOrder, StageRules, StagesView};
 pub use stores::{
     ExplosionRules, LostGoods, StoreEvent, StoreKind, StoreKindView, StoreRules, StoreView,
+};
+pub use trainings::{
+    DrillRules, GoodsPrice, Pay, RallyRules, RallyView, Training, TrainingEvent, TrainingOrder,
+    TrainingRules, TrainingsView,
 };
 pub use trucks::{TruckEvent, TruckOrder, TruckRules, TruckView, TrucksView};
 pub use upgrades::{

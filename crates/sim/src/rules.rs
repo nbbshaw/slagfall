@@ -43,6 +43,7 @@ use crate::settled::SettledRules;
 use crate::shields::ShieldRules;
 use crate::stages::StageRules;
 use crate::stores::StoreRules;
+use crate::trainings::TrainingRules;
 use crate::trucks::TruckRules;
 use crate::upgrades::UpgradeRules;
 use crate::walls::WallRules;
@@ -126,6 +127,8 @@ pub struct Rules {
     pub mortars: Option<MortarRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub splits: Option<SplitRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trainings: Option<TrainingRules>,
     /// Kinds of enemies besides the marcher. Needs waves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enemies: Option<EnemyKindsRules>,
@@ -158,7 +161,7 @@ pub(crate) fn is_zero(number: &u32) -> bool {
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 42] = [
+    pub const FILES: [&str; 43] = [
         "phases",
         "falls",
         "pad",
@@ -196,6 +199,7 @@ impl Rules {
         "fighters",
         "mortars",
         "splits",
+        "trainings",
         "enemies",
         "lasting",
         "masts",
@@ -245,6 +249,7 @@ impl Rules {
             fighters: from_file("fighters", &read)?,
             mortars: from_file("mortars", &read)?,
             splits: from_file("splits", &read)?,
+            trainings: from_file("trainings", &read)?,
             enemies: from_file("enemies", &read)?,
             lasting: from_file("lasting", &read)?,
             masts: from_file("masts", &read)?,
@@ -359,6 +364,12 @@ impl Rules {
             (
                 "splits",
                 (self.splits.as_ref()).map_or(Ok(()), |all| all.check(self.chains.is_some())),
+            ),
+            (
+                "trainings",
+                (self.trainings.as_ref()).map_or(Ok(()), |all| {
+                    all.check(self.chains.as_ref(), self.falls.rough.as_ref())
+                }),
             ),
             (
                 "lasting",

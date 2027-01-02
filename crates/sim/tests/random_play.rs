@@ -20,15 +20,16 @@ use slagfall_sim::{
     LevelPrice, LevelRules, LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder,
     MachineRules, MapRules, MastRules, MenderEvent, MenderHomeReason, MenderJob, MenderOrder,
     MenderRules, MenderView, Mends, MineEvent, MineOrder, MineRules, MortarEvent, MortarRules,
-    NestRules, Order, Outcome, PeopleRules, Phase, PileView, PowderRules, PowerEvent, PowerRules,
-    Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason,
-    RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent, RoughRules, Rules, ScoutingEvent,
-    ScoutingRules, ScrapEvent, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot,
-    Specialist, SpecialistRules, SplitRules, StageEvent, StageOrder, StageRules, StoreEvent,
-    StoreRules, StoreView, TaskKind, TruckEvent, TruckOrder, TruckRules, UncoveredEvent,
-    UncoveredRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent, WallOrder,
-    WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind,
-    WeatherRules, WorkView, ZoneView,
+    NestRules, Order, Outcome, Pay, PeopleRules, Phase, PileView, PowderRules, PowerEvent,
+    PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules,
+    RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent, RoughRules, Rules,
+    ScoutingEvent, ScoutingRules, ScrapEvent, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView,
+    Snapshot, Specialist, SpecialistRules, SplitRules, StageEvent, StageOrder, StageRules,
+    StoreEvent, StoreRules, StoreView, TaskKind, Training, TrainingEvent, TrainingOrder,
+    TrainingRules, TruckEvent, TruckOrder, TruckRules, UncoveredEvent, UncoveredRules,
+    UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent, WallOrder, WallRules,
+    WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules,
+    WorkView, ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -44,6 +45,8 @@ const RUNS_WITH_LOADS: u64 = 8;
 const RUNS_WITH_STORES: u64 = 12;
 /// The same for fighters, always with waves.
 const RUNS_WITH_FIGHTERS: u64 = 8;
+/// The same for trainings, always with zones that start out rough.
+const RUNS_WITH_TRAININGS: u64 = 8;
 /// The same with lasting upgrades, and a pad weak enough that Grace period is used.
 const RUNS_WITH_LASTING: u64 = 8;
 /// The same for menders, with belts, guns and walls for them.
@@ -276,6 +279,23 @@ impl Random {
                 let nest = self.id(nests.map(|nest| nest.id));
                 HiveOrder::BreakNest { crew, nest }
             }),
+            _ if now.trainings.is_some() && self.one_in(8) => {
+                let training = if self.one_in(2) {
+                    Training::Rally
+                } else {
+                    Training::EvacuationDrill
+                };
+                let pay = if self.one_in(3) {
+                    Pay::Goods
+                } else {
+                    Pay::Metal
+                };
+                Order::Trainings(if self.one_in(2) {
+                    TrainingOrder::Train { training, pay }
+                } else {
+                    TrainingOrder::Rally
+                })
+            }
             _ if now.trucks.is_some() && self.one_in(5) => {
                 // Drawn only here, so that runs without trucks stay as they were.
                 let placed = now.trucks.iter().flat_map(|all| &all.placed);
@@ -603,6 +623,11 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
                 rare_metal,
                 ..
             })
+            | EventKind::Trainings(TrainingEvent::Trained {
+                metal: paid,
+                rare_metal,
+                ..
+            })
             | EventKind::Levels(LevelEvent::LevelBought {
                 metal: paid,
                 rare_metal,
@@ -776,6 +801,9 @@ struct Reached {
     fighters_in_zones: u32,
     fighters_mended: u32,
     fighters_sent_home: u32,
+    trained: u32,
+    rallies_over: u32,
+    crews_evacuated: u32,
     outposts_spared: u32,
     property_found: u32,
     property_destroyed: u32,
@@ -1032,6 +1060,17 @@ fn with_fighters(mut rules: Rules) -> Rules {
     fighters.reach = 1_500;
     fighters.goes_home_under = 40;
     rules.fighters = Some(fighters);
+    rules
+}
+
+/// Cheap ones from the second fall on.
+fn with_trainings(mut rules: Rules) -> Rules {
+    let text = content("trainings").replacen("\"on\": false,", "", 1);
+    let mut trainings: TrainingRules = serde_json::from_str(&text).unwrap();
+    trainings.metal = 5;
+    trainings.rare_metal = vec![0, 1];
+    trainings.instead_of_metal.as_mut().unwrap().count = 1;
+    rules.trainings = Some(trainings);
     rules
 }
 
@@ -2409,6 +2448,12 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 } => reached.fighters_sent_home += 1,
                 _ => {}
             },
+            EventKind::Trainings(ref event) => match event {
+                TrainingEvent::Trained { .. } => reached.trained += 1,
+                TrainingEvent::CrewsRested => reached.rallies_over += 1,
+                TrainingEvent::CrewEvacuated { .. } => reached.crews_evacuated += 1,
+                _ => {}
+            },
             EventKind::Stores(ref event) => match event {
                 StoreEvent::StoreLost { .. } => reached.stores_lost += 1,
                 StoreEvent::StoreExploded { .. } => {}
@@ -2448,7 +2493,8 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     let stores_end = fighters_end + RUNS_WITH_STORES;
     let has_stores = (fighters_end..stores_end).contains(&seed);
     let lasting_end = stores_end + RUNS_WITH_LASTING;
-    let menders_end = lasting_end + RUNS_WITH_MENDERS;
+    let trainings_end = lasting_end + RUNS_WITH_TRAININGS;
+    let menders_end = trainings_end + RUNS_WITH_MENDERS;
     let mut rules = if seed >= menders_end && !against_hive {
         let mut rules = with_mines(with_waves(easier(fall_loop)));
         let mines = rules.mines.as_mut().unwrap();
@@ -2457,7 +2503,7 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
             rules = with_kinds(with_fighters(rules));
         }
         rules
-    } else if seed >= lasting_end && !against_hive {
+    } else if seed >= trainings_end && !against_hive {
         let mut rules = with_waves(with_chains(easier(fall_loop)));
         rules.guns.as_mut().unwrap().powder = None;
         // Straight from a drill, as with the loads below.
@@ -2468,6 +2514,8 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         // Cheap, so that there are many to mend.
         rules.guns.as_mut().unwrap().guns[0].building.price.metal = 5;
         with_menders(rules, seed.is_multiple_of(4))
+    } else if seed >= lasting_end && !against_hive {
+        with_trainings(with_roads(with_chains(easier(fall_loop))))
     } else if seed >= loads_end && !has_stores && !against_hive {
         with_kinds(with_fighters(with_waves(easier(fall_loop))))
     } else if seed >= charges_end && !against_hive {
@@ -2550,7 +2598,7 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         }
     }
     // For two of every five, zones start out rough, from the first or the second fall.
-    if seed % 5 < 2 {
+    if seed % 5 < 2 || rules.trainings.is_some() {
         rules.falls.rough = Some(RoughRules {
             first_fall: 1 + (seed % 5) as u32,
             radius: 1_536,
@@ -2736,8 +2784,9 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
 fn random_orders_never_break_a_run() {
     let mut reached = Reached::default();
     let others = RUNS_WITH_SITES + RUNS_WITH_WAVES + RUNS_WITH_CHARGES + RUNS_WITH_LOADS;
-    let others = others + RUNS_WITH_FIGHTERS + RUNS_WITH_STORES + RUNS_WITH_LASTING;
-    for seed in 0..RUNS + others + RUNS_WITH_MENDERS + RUNS_WITH_MINES {
+    let fighting = RUNS_WITH_FIGHTERS + RUNS_WITH_STORES;
+    let all = RUNS + others + fighting + RUNS_WITH_LASTING + RUNS_WITH_TRAININGS;
+    for seed in 0..all + RUNS_WITH_MENDERS + RUNS_WITH_MINES {
         play(seed, false, &mut reached);
     }
     println!("{reached:?}");
@@ -2865,6 +2914,9 @@ fn random_orders_never_break_a_run() {
             && reached.fighters_in_zones > 0
             && reached.fighters_mended > 0
             && reached.fighters_sent_home > 0
+            && reached.trained > 0
+            && reached.rallies_over > 0
+            && reached.crews_evacuated > 0
             && reached.outposts_spared > 0
             && reached.property_found > 0
             && reached.property_destroyed > 0

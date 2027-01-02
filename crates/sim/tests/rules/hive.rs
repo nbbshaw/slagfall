@@ -961,7 +961,7 @@ fn a_crew_that_the_hive_puts_down_drops_its_load_beside_the_nest() {
 }
 
 /// A run in which crews go to the shelter by themselves, as in the shipped game.
-fn sheltering(rules: impl FnOnce(&mut Rules)) -> Sim {
+pub(super) fn sheltering(rules: impl FnOnce(&mut Rules)) -> Sim {
     let mut all = quick_rules();
     all.crews.shelter_after_work = true;
     rules(&mut all);

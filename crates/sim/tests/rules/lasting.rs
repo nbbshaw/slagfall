@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use super::trainings::{run_to, trainings, with_trainings};
 use super::*;
 use slagfall_sim::{
     Carried, Cause, CauseRules, Land, LastingEvent, LastingRules, LastingUpgrade, LastingView,
@@ -219,6 +220,15 @@ fn longer_form_adds_a_choice_to_training_cards() {
     let choices =
         |has: &[LastingUpgrade]| view(&start(1, rules.clone(), having(has))).more_training_choices;
     assert_eq!((choices(&[]), choices(&[LongerForm])), (0, 1));
+
+    let mut rules = with_trainings(rules);
+    rules.trainings.as_mut().unwrap().choices = 1;
+    let card = |has: &[LastingUpgrade]| {
+        let mut sim = start(1, rules.clone(), having(has));
+        run_to(&mut sim, CYCLE);
+        trainings(&sim).card.len()
+    };
+    assert_eq!((card(&[]), card(&[LongerForm])), (1, 2));
 }
 
 #[test]

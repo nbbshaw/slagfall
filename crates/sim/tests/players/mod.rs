@@ -9,9 +9,9 @@ use defend::Defend;
 use slagfall_planet::Region;
 use slagfall_sim::{
     BuildingOrder, Command, Cover, CrewView, Event, EventKind, FallKind, FetchingOrder,
-    FighterEvent, FighterOrder, HiringOrder, LossEvent, Order, Outcome, Phase, PileView, Rules,
-    ShieldView, Sim, Snapshot, StoreEvent, TaskKind, UpgradeOrder, UpgradeTarget, WaveEvent,
-    WeatherEffect, ZoneView,
+    FighterEvent, FighterOrder, HiringOrder, LossEvent, Order, Outcome, Pay, Phase, PileView,
+    Rules, ShieldView, Sim, Snapshot, StoreEvent, TaskKind, TrainingEvent, TrainingOrder,
+    UpgradeOrder, UpgradeTarget, WaveEvent, WeatherEffect, ZoneView,
 };
 
 /// When a player sends crews to the shelter. Sizes are the smallest forecast size that counts.
@@ -26,6 +26,9 @@ pub enum Shelter {
     /// From every piece of a shower, whose zones may not show the large one, and otherwise while
     /// such a piece is still to land.
     ByKind(u32),
+    /// Only out of a zone that shows exactly. With `true`, a crew goes on there as long as the
+    /// evacuation drill will still make it leave.
+    OutOfExact(bool),
 }
 
 /// What a player moves shields for.
@@ -75,6 +78,8 @@ pub struct Plan {
     pub minds_weather: bool,
     pub fights: Fight,
     pub defends: Defend,
+    /// Buys each training it can, rallies as the salvage begins, and leaves the drill to itself.
+    pub trains: bool,
     /// The most fighters it has, the free one included. With 0 it never gives one an order.
     pub fighters: usize,
 }
@@ -96,6 +101,7 @@ impl Plan {
         minds_weather: false,
         fights: Fight::Never,
         defends: Defend::NOTHING,
+        trains: false,
         fighters: 0,
     };
     /// Shelters for every fall, then repairs and gathers.
@@ -114,6 +120,7 @@ impl Plan {
         minds_weather: true,
         fights: Fight::All,
         defends: Defend::BOTH,
+        trains: true,
         fighters: 2,
     };
     /// The same as careful, but shelters only a crew that a forecast piece could hurt.
@@ -190,6 +197,16 @@ impl Plan {
         builds: true,
         ..Self::ROUTINE_WITH_GUN
     };
+    /// Never shelters before a fall, but leaves each zone that shows exactly, and goes on elsewhere.
+    pub const LEAVING: Self = Self {
+        shelter: Shelter::OutOfExact(false),
+        ..Self::BOLD
+    };
+    /// The same, but works on in such a zone until the evacuation drill makes the crew leave.
+    pub const RELYING: Self = Self {
+        shelter: Shelter::OutOfExact(true),
+        ..Self::BOLD
+    };
     /// The same as watchful, and moves shields, fetches crews and hires one too, so it makes every choice there is.
     pub const EVERYTHING: Self = Self {
         moves: Move::OverCrews,
@@ -265,6 +282,10 @@ pub struct Run {
     pub fighters: u32,
     pub fighters_lost: u32,
     pub fighter_orders: u32,
+    /// How many trainings it bought, and how often a rally or the drill was used.
+    pub trainings: u32,
+    pub rallies: u32,
+    pub drills: u32,
     pub waves: u32,
     /// Metal gathered, spent or not.
     pub metal: u32,
@@ -333,6 +354,9 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
         fighters: 0,
         fighters_lost: 0,
         fighter_orders: 0,
+        trainings: 0,
+        rallies: 0,
+        drills: 0,
         waves: 0,
         metal: 0,
         crew_fights: 0,
@@ -378,6 +402,8 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
                 Order::Hiring(HiringOrder::HireCrew) => Some(&mut run.hired),
                 Order::Fighters(FighterOrder::BuyFighter) => Some(&mut run.fighters),
                 Order::Fighters(_) => Some(&mut run.fighter_orders),
+                Order::Trainings(TrainingOrder::Train { .. }) => Some(&mut run.trainings),
+                Order::Trainings(TrainingOrder::Rally) => Some(&mut run.rallies),
                 _ => None,
             };
             let events = sim.command(&Command { step, order });
@@ -484,6 +510,7 @@ fn count(event: &Event, run: &mut Run) {
         EventKind::Loss(LossEvent::PersonDied { .. }) => run.deaths += 1,
         EventKind::MetalGathered { metal, .. } => run.metal += metal,
         EventKind::Fighters(FighterEvent::FighterLost { .. }) => run.fighters_lost += 1,
+        EventKind::Trainings(TrainingEvent::CrewEvacuated { .. }) => run.drills += 1,
         EventKind::Waves(WaveEvent::WaveStarted { .. }) => run.waves += 1,
         EventKind::Waves(WaveEvent::EnemyHitPad { damage, .. }) => {
             harm.pad_damage += damage;
@@ -560,6 +587,19 @@ fn flees_weather(now: &Snapshot, crew: &CrewView, rules: &Rules) -> bool {
     crew.health <= (walk + 5) * damage
 }
 
+/// Whether the evacuation drill would still make this crew leave in this fall.
+fn drill_waits_for(now: &Snapshot, crew: &CrewView) -> bool {
+    let trainings = now.trainings.as_ref();
+    let drilled = trainings.and_then(|all| all.drilled.as_ref());
+    drilled.is_some_and(|drilled| !drilled.contains(&crew.id))
+}
+
+/// Whether slag of the likely size could hurt somebody there, from a zone that shows exactly.
+fn in_exact_zone(now: &Snapshot, at: (i32, i32)) -> bool {
+    let mut exact = now.zones.iter().filter(|zone| !zone.rough);
+    exact.any(|zone| within(zone.radius + zone.blast_radius, at, (zone.x, zone.y)))
+}
+
 fn shelters(plan: Plan, now: &Snapshot, crew: &CrewView) -> bool {
     let still_to_land = |smallest| now.zones.iter().any(|zone| zone.likely_size >= smallest);
     let danger = matches!(now.phase, Phase::Warning | Phase::Fall);
@@ -573,6 +613,10 @@ fn shelters(plan: Plan, now: &Snapshot, crew: &CrewView) -> bool {
                     .next_fall
                     .is_some_and(|news| news.kind == FallKind::Shower);
                 still_to_land(if shower { 1 } else { smallest })
+            }
+            Shelter::OutOfExact(relies) => {
+                let waits = relies && drill_waits_for(now, crew);
+                !waits && in_exact_zone(now, (crew.x, crew.y))
             }
             Shelter::InReach(smallest) => {
                 // Starts to look 15 seconds before the fall. A crew in the shelter stays there
@@ -843,6 +887,22 @@ fn hires(plan: Plan, now: &Snapshot) -> Vec<Order> {
     orders
 }
 
+/// The first training on the card, as soon as it can be paid for, and a rally for the race to
+/// the slag.
+fn training(now: &Snapshot) -> Option<Order> {
+    let all = now.trainings.as_ref()?;
+    let order = if now.phase == Phase::Salvage && all.rally.as_ref().is_some_and(|one| one.ready) {
+        TrainingOrder::Rally
+    } else {
+        let can_pay = now.metal >= all.metal_cost && now.rare_metal >= all.rare_metal_cost?;
+        TrainingOrder::Train {
+            training: *all.card.first().filter(|_| can_pay)?,
+            pay: Pay::Metal,
+        }
+    };
+    Some(Order::Trainings(order))
+}
+
 /// One more generator beside the pad, if shields lack power and it can be paid for.
 fn generator(now: &Snapshot, rules: &Rules) -> Option<Order> {
     let kind = &rules.power.as_ref()?.generators.first()?.building;
@@ -876,6 +936,9 @@ fn orders(plan: Plan, sim: &Sim, now: &Snapshot, rules: &Rules) -> Vec<Order> {
     let mut orders = hires(plan, now);
     if plan.powers {
         orders.extend(generator(now, rules));
+    }
+    if plan.trains {
+        orders.extend(training(now));
     }
     let can_build =
         now.metal >= now.shield_metal_cost && now.rare_metal >= now.shield_rare_metal_cost;
@@ -980,7 +1043,13 @@ fn orders(plan: Plan, sim: &Sim, now: &Snapshot, rules: &Rules) -> Vec<Order> {
             let (dx, dy) = (i64::from(pile.x - crew.x), i64::from(pile.y - crew.y));
             (dx * dx + dy * dy).isqrt()
         };
-        let best = (0..wanted.len()).min_by_key(|&index| {
+        let avoids = match plan.shelter {
+            Shelter::OutOfExact(relies) => !(relies && drill_waits_for(now, crew)),
+            _ => false,
+        };
+        let best = (0..wanted.len())
+            .filter(|&index| !avoids || !in_exact_zone(now, (wanted[index].x, wanted[index].y)));
+        let best = best.min_by_key(|&index| {
             distance(wanted[index]) - 200 * i64::from(wanted[index].rare_metal)
         });
         if let Some(best) = best {

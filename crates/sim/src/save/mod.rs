@@ -25,7 +25,7 @@ use crate::{
     Rules, Sim, beacon, blueprints, buildings, carry, chains, charges, clock, crews, falls,
     fetching, fighters, guns, hiring, lasting, lengths, levels, loss, machines, masts, menders,
     mines, mortars, opponents, pad, people, power, questions, roads, salvage, scouting, settled,
-    shields, stages, stores, trucks, upgrades, walls, waves, weather,
+    shields, stages, stores, trainings, trucks, upgrades, walls, waves, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -170,6 +170,7 @@ impl Sim {
             guns,
             fighters: fighters_state,
             mortars: mortars_state,
+            trainings: trainings_state,
             lasting: lasting_state,
             masts,
             menders: menders_state,
@@ -335,6 +336,10 @@ impl Sim {
         if let Some(state) = mortars_state {
             write(&mut out, "mortars", mortars::VERSION, &rules.mortars, state);
         }
+        if let Some(state) = trainings_state {
+            let rules = &rules.trainings;
+            write(&mut out, "trainings", trainings::VERSION, rules, state);
+        }
         if let Some(kinds) = &rules.enemies {
             write(&mut out, "enemies", waves::KINDS_VERSION, kinds, &());
         }
@@ -433,6 +438,8 @@ impl Sim {
             read_if_there(&mut saved, "fighters", fighters::VERSION)?.unzip();
         let (mortar_rules, mortars) =
             read_if_there(&mut saved, "mortars", mortars::VERSION)?.unzip();
+        let (training_rules, trainings) =
+            read_if_there(&mut saved, "trainings", trainings::VERSION)?.unzip();
         let (lasting_rules, lasting) =
             read_if_there(&mut saved, "lasting", lasting::VERSION)?.unzip();
         let (mender_rules, menders) =
@@ -481,6 +488,7 @@ impl Sim {
                 fighters: fighter_rules,
                 mortars: mortar_rules,
                 splits: split_rules,
+                trainings: training_rules,
                 enemies: kinds,
                 lasting: lasting_rules,
                 masts: mast_rules,
@@ -522,6 +530,7 @@ impl Sim {
             guns,
             fighters,
             mortars,
+            trainings,
             lasting,
             masts,
             menders,
@@ -582,6 +591,7 @@ impl Sim {
         self.check_saved_hiring()?;
         self.check_saved_levels()?;
         self.check_saved_fighters()?;
+        self.check_saved_trainings()?;
         self.check_saved_lasting()?;
         self.check_saved_menders()
     }
@@ -698,6 +708,7 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "fighters" => fighters::VERSION,
         "mortars" => mortars::VERSION,
         "splits" => chains::SPLITS_VERSION,
+        "trainings" => trainings::VERSION,
         "enemies" => waves::KINDS_VERSION,
         "lasting" => lasting::VERSION,
         "menders" => menders::VERSION,

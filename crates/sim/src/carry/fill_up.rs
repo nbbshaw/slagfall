@@ -86,7 +86,8 @@ impl Sim {
         if self.room(index) == 0 {
             return None;
         }
-        let home = self.steps_to_walk(index, crew.at, self.pad.at)?;
+        let now = self.clock.step;
+        let home = self.steps_to_walk(index, crew.at, self.pad.at, now)?;
         // So that it does not turn round for lack of time just before it gets there.
         let left = self.steps_to_be_home().saturating_sub(STEPS_PER_SECOND);
         let mut best = None;
@@ -95,7 +96,7 @@ impl Sim {
             if !may_take || !self.is_seen(pile.at) || self.is_worked_on(pile.id) {
                 continue;
             }
-            let Some(there) = self.steps_to_walk(index, crew.at, pile.at) else {
+            let Some(there) = self.steps_to_walk(index, crew.at, pile.at, now) else {
                 continue;
             };
             let is_closer = best.is_none_or(|(steps, _, _)| there < steps);
@@ -124,7 +125,8 @@ impl Sim {
         if self.fills_up_at(index).is_none() {
             return false;
         }
-        let home = self.steps_to_walk(index, self.crews[index].at, self.pad.at);
+        let next = self.clock.step + 1;
+        let home = self.steps_to_walk(index, self.crews[index].at, self.pad.at, next);
         // One more step must still leave it enough time. Turning round off the middle of a tile
         // can cost about half a second.
         let spare = match self.crews[index].arrived_on_step {

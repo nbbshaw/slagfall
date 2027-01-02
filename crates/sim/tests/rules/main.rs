@@ -48,6 +48,8 @@ mod shields;
 mod splits;
 mod stages;
 mod stores;
+mod trainings;
+mod trainings_and_others;
 mod trucks;
 mod uncovered;
 mod upgrades;
