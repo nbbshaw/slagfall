@@ -17,7 +17,7 @@ art/icons/*,Interface icons,Slagfall contributors,"Drawn as code by Claude (Anth
 art/plates/*,Steel plates for the interface,Slagfall contributors,"Drawn by a script that Claude Code wrote, https://github.com/nbbshaw/slagfall",MPL-2.0,yes
 art/line_icons/*,Line icons for buttons,Slagfall contributors,"Drawn by a script that Claude Code wrote, https://github.com/nbbshaw/slagfall",MPL-2.0,yes
 art/app_icon/*,App icon (broken moon),Slagfall contributors,"Drawn in Blender and as code by scripts that Claude Code wrote, art-source/app_icon: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
-art/buildings/*,Drills workshops and storehouse,Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
+art/buildings/*,"Drills, workshops and other buildings",Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
 art/colony/*,Homes and colony buildings,Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
 art/defences/*,"Beacon, shield posts, slag walls, guns, mines and watch mast",Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
 art/deposits/*,Deposits,Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes

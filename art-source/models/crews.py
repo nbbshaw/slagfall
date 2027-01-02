@@ -178,7 +178,7 @@ def crew(down: bool = False, suit: str = "") -> Model:
 def soldier(down: bool = False) -> Model:
     """One of a squad of three. Darker than a crew, with square shoulders, a shield plate on the left arm and a long gun.
 
-    Head, gun and shield are high enough to show over a wall. `down` lies on its back like a crew, with both beside it.
+    On the ground a slag wall hides all of it. To show from the waist up, the game has to lift it behind the wall. `down` lies on its back like a crew, with both beside it.
     """
     m = Model("soldier" + ("_down" if down else ""), "crews", 1000, grain=3.3)
     m.sooty = False

@@ -427,7 +427,8 @@ def lobber_base(state: str = "working") -> Model:
         m.slab([(-0.75, 0), (0.45, 0), (0.1, 0.4), (-0.5, 0.25)], 1.1, (2.38 * c, 2.38 * d, 0), own_paint(state), turn=turn)
     m.slab([(1.25 * math.cos(a), 1.25 * math.sin(a)) for a in (math.radians(30 + step * 60) for step in range(6))], 0.75, (0, 0, 0.75), "HULL_DARK", along="z")
     for side in (-1, 1):
-        m.box((0.24, 0.5, 0.16), (side * 0.95, -0.25, 1.45), light)
+        # On the sides, below the tube, which covers the top at some angles.
+        m.box((0.16, 0.6, 0.22), (side * 1.1, 0, 1.05), light)
     m.whole.transform(Matrix.Scale(1.2, 4))
     return m
 
