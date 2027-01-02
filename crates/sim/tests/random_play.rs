@@ -10,22 +10,23 @@ use fall_loop::{content, fall_loop_rules};
 use shipped::shipped_rules;
 use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
-    BuildingRules, CarryEvent, CarryRules, ChainEvent, ChainOrder, ChainRules, ChargeEvent,
-    ChargeOrder, ChargeRules, ColdRules, Command, CrewSight, CrewView, DustRules, EnemyKind,
-    EnemyKindsRules, EnemyRules, Event, EventKind, FallKind, FetchingEvent, FetchingOrder,
-    FetchingRules, FighterEvent, FighterOrder, FighterRules, FighterView, FinishedReason,
-    FlareRules, FogRules, Food, GaleRules, GunEvent, GunKind, GunOrder, GunRules, HiringEvent,
-    HiringOrder, HiringRules, HiveEvent, HiveOrder, HiveRules, HiveView, HomeReason, Land,
-    LearningRules, LengthRules, LevelEvent, LevelOrder, LevelPrice, LevelRules, LossEvent,
-    LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, MapRules, NestRules,
-    Order, Outcome, PeopleRules, Phase, PileView, PowderRules, PowerEvent, PowerRules, Price,
-    ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason,
-    RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent, RoughRules, Rules, ScoutingEvent,
-    ScoutingRules, ScrapEvent, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot,
-    Specialist, SpecialistRules, StageEvent, StageOrder, StageRules, StoreEvent, StoreRules,
-    StoreView, TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder,
-    UpgradeRules, UpgradeTarget, WallEvent, WallOrder, WallRules, WallView, WatcherRules,
-    WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView,
+    BuildingRules, Carried, CarryEvent, CarryRules, ChainEvent, ChainOrder, ChainRules,
+    ChargeEvent, ChargeOrder, ChargeRules, ColdRules, Command, CrewSight, CrewView, DustRules,
+    EnemyKind, EnemyKindsRules, EnemyRules, Event, EventKind, FallKind, FetchingEvent,
+    FetchingOrder, FetchingRules, FighterEvent, FighterOrder, FighterRules, FighterView,
+    FinishedReason, FlareRules, FogRules, Food, GaleRules, GunEvent, GunKind, GunOrder, GunRules,
+    HiringEvent, HiringOrder, HiringRules, HiveEvent, HiveOrder, HiveRules, HiveView, HomeReason,
+    Land, LastingEvent, LastingUpgrade, LearningRules, LengthRules, LevelEvent, LevelOrder,
+    LevelPrice, LevelRules, LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder,
+    MachineRules, MapRules, NestRules, Order, Outcome, PeopleRules, Phase, PileView, PowderRules,
+    PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder,
+    QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent,
+    RoughRules, Rules, ScoutingEvent, ScoutingRules, ScrapEvent, ShapeEvent, ShapeRules, Sim,
+    SiteRules, SiteView, Snapshot, Specialist, SpecialistRules, StageEvent, StageOrder, StageRules,
+    StoreEvent, StoreRules, StoreView, TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent,
+    UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent, WallOrder, WallRules, WallView,
+    WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView,
+    ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -41,6 +42,8 @@ const RUNS_WITH_LOADS: u64 = 8;
 const RUNS_WITH_STORES: u64 = 12;
 /// The same for fighters, always with waves.
 const RUNS_WITH_FIGHTERS: u64 = 8;
+/// The same with lasting upgrades, and a pad weak enough that Grace period is used.
+const RUNS_WITH_LASTING: u64 = 8;
 const HIVE_RUNS: u64 = 12;
 
 /// SplitMix64. The simulation keeps its own to itself.
@@ -656,6 +659,10 @@ struct Reached {
     fighters_in_zones: u32,
     fighters_mended: u32,
     fighters_sent_home: u32,
+    outposts_spared: u32,
+    property_found: u32,
+    property_destroyed: u32,
+    property_expired: u32,
 }
 
 /// The shipped ones, switched on, with a stake that random orders can pay. They hardly ever
@@ -1121,6 +1128,17 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
     check_charges(before, after, events, seed);
     check_loads(before, after, events, seed);
     check_fighters(before, after, events, seed);
+    // Only its events ever change what the pad has left, apart from repairs.
+    let told = events.iter().rev().find_map(|event| match event.kind {
+        EventKind::PadDamaged { health, .. }
+        | EventKind::Waves(WaveEvent::EnemyHitPad { health, .. })
+        | EventKind::Lasting(LastingEvent::OutpostSpared { health, .. }) => Some(health),
+        _ => None,
+    });
+    assert!(
+        after.pad.health >= told.unwrap_or(before.pad.health),
+        "seed {seed}, step {step}: the pad lost health without an event"
+    );
     let all_down = after.crews.iter().all(|crew| crew.health == 0);
     assert!(
         after.phase != Phase::Calm || !all_down || after.rare_metal >= cheapest,
@@ -1823,6 +1841,7 @@ fn check_fall(falling: &mut Falling, events: &[Event], seed: u64) {
                         | EventKind::ShieldFailed { zone: id, .. }
                         | EventKind::ShieldTookBlast { zone: id, .. }
                         | EventKind::Roads(RoadEvent::RoadCut { zone: id, .. })
+                        | EventKind::Lasting(LastingEvent::LostPropertyDestroyed { zone: id, .. })
                         | EventKind::Buildings(BuildingEvent::BuildingDamaged { zone: id, .. }
                             | BuildingEvent::BuildingSaved { zone: id, .. })
                         | EventKind::Machines(MachineEvent::SiteDamaged { zone: id, .. }
@@ -2073,6 +2092,12 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 Outcome::PadLost => reached.pads_lost += 1,
                 Outcome::NotSecured => {}
             },
+            EventKind::Lasting(event) => match event {
+                LastingEvent::OutpostSpared { .. } => reached.outposts_spared += 1,
+                LastingEvent::LostPropertyFound { .. } => reached.property_found += 1,
+                LastingEvent::LostPropertyDestroyed { .. } => reached.property_destroyed += 1,
+                LastingEvent::LostPropertyExpired { .. } => reached.property_expired += 1,
+            },
             EventKind::Stages(StageEvent::ProvingFallCalled { reason, .. }) => match reason {
                 ProvingReason::Order => reached.proving_called += 1,
                 ProvingReason::Waited => reached.proving_waited += 1,
@@ -2087,7 +2112,9 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     // Pairs of seeds, so that both kinds of rules meet both kinds of land.
     let charges_end = RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES + RUNS_WITH_CHARGES;
     let loads_end = charges_end + RUNS_WITH_LOADS;
-    let has_stores = seed >= loads_end + RUNS_WITH_FIGHTERS;
+    let fighters_end = loads_end + RUNS_WITH_FIGHTERS;
+    let stores_end = fighters_end + RUNS_WITH_STORES;
+    let has_stores = (fighters_end..stores_end).contains(&seed);
     let mut rules = if seed >= loads_end && !has_stores && !against_hive {
         with_kinds(with_fighters(with_waves(easier(fall_loop))))
     } else if seed >= charges_end && !against_hive {
@@ -2202,6 +2229,16 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
             }
         }
     }
+    let mut carried = Carried::default();
+    if seed >= stores_end && !against_hive {
+        let text = content("lasting").replacen("\"on\": false,", "", 1);
+        rules.lasting = Some(serde_json::from_str(&text).unwrap());
+        // Lost property can lie anywhere, and ordinary blasts hardly ever reach it.
+        rules.falls.blast_radius_per_size = 1536;
+        rules.pad.health = 150;
+        carried.upgrades = LastingUpgrade::ALL.map(|upgrade| (upgrade, 1)).into();
+        carried.danger = 3;
+    }
     let mut random = Random(seed);
     // Seeds from both ends of the range, on flat and on generated land.
     let run_seed = if seed.is_multiple_of(3) { !seed } else { seed };
@@ -2211,9 +2248,10 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         Land::Generated
     };
     let region = land.region(run_seed);
-    let mut sim = Sim::new(run_seed, rules.clone(), region.clone()).unwrap();
+    let start = || Sim::start_with(run_seed, rules.clone(), region.clone(), carried.clone());
+    let mut sim = start().unwrap();
     // Gets the same orders as JSON, is saved and loaded now and then, and must stay the same.
-    let mut twin = Sim::new(run_seed, rules.clone(), region).unwrap();
+    let mut twin = start().unwrap();
     let mut falling = Falling {
         places: BTreeMap::new(),
         waiting: BTreeMap::new(),
@@ -2310,7 +2348,7 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
 fn random_orders_never_break_a_run() {
     let mut reached = Reached::default();
     let others = RUNS_WITH_SITES + RUNS_WITH_WAVES + RUNS_WITH_CHARGES + RUNS_WITH_LOADS;
-    for seed in 0..RUNS + others + RUNS_WITH_FIGHTERS + RUNS_WITH_STORES {
+    for seed in 0..RUNS + others + RUNS_WITH_FIGHTERS + RUNS_WITH_STORES + RUNS_WITH_LASTING {
         play(seed, false, &mut reached);
     }
     println!("{reached:?}");
@@ -2421,7 +2459,11 @@ fn random_orders_never_break_a_run() {
             && reached.fighters_saved > 0
             && reached.fighters_in_zones > 0
             && reached.fighters_mended > 0
-            && reached.fighters_sent_home > 0,
+            && reached.fighters_sent_home > 0
+            && reached.outposts_spared > 0
+            && reached.property_found > 0
+            && reached.property_destroyed > 0
+            && reached.property_expired > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }

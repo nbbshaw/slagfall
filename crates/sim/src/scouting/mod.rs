@@ -425,6 +425,7 @@ impl Sim {
                 || self.could_hurt_truck(middle, blast)
                 || self.could_hurt_fighter(middle, blast)
                 || self.could_cut_road(middle, radius, size)
+                || self.could_destroy_property(middle, blast)
         })
     }
 

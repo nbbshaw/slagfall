@@ -21,6 +21,7 @@ mod fetching;
 mod fighters;
 mod guns;
 mod hiring;
+mod lasting;
 mod lengths;
 mod levels;
 mod loss;
@@ -81,6 +82,11 @@ pub use guns::{
     PowderView,
 };
 pub use hiring::{Food, HiringEvent, HiringOrder, HiringRules, HiringView};
+pub use lasting::{
+    Carried, Cause, CauseRules, Choice, GraceRules, LastingEvent, LastingRules, LastingUpgrade,
+    LastingView, LongerFormRules, Offer, PickRefused, PropertyRules, PropertyView, Record,
+    RecordView,
+};
 pub use lengths::{LengthKind, LengthRules, MapRules, RunLength};
 pub use levels::{
     LevelEvent, LevelOrder, LevelPrice, LevelPriceView, LevelRules, LevelsView, Specialist,

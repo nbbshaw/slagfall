@@ -22,6 +22,7 @@ mod fighters;
 mod guns;
 mod hiring;
 mod hive;
+mod lasting;
 mod lengths;
 mod levels;
 mod loss;

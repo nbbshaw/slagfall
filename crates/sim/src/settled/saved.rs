@@ -91,12 +91,17 @@ impl Settled {
             };
             save::write(&mut out, name, save::version_of(name), rules, state);
         }
-        save::with_header(FORMAT, &Value::Object(out).to_string(), build)
+        save::with_header(
+            FORMAT,
+            save::VERSION,
+            &Value::Object(out).to_string(),
+            build,
+        )
     }
 
     /// Reads a region back. It goes on exactly as the saved one would.
     pub fn load(text: &str) -> Result<(Self, Land), LoadError> {
-        let (build, saved) = save::sections(FORMAT, text)?;
+        let (build, saved) = save::sections(FORMAT, save::VERSION, text)?;
         Self::from_sections(saved).map_err(|why| why.naming_build(&build))
     }
 

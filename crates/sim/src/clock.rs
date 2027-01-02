@@ -171,6 +171,7 @@ impl Sim {
         // What each feature does as a phase begins. The order is part of the rules.
         match phase {
             Phase::Calm => {
+                self.lost_property_expires();
                 self.prove_if_due();
                 self.announce_fall();
                 self.care_for_crews();
@@ -298,6 +299,7 @@ impl Sim {
             fall: self.clock.fall,
             rare_metal: self.salvage.rare_metal,
             rare_metal_gathered: self.salvage.rare_metal_gathered,
+            lost_to: self.lost_to(),
         });
     }
 

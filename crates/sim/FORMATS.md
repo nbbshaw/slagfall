@@ -18,7 +18,7 @@ The examples are JSON. In Godot, the bridge (`crates/bridge/`) turns each messag
 
 ## How the loop works
 
-The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage`, `scouting`, `stages`, `buildings`, `machines`, `people`, `fetching`, `upgrades`, `beacon`, `hive`, `walls`, `weather`, `chains`, `questions`, `power`, `roads`, `trucks`, `carry`, `settled`, `loss`, `shapes`, `charges`, `blueprints`, `waves`, `guns`, `lengths`, `hiring`, `stores`, `levels`, `fighters` and `enemies`.
+The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage`, `scouting`, `stages`, `buildings`, `machines`, `people`, `fetching`, `upgrades`, `beacon`, `hive`, `walls`, `weather`, `chains`, `questions`, `power`, `roads`, `trucks`, `carry`, `settled`, `loss`, `shapes`, `charges`, `blueprints`, `waves`, `guns`, `lengths`, `hiring`, `stores`, `levels`, `fighters`, `enemies` and `lasting`.
 
 - **Shields** protect whatever is inside their radius. Slag that comes down on a working shield damages it and burns up, leaving no metal. If the hit is as much as the shield has left, it breaks and the slag lands at full size. Where several cover the place, the one that would have the most health left after the hit takes it, or the oldest of those that are equal. A broken shield protects nothing until a crew repairs it. A shield that was built or moved protects nothing until it is set up.
 - **Slag that lands** hurts every exposed crew within its blast, and the pad if the blast reaches it, unless a working shield covers them. A shield that keeps a blast from something loses `blast_damage_per_size` from `shields.json` for each size, once for each piece of slag. The loss is always that of the whole piece, also when a wall took part of the blast, so it never depends on what stands where. Leave that number out and it loses nothing. It then saves everything else it covers from that piece before another shield has to pay. If that is all it has left, it breaks and lets the blast through, unless another shield covers the same place.
@@ -59,6 +59,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 - **Kinds of enemies** besides the marcher are off for now, and need waves. Each has its own switch in `enemies.json`, its own health, speed, reach and damage, and a list of what it `ignores`: `wall`, `fighter`, `crew` or `building`. It neither stops for those nor hits them. So far nothing else sets the kinds apart. While any is on, the numbers of a wave in `waves.json` say what it is worth in marchers, and so does halving it once the factory is gone. A marcher costs 2 `points`, and a kind with an odd price comes in pairs that walk together. Each kind has its own `gap_seconds` behind the one before it. Other kinds take the place of marchers: as many as `points_percent` of what the wave is worth pays for, but always at least one or one pair. They are spread among the marchers, one of which leads. A wave through the fall is timed by that one, so a faster kind can get to the pad before it, even before the fall begins. A wave has never more than `most_enemies`, so it can be worth less than planned. What is in it follows from the seed and the fall alone. The first wave is all marchers. Each one after it brings one kind that is new in this run, with marchers only, until `most_in_a_run` kinds have come. Later waves mix those. The last stand mixes what came before it and brings nothing new.
 - **Storehouses** are off for now, and need goods and belts. A belt can end at one, as at the pad, and none starts there. When it is full, the belt stops. Guns still load only from the pad. A crew can be sent there for a charge. A crew that shelters at the pad takes one from the nearest storehouse that has enough, if the pad has none to spare and lies within `reach` of the storehouse. A storehouse is a building, so its place, price, health and repairs are those of any building. When it breaks, everything in it is lost, and the powder explodes. The more powder, the more harm: `damage_each` for each piece, within `radius`. That hurts crews and fighters outside a shelter, enemies, shields and other buildings, and cuts belts. It never hurts the pad, a truck or another storehouse, and no shield or wall keeps it off. An empty one does not explode, and nor does one that the player removes, but what was in it is gone.
 - **Fighters** are off for now, and need waves. Players know them as guard rigs. They are machines that fight for the player, so that crews can gather, build and repair. Some stand at the pad as a run starts. More are bought with metal, in any phase, up to a limit that counts those on order, and come `ready_seconds` later. An order sends one or several to a place, where they stand a tile apart. They go round cliffs as crews do with `walk_around`, and get nothing from roads. Once a second each shoots the nearest enemy in reach, also on its way. The pad is wider than that, so one that stands at the pad guards all of it: it can hit whatever is at the pad too. An enemy stops for the nearest fighter it can reach and hits it, before it thinks of the pad, a crew or a building. Only a wall comes first. Once the fighter is gone, the enemy walks on. As a warning begins, every fighter goes to the shelter by itself, and once the fall is over it goes back to where the player sent it last. An order in a warning or a fall keeps it out there, or brings it into the shelter if the place is at the pad. Slag hurts a fighter outside, and shields and walls cover it as they do a crew. Anywhere at the pad it mends by itself, for free. With less health than `goes_home_under` it goes home once by itself, and goes back when it has all its health. If the player sends it out again before that, it stays out. With no health left it is gone for good. Its wreck is a pile of metal, and so is that of every enemy. While fighters are on, crews hit enemies for `crew_hits_for_per_second` from `fighters.json` instead of the number in `waves.json`.
+- **Lasting upgrades** are off for now. They are the upgrades for Tally, the ship's computer, that a player picks after a run and keeps for every later one. What is kept stands apart from any run: see "Between runs". A run is started with what the player has, and nothing that is picked later changes it. With `grace_period`, the first hit that would take the last of the pad's health leaves it with `health_percent` of its full health instead, and nothing harms it for `spared_seconds`. Hits in that time are still told, with `damage` 0. With `lost_property`, a pile of metal lies far from the pad as the run starts, on ground that a crew can reach. It holds no rare metal. Slag whose blast reaches it destroys it, unless a shield covers it, and what is left of it goes away as the salvage of fall `gone_after_fall` ends. With `longer_form`, training cards have more choices, once there are trainings. The player may also have chosen a `danger`, which changes nothing yet.
 - **The run ends** when the pad has no health left, or after the salvage of the last fall, which is the proving fall if there are region stages. That salvage waits for a wave as calm does. Nothing changes after that, not even `step`.
 
 ## Commands in
@@ -211,6 +212,10 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":450,"type":"fog_hurt_crew","crew":1,"x":8320,"y":8320,"damage":3,"health":97}
 {"step":510,"type":"fog_endangers_crew","crew":1,"x":7370,"y":7370,"seconds_left":30}
 {"step":600,"type":"weather_ended","weather":"acid_fog","fall":3}
+{"step":536,"type":"outpost_spared","x":8320,"y":8320,"health":10,"until_step":566}
+{"step":61,"type":"lost_property_found","crew":1,"pile":11,"x":14981,"y":6638}
+{"step":1400,"type":"lost_property_expired","pile":11,"x":14981,"y":6638,"metal":60}
+{"step":365,"type":"lost_property_destroyed","zone":1,"pile":11,"x":14981,"y":6638,"metal":43}
 {"step":8550,"type":"run_ended","outcome":"survived","fall":3,"rare_metal":7,"rare_metal_gathered":22}
 {"step":120,"type":"building_placed","building":1,"kind":"shed","x":6784,"y":7808,"ready_at_step":170}
 {"step":170,"type":"building_ready","building":1,"x":6784,"y":7808}
@@ -345,7 +350,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | --- | --- |
 | `phase_started` | `phase` is `calm`, `warning`, `fall` or `salvage`. `fall` counts from 1 and goes up when calm begins. The first calm has no event, because the game starts in it. When `phase` is `calm`, the event also has `calm`, which says how long it is and why. |
 | `fall_announced` | Only when falls come in kinds. As calm begins, what is known about the coming fall. The first calm has no event, because the game starts in it, but the snapshot says the same. See "Kinds of fall". |
-| `zone_forecast` | One for each landing zone, as the warning starts. With scouting, a hidden zone has none until it comes into view or could harm something of the player's or a site they have found, which can be later in the warning or during the fall. `x` and `y` are the centre. The slag lands within `radius` of it, and hurts crews within `blast_radius` of where it lands if it is the likely size. So a crew is out of reach beyond the two added together, unless the slag turns out larger. In a gale it also has `drifts_to`, and slag lands within `radius` of some place on the straight line from the centre to there. Then measure both from the nearest place on that line. |
+| `zone_forecast` | One for each landing zone, as the warning starts. With scouting, a hidden zone has none until it comes into view or could harm something of the player's, their lost property or a site they have found, which can be later in the warning or during the fall. `x` and `y` are the centre. The slag lands within `radius` of it, and hurts crews within `blast_radius` of where it lands if it is the likely size. So a crew is out of reach beyond the two added together, unless the slag turns out larger. In a gale it also has `drifts_to`, and slag lands within `radius` of some place on the straight line from the centre to there. Then measure both from the nearest place on that line. |
 | `zone_exact` | Only when zones start out rough. A zone that the player knows as a rough area now shows exactly where it is. It has the fields of `zone_forecast`, and takes the place of the area. See "Rough landing zones". |
 | `crew_in_zone` | Only when zones start out rough. Right after an exact zone shows, one for each crew that slag of the likely size could hurt where it is now. Crews in the shelter, in a machine site or under a working shield have none. `x` and `y` are the crew's place. |
 | `slag_landed` | Slag reached the ground and became `pile`. It lands somewhere inside its zone, or downwind of it in a gale, and may be one size away from the forecast. The sizes always add up to the forecast total. In a dust storm neither holds: the forecast is then only the most it can be. |
@@ -455,7 +460,11 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `load_dropped` | A load, or a part of it, now lies on the ground as `pile`. `crew_hurt`, `truck_left` or `truck_damaged` for the same crew says why. |
 | `load_too_late` | The run ended before this load was home. It does not count, and the crew still has it in the last snapshot. |
 | `order_refused` | `reason` is one of those below. |
-| `run_ended` | `outcome` is `survived` or `pad_lost`, or `not_secured` with region stages. `rare_metal` is what is left, which is the score, and `rare_metal_gathered` is everything gathered since the start. Nothing happens after it. |
+| `outpost_spared` | Grace period kept the pad, right after the hit that would have taken the last of its health. `health` is what it has now, and nothing harms it until `until_step`. |
+| `lost_property_found` | A crew begins to gather the lost property, before the first `metal_gathered` from it. Only once. |
+| `lost_property_destroyed` | Slag from `zone` destroyed the lost property. `metal` is what was still in it. |
+| `lost_property_expired` | The lost property went away, because nobody fetched all of it in time. `metal` is what was still in it. It comes right after the `phase_started` of calm. |
+| `run_ended` | `outcome` is `survived` or `pad_lost`, or `not_secured` with region stages. `rare_metal` is what is left, which is the score, and `rare_metal_gathered` is everything gathered since the start. Nothing happens after it. With lasting upgrades on, a lost pad also has `lost_to`, which says what cost the run: see "Between runs". |
 | `question_asked` | As calm begins, after any `crew_awaits_treatment`. It can be answered until `ends_at_step`, when calm ends. |
 | `question_answered` | The player answered, and paid `metal_paid`. |
 | `question_lapsed` | Calm ended without an answer, which means the same as `neither`. With region stages, an open audit also lapses when the player calls a proving fall that comes too early for it. |
@@ -820,6 +829,19 @@ For a preview while the player drags, `road_plan(x, y, to_x, to_y, bend)` on `Sl
 - `enemy` is the enemy it shoots at now, or `null`.
 - `reach` is how far it shoots. At the pad it also shoots at every enemy that is there. The other numbers are those of `fighters.json`.
 
+### Lasting upgrades
+
+`lasting` is in the snapshot only while they are on:
+
+```json
+{"upgrades":{"grace_period":1,"longer_form":1,"lost_property":1},"danger":2,"can_spare_outpost":true,"spared_until_step":null,"more_training_choices":1,"lost_property":{"pile":11,"x":14981,"y":6638,"metal":60,"gone_after_fall":2}}
+```
+
+- `upgrades` has the version of each one that this run was started with. `danger` is what the player chose before it.
+- `can_spare_outpost` says whether Grace period is still to come. `spared_until_step` is there while nothing harms the pad, and `null` otherwise.
+- `more_training_choices` is what Longer form adds to the choices on a training card.
+- `lost_property` says where it lies and what is left in it, also on ground that nobody has seen. `pile` is its `id` in `piles`. It goes away as the salvage of fall `gone_after_fall` ends, so tell the player from the start. It is `null` if there is none, or none any more.
+
 ## Kinds of fall
 
 This is a trial, and `game/data/shapes.json` has it switched off. When it is on, the first fall is still `ordinary`. Each one after it is `ordinary`, a `shower` of many small pieces with one huge one among them, or a `hammer`, with as few pieces as can hold the slag. The kind changes how the slag is split, never how much there is. A fall with weather or with a wave that marches through it is always `ordinary`, and the other falls of the run still have at least one shower and one hammer, if there are two of them.
@@ -879,6 +901,37 @@ In Godot, `SlagfallSim` has three functions for this. Each takes a path such as 
 | `remove_run(path)` | What went wrong, for a log |
 
 A save is written beside the old one and then takes its place, so being closed halfway loses nothing. The one before is kept as `run.save.old`, and `load_run` falls back to it. Events are not repeated after loading, so draw from the snapshot.
+
+## Between runs
+
+`Record` holds what a player keeps from run to run: which version of each upgrade they have, the number and danger of the last run that counted, how many in a row were won, and the picks they have not made yet. It holds names and never effects, so changed rules and new builds do not void it. `Record::save` and `Record::load` turn it into text like that of a saved run.
+
+- **Each run that counts gives one pick,** as long as there is something left to pick. A win always counts, a loss from the fall `losses_count_from_fall` on, and a run the player gives up from `giving_up_counts_from_fall` on. A saved run that the player replaces with a new one is given up too. `Record::carry` gives the next run its number, and a run counts only if its number is higher than the last. So the same run never counts twice.
+- **A pick waits until the player makes it,** and its choices stay the same. There are up to `most_choices`. The one that `fits` what cost the run comes first. An upgrade that the player has in every version is not offered.
+- **The danger** of a run goes from 0 up to one step for each pick the player has made. After `wins_before_harder` wins in a row, `suggested_danger` is one step more than last time, if the player may choose that. The game only suggests it, and never sets it. Runs that do not count neither add to the wins nor end them.
+
+What cost the run is the first of these that is true. The last two falls count, this one and the one before.
+
+| `cause` and `lost_to` | When | What fits |
+| --- | --- | --- |
+| `machines` | Enemies did at least half of the harm to the pad | Nothing yet |
+| `crews_down` | At least `crews_down` crews were down at the end | Nothing yet |
+| `no_metal` | The pad was damaged for `no_metal_seconds` while there was too little metal to repair it | `lost_property` |
+| `big_hit` | The last hit was slag of size `big_hit_size` or more | `grace_period` |
+| `no_cover` | Anything else | Nothing yet |
+
+A pick can also have the `cause` `won`, `given_up` or `not_secured`. Nothing fits those. It is `null` if only another build of the game knows how the run ended.
+
+In Godot, `SlagfallProgress` keeps the record in a file. Keep a single one for the whole game: each holds its own copy, and a second would undo what the first wrote. Nothing happens to the file while lasting upgrades are off.
+
+| Function | What it does |
+| --- | --- |
+| `open(path)` | Reads the file, such as `user://progress.save`. Call it first. Gives an empty text, also when there is no file yet. Gives `restored` if the file was damaged and the one before it counts again, so the last change may be missing, or `damaged` if that was no use either and the player starts again with nothing. Tell the player of both. The damaged file is kept as `progress.save.damaged`, or with a number after that if there is one already. Gives `other_version` if a newer build wrote it, or `unreadable` if the disk refuses, perhaps only for now. Then the file stays as it is, and runs give no picks until the game can read it. |
+| `view()` | A `Dictionary` such as `{"upgrades":{"grace_period":1},"most_danger":1,"suggested_danger":null,"offer":{"cause":"big_hit","choices":[{"upgrade":"lost_property","version":1,"fits":false},{"upgrade":"longer_form","version":1,"fits":false}]},"picks_waiting":1}`. `offer` is `null` when no pick waits, and `suggested_danger` when the game suggests nothing. Empty while lasting upgrades are off. |
+| `count_run(sim)` | Counts the run of this `SlagfallSim`, which is over or which the player gives up now. Does nothing for one that gives no pick. Gives an empty text, or what went wrong, for a log. Call it before `remove_run`, so that a crash between the two loses nothing. |
+| `pick(upgrade)` | Takes one of the choices. Gives an empty text, `no_pick_waiting`, `not_offered`, or what went wrong with the file, and then nothing is picked. |
+
+`start_with(seed, progress, danger)` and `start_on_land_with(seed, progress, danger)` on `SlagfallSim` start a run with what the player has. They refuse a danger that is too high. `start` and `start_on_land` start one without upgrades that never counts.
 
 ## The land
 
