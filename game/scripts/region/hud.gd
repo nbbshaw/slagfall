@@ -171,6 +171,7 @@ func show_new_run() -> void:
 	notice.hide()
 	report.hide()
 	question.start_run()
+	orders.menu.start_run()
 	targets.start_run()
 	pace.open_more(false)
 	_show_setup(false)
@@ -194,7 +195,7 @@ func covers() -> Array[Rect2]:
 	parts.append_array(orders.parts())
 	if _run_order != null:
 		parts.append(_run_order)
-	for row: Node in [_top_row, %OrderPanels, orders.menu, orders.crew_menu, setup]:
+	for row: Node in [_top_row, %OrderPanels, orders.crew_menu, setup] + orders.menu.get_children():
 		parts.append_array(row.get_children().filter(func(part: Node) -> bool: return part is Control))
 	var found: Array[Rect2] = []
 	for part in parts:
@@ -323,6 +324,9 @@ func _place_notice() -> void:
 
 ## Setting up a run takes the place of giving orders, so that both fit on a phone.
 func _show_setup(on: bool) -> void:
+	if on:
+		# Its groups stand in the bar, and would stay there without the list.
+		orders.menu.close()
 	setup.visible = on
 	status.for_testers = on
 	_setup_scroll.visible = on
