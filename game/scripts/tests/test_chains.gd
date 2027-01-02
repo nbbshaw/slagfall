@@ -455,7 +455,7 @@ func test_a_belt_splits_by_a_drag_to_another_end() -> void:
 		await _frames()
 		_check(_feature().spot.get("to") == 3 and _feature().spot.get("leaves") == 1, "over another end it splits: %s" % _feature().spot)
 		_check(_text("LayBelt").begins_with("Split belt") and "4 metal" in _text("LayBelt"), "the button says so: " + _text("LayBelt"))
-		_check("from here, with some of the sulphur" in _said(), "and the words: " + _said())
+		_check("Takes some sulphur to" in _said(), "and the words: " + _said())
 		await _tap(_centre("LayBelt"))
 		await _frames()
 		var sent := sim.command
