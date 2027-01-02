@@ -6,6 +6,7 @@ use crate::blueprints::{Blueprint, BlueprintBelt, BlueprintBuilding, BlueprintOr
 use crate::buildings::Tiles;
 use crate::crews::Task;
 use crate::falls::Area;
+use crate::levels::{LevelOrder, Specialist};
 use crate::paths::centre_of;
 use crate::point::Point;
 use crate::random::Random;
@@ -1451,7 +1452,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let pick = if sim.rules.blueprints.is_some() && random.below(3) == 0 {
             30
         } else {
-            random.below(42)
+            random.below(43)
         };
         let order = match pick {
             0 => Order::MoveCrew { crew, x, y },
@@ -1556,6 +1557,9 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             41 => Order::Guns(GunOrder::SetGunPowder {
                 building,
                 on: random.below(3) > 0,
+            }),
+            42 => Order::Levels(LevelOrder::BuyLevel {
+                specialist: Specialist::ALL[random.below(2) as usize],
             }),
             37 => Order::Hive(HiveOrder::BreakNest { crew, nest: site }),
             38 => Order::Hive(HiveOrder::BreakPods { crew }),
