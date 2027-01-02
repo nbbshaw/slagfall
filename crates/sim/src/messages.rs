@@ -563,6 +563,10 @@ pub enum RefusedReason {
     AllCrewsDown,
     /// A rally is for the warning, the fall and the salvage.
     NoRallyInCalm,
+    /// Only one crew a run goes to foreman school.
+    AlreadySchooled,
+    /// That is for the crews that a run starts with.
+    NotFromStart,
     NotEnoughGoods,
     NoSuchMender,
     /// Those on order and those that are down count too.

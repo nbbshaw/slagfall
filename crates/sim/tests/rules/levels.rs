@@ -6,7 +6,7 @@ use slagfall_sim::{
 use super::*;
 
 /// Slag that harms nobody but the pad, and crews that gather quickly.
-fn levels(edit: impl Fn(&mut Rules)) -> Sim {
+pub(super) fn levels(edit: impl Fn(&mut Rules)) -> Sim {
     let mut rules = rules_with_small_slag(1);
     rules.crews.damage_per_size = 0;
     rules.crews.gather_per_second = 4;

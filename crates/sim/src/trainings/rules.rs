@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::Training;
+use crate::Rules;
 use crate::chains::ChainRules;
 use crate::falls::RoughRules;
 use crate::rules::{MOST, in_range};
@@ -29,6 +30,9 @@ pub struct TrainingRules {
     /// told when a piece lands.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub evacuation_drill: Option<DrillRules>,
+    /// Needs levels, whose rules say what a specialist can do.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub foreman_school: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,10 +99,14 @@ impl TrainingRules {
         self.rare_metal.len()
     }
 
-    pub(super) fn has(&self, training: Training, rough: Option<&RoughRules>) -> bool {
+    /// Whether it can be on a card in a run with these rules.
+    pub(super) fn has(&self, training: Training, rules: &Rules) -> bool {
         match training {
             Training::Rally => self.rally.is_some(),
-            Training::EvacuationDrill => self.evacuation_drill.is_some() && rough.is_some(),
+            Training::EvacuationDrill => {
+                self.evacuation_drill.is_some() && rules.falls.rough.is_some()
+            }
+            Training::ForemanSchool => self.foreman_school && rules.levels.is_some(),
         }
     }
 }

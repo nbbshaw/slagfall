@@ -1668,9 +1668,9 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let pick = if sim.rules.blueprints.is_some() && random.below(3) == 0 {
             30
         } else if sim.rules.splits.is_some() && random.below(3) == 0 {
-            52 + random.below(2)
+            53 + random.below(2)
         } else {
-            random.below(52)
+            random.below(53)
         };
         let order = match pick {
             0 => Order::MoveCrew { crew, x, y },
@@ -1786,7 +1786,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
                 y,
             }),
             45 => Order::Trainings(TrainingOrder::Train {
-                training: [Training::Rally, Training::EvacuationDrill][random.below(2) as usize],
+                training: Training::ALL[random.below(3) as usize],
                 pay: Pay::Metal,
             }),
             46 => Order::Trainings(TrainingOrder::Rally),
@@ -1808,17 +1808,21 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             }),
             50 => Order::Mines(MineOrder::LayMine { crew, x, y }),
             51 => Order::Mines(MineOrder::DigUpMine { crew, mine: truck }),
-            53 => Order::Chains(ChainOrder::SetBeltFirst {
+            54 => Order::Chains(ChainOrder::SetBeltFirst {
                 belt,
                 on: random.below(4) > 0,
             }),
-            52 => Order::Chains(ChainOrder::SplitBelt {
+            53 => Order::Chains(ChainOrder::SplitBelt {
                 belt,
                 x,
                 y,
                 to: (random.below(4) > 0).then_some(to),
                 bend_x: None,
                 bend_y: None,
+            }),
+            52 => Order::Trainings(TrainingOrder::SchoolCrew {
+                crew,
+                specialist: Specialist::ALL[random.below(2) as usize],
             }),
             37 => Order::Hive(HiveOrder::BreakNest { crew, nest: site }),
             38 => Order::Hive(HiveOrder::BreakPods { crew }),
