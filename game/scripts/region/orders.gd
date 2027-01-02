@@ -8,6 +8,8 @@ signal choice_changed
 signal notice_wanted(text: String)
 ## What this message asks for can no longer be done, because the choice is gone.
 signal notice_outdated(text: String)
+## The player is about to send a crew away from slag, and a message would cover where to.
+signal map_needed
 
 enum Choice { NOTHING, CREW, SHIELD, NEW_SHIELD, PLACE, THING }
 
@@ -71,6 +73,8 @@ var _hint := ""
 ## What the screen says about the order that is being given, unless it was refused or something
 ## more urgent has to be said.
 var words_if_taken := ""
+## Crews that have to leave at once.
+var crews_to_move: Array[int] = []
 
 
 ## Takes in what there is to choose from. Drops a choice that is gone.
@@ -179,7 +183,7 @@ func toggle_crew(id: int) -> void:
 	elif crew.health == 0:
 		notice_wanted.emit(how_to_treat(crew))
 	else:
-		_give_hint(tr("screen.crew.chosen").format({"crew": crew.name}))
+		_ask_for_target()
 
 
 ## Whether a crew can carry this one home. Without fetching, a crew has no `home`.
@@ -235,7 +239,9 @@ func _can_join(crew: Dictionary) -> bool:
 
 ## Says who is chosen, and what an order needs.
 func _ask_for_target() -> void:
-	if choice == Choice.CREW:
+	if chosen_crews().any(func(id: int) -> bool: return id in crews_to_move):
+		map_needed.emit()
+	elif choice == Choice.CREW:
 		_give_hint(tr("screen.crew.chosen").format({"crew": names_of(
 				chosen_crews().map(func(id: int) -> String: return _find(_snapshot.crews, id).name))}))
 

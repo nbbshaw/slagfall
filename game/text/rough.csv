@@ -8,7 +8,7 @@ rough.joined,,"{count} pieces,\nup to {size}","Shown on the map in the middle of
 rough.joined.short,,Up to {size},"The same in large text on a small phone, which has room for one line."
 rough.joined.unknown,,"{count} pieces,\nsize unknown",The same when nobody knows the sizes.
 rough.zone.unknown.short,,Size unknown,"Large text on a small phone, for slag whose size nobody knows."
-rough.size.1,,small,The largest size that is likely.
+rough.size.1,,small,The largest size that slag may turn out to have.
 rough.size.2,,medium,The same.
 rough.size.3,,large,The same.
 rough.size.4,,huge,The same.

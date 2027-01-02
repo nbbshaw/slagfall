@@ -63,6 +63,13 @@ func test_a_crew_has_to_leave() -> void:
 	for crew in [1, 2]:
 		_check("Run" in _text("Crew%d" % crew).get_slice("\n", 0) and "Run" in view._crews[crew].number.note, "its button and its badge say so: " + _text("Crew%d" % crew))
 	_check("Run" not in _text("Crew3"), "another crew's do not")
+	_check(hud.notice.is_visible_in_tree(), "the message stays for a player who does nothing")
+	orders.toggle_crew(1)
+	_check(not hud.notice.is_visible_in_tree() and orders.chosen_crew() == 1, "choosing one shows the map at once, without a hint")
+	orders.clear()
+	orders.toggle_crew(3)
+	_check(hud.notice.is_visible_in_tree(), "one that is safe still gets its hint")
+	orders.clear()
 	hud.notice.hide()
 	sim.state.crews[0].x = 9000 + 768 + 600
 	sim.state.crews[1].merge({"x": 8192, "y": 8192, "target_x": 8192, "target_y": 8192, "task": "shelter"}, true)
@@ -104,6 +111,8 @@ func test_areas_that_overlap_are_one() -> void:
 	var joined: RoughArea = view._zones[-1]
 	_check(joined.get_child(0).text == "3 pieces,\nup to large", "one label tells of all: " + joined.get_child(0).text)
 	_check((joined.material_override as ShaderMaterial).get_shader_parameter("parts") == 3, "the shape knows its parts")
+	var ends := [1, 2, 3, 4].map(func(likely: int) -> String: return RoughArea.words(2, likely).get_slice("up to ", 1))
+	_check(ends == ["medium", "large", "large", "huge"], "it names the largest that may come, as a lone area does: %s" % [ends])
 	var was := joined
 	await _show(sim)
 	_check(view._zones[-1] == was, "it is not made again with every step")

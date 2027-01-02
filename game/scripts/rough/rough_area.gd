@@ -40,8 +40,14 @@ static func _to(zone: Dictionary) -> Vector2:
 	return Vector2(zone.drifts_to.x, zone.drifts_to.y) if zone.has("drifts_to") else _from(zone)
 
 
-## What the map says of all of them. `largest` is 0 if nobody knows. `in_one_line` is for where there
-## is no room for more.
+## The largest size that slag may turn out to have, from the one that is likely, as in the words for
+## a single area.
+static func may_reach(likely: int) -> int:
+	return likely + 1 if likely in [1, 2] else mini(likely, FallForecast.HUGE)
+
+
+## What the map says of all of them. `largest` is the largest size that is likely, or 0 if nobody
+## knows. `in_one_line` is for where there is no room for more.
 static func words(count: int, largest: int, in_one_line := false) -> String:
 	if largest == 0:
 		if in_one_line:
@@ -49,7 +55,7 @@ static func words(count: int, largest: int, in_one_line := false) -> String:
 		return str(TranslationServer.translate("rough.joined.unknown")).format({"count": count})
 	var says := TranslationServer.translate("rough.joined.short" if in_one_line else "rough.joined")
 	return str(says).format(
-			{"count": count, "size": TranslationServer.translate("rough.size.%d" % mini(largest, FallForecast.HUGE))})
+			{"count": count, "size": TranslationServer.translate("rough.size.%d" % may_reach(largest))})
 
 
 func _init(parts: Array) -> void:
