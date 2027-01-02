@@ -167,6 +167,25 @@ func test_the_choice_ends_during_a_drag() -> void:
 	_check(orders.placing == null and _feature()._plan == null and _disabled("Belt"), "the fall ends it at once")
 
 
+func test_a_belt_goes_while_it_is_dragged() -> void:
+	for switches: Dictionary in [{"wait_and_move": true}, {"split_metal": 1}, {"wait_and_move": true, "split_metal": 1}]:
+		var sim := _new_chain_run()
+		sim.change(switches)
+		sim.lay()
+		_show(sim)
+		await _tap_in_build("Belt")
+		var middle := _camera.unproject_position(_feature()._belts[1].middle)
+		await _touch(0, middle, true)
+		await _move_finger(middle, _at(GROUND))
+		_check(_feature()._dragging == ChainsFeature.Drag.BELT, "the drag began")
+		sim.change({"belts": []})
+		_show(sim)
+		await _move_finger(_at(GROUND), _at(SHOP))
+		await _touch(0, _at(SHOP), false)
+		await _frames()
+		_check(orders.placing == null and _feature()._plan == null, "nothing is left to drag with %s" % switches)
+
+
 func test_a_belt_from_the_chosen_building() -> void:
 	var sim := _new_chain_run()
 	_check(not _shown("BeltFromHere"), "nothing is chosen yet")

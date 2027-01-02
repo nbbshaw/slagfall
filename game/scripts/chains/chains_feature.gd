@@ -120,7 +120,7 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	_show_deposits()
 	_show_troubles()
 	_show_marks()
-	if is_placing() and (not _may_lay() or _from != 0 and _work(_from).is_empty() or _split != 0 and _belt(_split).is_empty()):
+	if is_placing() and (not _may_lay() or _from != 0 and _work(_from).is_empty() or _held != 0 and _belt(_held).is_empty()):
 		orders.clear()
 	ask_again()
 
