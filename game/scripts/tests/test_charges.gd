@@ -19,7 +19,7 @@ func test_hidden_while_the_feature_is_off() -> void:
 
 func test_send_a_crew() -> void:
 	var sim := _charge_run(12)
-	_check(not _control("GetCharge").visible, "no button before a crew is chosen")
+	_check(not _control("GetCharge").is_visible_in_tree(), "no button before a crew is chosen")
 	orders.toggle_crew(1)
 	_check(_text("GetCharge") == "Get charge\n5 powder", "the button has the price: " + _text("GetCharge"))
 	_press()
@@ -29,12 +29,13 @@ func test_send_a_crew() -> void:
 	await _press_key(KEY_BRACKETRIGHT)
 	_check(_was_sent(sim, {"type": "fetch_charge", "crew": 1, "building": null}), "and so does the key")
 	_send_for_one(sim, 1)
-	_check(not _control("GetCharge").visible, "one that is on its way needs no button")
+	orders.toggle_crew(1)
+	_check(_button().disabled and "on its way" in _button().get_meta(&"why"), "one that is on its way needs no order")
 	_check("For charge" in _text("Crew1"), "its button says what it does: " + _text("Crew1"))
 	sim.state.crews[1].health = 0
 	_show(sim)
 	orders.toggle_crew(2)
-	_check(not _control("GetCharge").visible, "one that is down cannot go")
+	_check(_button().disabled and _button().get_meta(&"why") == tr("screen.refused.crew_down"), "one that is down cannot go")
 
 
 func test_why_not() -> void:
@@ -48,7 +49,7 @@ func test_why_not() -> void:
 	hud.notice.show_notice("-")
 	for frame in 4:
 		await tree.process_frame
-	await _tap(_centre("GetCharge"))
+	await _tap_crew_order("GetCharge")
 	_check(sim.command.is_empty() and "Build or repair a workshop" in _notice(), "so does a tap on the grey button: " + _notice())
 	sim.state.charges.crews = [1]
 	_show(sim)
@@ -171,15 +172,18 @@ func test_fits_on_phones() -> void:
 			var when := "at %s, %s" % [size, factor]
 			var scroll := _control("OrderScroll") as ScrollContainer
 			if factor == 1.0:
-				_check(_control("OrderBar").get_combined_minimum_size().y <= scroll.size.y, "nothing scrolls " + when)
+				_check(_too_high() <= 0.0, "nothing scrolls " + when)
 				_check((_control("TopScroll") as ScrollContainer).get_global_rect().grow(1).encloses(
 						_control("Goods").get_global_rect()), "the powder is in view " + when)
 			_check(_control("StatusPanel").get_global_rect().end.x <= size.x, "the stores are not cut off " + when)
-			scroll.ensure_control_visible(_button())
+			await _show_crew_orders()
+			for frame in 4:
+				await tree.process_frame
+			_scroll_to(_button())
 			await tree.process_frame
 			var rect := _button().get_global_rect()
 			_check(rect.size.x >= 48 and rect.size.y >= 48 and tree.root.get_visible_rect().encloses(rect)
-					and scroll.get_global_rect().grow(1).encloses(rect), "the button can be reached %s: %s" % [when, rect])
+					and _row_of(_button()).get_global_rect().grow(1).encloses(rect), "the button can be reached %s: %s" % [when, rect])
 			var mark := _control("Crew2").get_node("Charge") as Control
 			_check(_control("Crew2").get_global_rect().encloses(mark.get_global_rect()), "the mark is on its button " + when)
 	TextSize.apply(tree, 1.0)

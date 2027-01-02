@@ -105,6 +105,51 @@ func _control(name: String) -> Control:
 	return screen.find_child(name, true, false)
 
 
+## The bar if this is one of its buttons, which are always in view, or else the row above it, which
+## may scroll.
+func _row_of(part: Control) -> Control:
+	return hud.orders if hud.orders.is_ancestor_of(part) else _control("OrderScroll")
+
+
+## Scrolls the row above the bar to this, if it is there.
+func _scroll_to(part: Control) -> void:
+	var scroll := _control("OrderScroll") as ScrollContainer
+	if scroll.is_ancestor_of(part):
+		scroll.ensure_control_visible(part)
+
+
+## How much of the panels and lists above the bar does not fit there without scrolling.
+func _too_high() -> float:
+	return _control("OrderPanels").get_combined_minimum_size().y - _control("OrderScroll").size.y
+
+
+## Opens what can be built, and chooses from it.
+func _tap_in_build(offer: String) -> void:
+	for frame in 2:
+		await tree.process_frame
+	if not _control(offer).is_visible_in_tree():
+		await _tap(_centre("Build"))
+		for frame in 3:
+			await tree.process_frame
+	await _tap(_centre(offer))
+
+
+## Opens the orders for the chosen crew if need be, and gives one.
+func _tap_crew_order(order: String) -> void:
+	await _show_crew_orders()
+	await _tap(_centre(order))
+
+
+func _show_crew_orders() -> void:
+	for frame in 2:
+		await tree.process_frame
+	var button := _control("CrewOrdersOpen") as Button
+	if button.is_visible_in_tree() and not button.button_pressed:
+		await _tap(_centre("CrewOrdersOpen"))
+		for frame in 3:
+			await tree.process_frame
+
+
 func _new_paused_run() -> FakeSim:
 	_sim.make_sim = func() -> Object: return FakeSim.new()
 	_sim.start(1)
@@ -132,7 +177,8 @@ func _check(ok: bool, what: String) -> void:
 
 
 func _text(path: String) -> String:
-	return _control(path).get("text")
+	var part := _control(path)
+	return (part as CrewButton).words if part is CrewButton else part.get("text")
 
 
 func _pressed(path: String) -> bool:

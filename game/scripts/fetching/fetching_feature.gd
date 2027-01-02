@@ -33,7 +33,7 @@ func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 
 func show_choice(crew: int, _thing: int, _placing: bool) -> void:
 	_crew = crew
-	_fetch.visible = _snapshot.outcome == null and _closest() != 0
+	allow(_fetch, "" if _snapshot.outcome == null and _closest() != 0 else tr("fetching.nobody"))
 
 
 func crew_notes() -> Dictionary[int, String]:
@@ -71,6 +71,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _press_fetch() -> void:
+	if is_refused(_fetch):
+		return
 	order_given.emit({"type": "fetch_crew", "crew": _crew, "other": _closest()})
 
 

@@ -164,7 +164,7 @@ func test_rare_metal_has_its_symbol_wherever_it_counts() -> void:
 	sim.state.rare_metal = 48
 	_sim.advanced.emit(sim.steps)
 	_check("Score ◆48" in hud.status._stores.text, "the count says that it is the score: " + hud.status._stores.text)
-	_check("◆" in hud.orders._words.values().reduce(func(all: String, more: String) -> String: return all + more, ""), "prices have it too")
+	_check("◆" in _text("Treat") and "◆" in _text("BuildShield"), "prices have it too")
 	# A phone's own fonts may draw it in another way, or not at all.
 	var fonts: Array[Font] = [ThemeDB.fallback_font]
 	fonts.append_array(ThemeDB.fallback_font.fallbacks)

@@ -84,11 +84,15 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _press_upgrade() -> void:
+	if is_refused(_button):
+		return
 	_set_open(not _open)
 
 
 ## With keys, each press goes on to the next part.
 func _look_at_next_part() -> void:
+	if is_refused(_button):
+		return
 	var names := _parts().map(func(part: Dictionary) -> String: return part.upgrade)
 	if _open and not names.is_empty():
 		_part = names[(names.find(_part) + 1) % names.size()]
@@ -119,8 +123,8 @@ func _set_open(on: bool) -> void:
 
 func _show_panel() -> void:
 	var parts := _parts()
-	_button.visible = not parts.is_empty()
-	_open = _open and _button.visible
+	allow(_button, tr("upgrades.nothing" if _on != "" else "upgrades.choose_first") if parts.is_empty() else "")
+	_open = _open and not parts.is_empty()
 	_button.set_pressed_no_signal(_open)
 	if not _open:
 		_panel.hide()

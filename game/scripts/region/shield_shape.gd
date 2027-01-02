@@ -35,6 +35,7 @@ var _upgrade := ""
 var _broken := false
 ## Its health, or why it does not work.
 var _words := ""
+var _is_whole := true
 var _lacks_power := false
 ## The brightness that the dome is drawn with.
 var _lit := 1.0
@@ -138,7 +139,13 @@ func update(shield: Dictionary, step: int, steps_per_second: int, lacks_power :=
 		label.text = "%d/%d" % [shield.health, shield.max_health]
 	_words = label.text
 	_lacks_power = lacks_power and shield.health > 0
+	_is_whole = shield.health == shield.max_health and steps_to_ready <= 0 and not _lacks_power
 	_say()
+
+
+## Whether its words say nothing that the player must know.
+func is_whole() -> bool:
+	return _is_whole
 
 
 ## Lights its ring while the player has chosen it.
