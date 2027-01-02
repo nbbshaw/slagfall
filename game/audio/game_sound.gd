@@ -243,7 +243,7 @@ static func sound_for(event: Dictionary) -> String:
 			return "gun_fired_loaded" if event.get("loaded", false) else "gun_fired"
 		"hive_hurt_crew":
 			return "" if event.health > 0 else "crew_down"
-		"person_joined":
+		"person_joined", "level_bought":
 			return "crew_hired"
 		"hive_grows_nothing":
 			return "hive_learned"  # Only its learning is heard, as in the fall.

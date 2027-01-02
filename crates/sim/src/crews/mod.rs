@@ -217,6 +217,37 @@ impl Task {
             Self::Deliver { .. } => TaskKind::Deliver,
         }
     }
+
+    /// Building and repairs, which a specialist does faster or more slowly.
+    pub(crate) fn is_building(self) -> bool {
+        match self {
+            Self::RepairPad
+            | Self::RepairShield { .. }
+            | Self::RepairBuilding { .. }
+            | Self::RepairBelt { .. }
+            | Self::RepairRoad { .. }
+            | Self::RepairTruck { .. }
+            | Self::BuildMemorial { .. }
+            | Self::RaiseWall { .. }
+            | Self::SetUpGun { .. }
+            | Self::PackGun { .. }
+            | Self::CarryGun { .. } => true,
+            Self::Idle
+            | Self::Move
+            | Self::Defend
+            | Self::Shelter
+            | Self::Gather { .. }
+            | Self::Fetch { .. }
+            | Self::Carry { .. }
+            | Self::BreakSite { .. }
+            | Self::TurnSite { .. }
+            | Self::BreakNest { .. }
+            | Self::BreakPods
+            | Self::TakeTruck { .. }
+            | Self::FetchCharge { .. }
+            | Self::Deliver { .. } => false,
+        }
+    }
 }
 
 impl Sim {
@@ -419,7 +450,7 @@ impl Sim {
     }
 
     /// Crews work once a second, counted from when each one arrived. A hungry one needs longer for
-    /// the same work.
+    /// the same work, and a specialist more or less time for building.
     pub(crate) fn work(&mut self) {
         for index in 0..self.crews.len() {
             let crew = &self.crews[index];
@@ -831,6 +862,7 @@ impl Sim {
             load: self.load_view(index),
             food: hired(crew).then(|| self.food(crew.id)),
             food_runs_out: hired(crew).then(|| self.runs_out_for(crew.id)),
+            specialist: self.specialist(crew.id),
         };
         self.crews.iter().enumerate().map(view).collect()
     }
