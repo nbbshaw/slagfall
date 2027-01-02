@@ -380,7 +380,7 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
     let mut paid = 0;
     let mut wait = 0;
     loop {
-        let now = sim.snapshot();
+        let mut now = sim.snapshot();
         run.harm.resize(now.fall as usize, Harm::default());
         if let Some(outcome) = now.outcome {
             run.survived = outcome == Outcome::Survived;
@@ -391,7 +391,9 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
             run.shields = now.shields.len();
             return run;
         }
-        for order in orders(plan, &sim, &now, rules) {
+        let orders = orders(plan, &sim, &now, rules);
+        let has_orders = !orders.is_empty();
+        for order in orders {
             let step = now.step;
             let count = match &order {
                 Order::TreatCrew { .. } => Some(&mut run.treated),
@@ -428,7 +430,10 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
             }
             paid += events.iter().map(rare_metal_paid).sum::<u32>();
         }
-        let now = sim.snapshot();
+        // Making one is slow, and without orders nothing has changed.
+        if has_orders {
+            now = sim.snapshot();
+        }
         if now.phase == Phase::Calm {
             watch_calm(&now, &mut run);
         }
