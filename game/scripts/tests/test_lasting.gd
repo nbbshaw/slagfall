@@ -333,6 +333,37 @@ func _check_page(what: String) -> void:
 			_check(card.get_global_rect().grow(0.5).encloses(rect), "%s lies on its card: %s" % [part.text, what])
 
 
+## A phone with a camera along one edge. What is scrolled out of view does not count.
+func test_clear_of_cameras() -> void:
+	_turn_on(2)
+	_lose()
+	hud.report.press_button()
+	await _frames()
+	var area: SafeArea = _page().get_node("SafeArea")
+	area.on_phone = true
+	for size: Vector2i in [Vector2i(400, 890), Vector2i(890, 400), Vector2i(360, 640), Vector2i(640, 360)]:
+		var side := SIDE_TOP if size.y > size.x else SIDE_LEFT
+		var clear := Rect2i(Vector2i.ZERO, size).grow_side(side, -45)
+		area.clear_part = func() -> Rect2i: return clear
+		tree.root.size = size
+		area._fit_screen()
+		await _frames()
+		var count := 0
+		for part: Control in _page().find_children("*", "Control", true, false):
+			if not part.is_visible_in_tree() or not (part is Button or part is Label):
+				continue
+			var rect := part.get_global_rect()
+			if _page()._scroll.is_ancestor_of(part):
+				rect = rect.intersection(_page()._scroll.get_global_rect())
+			if rect.has_area():
+				count += 1
+				_check(Rect2(clear).encloses(rect), "%s is clear of the camera at %s: %s" % [part.name, size, rect])
+		_check(count > 5, "there is something to check at %s" % size)
+	_page().closed.emit()
+	await _frames()
+	tree.root.size = Vector2i(1280, 720)
+
+
 func test_on_the_menu() -> void:
 	_main.show_screen(&"menu")
 	_turn_on(2)
