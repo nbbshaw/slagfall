@@ -239,9 +239,10 @@ fn the_shipped_rules_have_the_features_of_this_build() {
         .into_iter()
         .filter(|name| file(name)["on"] == true)
         .collect();
-    let build =
-        "buildings upgrades beacon walls power waves guns lengths weather chains charges shapes";
-    let mut build: Vec<&str> = build.split(' ').collect();
+    let mut build: Vec<&str> = "buildings upgrades beacon walls power waves guns lengths weather \
+                                chains charges shapes fighters levels"
+        .split(' ')
+        .collect();
     build.sort_by_key(|name| Rules::FILES.iter().position(|file| file == name));
     assert_eq!(on, build);
     // Switches inside a file.
