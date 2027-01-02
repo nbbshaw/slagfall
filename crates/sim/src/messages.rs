@@ -26,6 +26,7 @@ use crate::roads::{RoadEvent, RoadOrder, RoadsView};
 use crate::salvage::ScrapEvent;
 use crate::scouting::{ScoutingEvent, ScoutingView};
 use crate::stages::{StageEvent, StageOrder, StagesView};
+use crate::stores::StoreEvent;
 use crate::trucks::{TruckEvent, TruckOrder, TrucksView};
 use crate::upgrades::{UpgradeEvent, UpgradeOrder, UpgradesView};
 use crate::walls::{WallEvent, WallOrder, WallsView};
@@ -353,6 +354,8 @@ pub enum EventKind {
     Fighters(FighterEvent),
     #[serde(untagged)]
     Rough(RoughEvent),
+    #[serde(untagged)]
+    Stores(StoreEvent),
     #[serde(untagged)]
     Scrap(ScrapEvent),
 }

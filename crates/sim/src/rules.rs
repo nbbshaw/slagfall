@@ -37,6 +37,7 @@ use crate::scouting::ScoutingRules;
 use crate::settled::SettledRules;
 use crate::shields::ShieldRules;
 use crate::stages::StageRules;
+use crate::stores::StoreRules;
 use crate::trucks::TruckRules;
 use crate::upgrades::UpgradeRules;
 use crate::walls::WallRules;
@@ -109,6 +110,9 @@ pub struct Rules {
     pub levels: Option<LevelRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lengths: Option<LengthRules>,
+    /// Needs buildings and goods.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stores: Option<StoreRules>,
     /// Needs waves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fighters: Option<FighterRules>,
@@ -123,7 +127,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 35] = [
+    pub const FILES: [&str; 36] = [
         "phases",
         "falls",
         "pad",
@@ -157,6 +161,7 @@ impl Rules {
         "hiring",
         "levels",
         "lengths",
+        "stores",
         "fighters",
         "enemies",
     ];
@@ -199,6 +204,7 @@ impl Rules {
             hiring: from_file("hiring", &read)?,
             levels: from_file("levels", &read)?,
             lengths: from_file("lengths", &read)?,
+            stores: from_file("stores", &read)?,
             fighters: from_file("fighters", &read)?,
             enemies: from_file("enemies", &read)?,
         };
@@ -285,6 +291,7 @@ impl Rules {
                 self.waves.as_ref().map_or(Ok(()), WaveRules::check),
             ),
             ("guns", self.check_guns()),
+            ("stores", self.check_stores()),
             (
                 "blueprints",
                 (self.blueprints.as_ref()).map_or(Ok(()), BlueprintRules::check),
@@ -372,8 +379,9 @@ impl Rules {
         )
     }
 
-    /// Every kind of building but the generators and guns. `None` while buildings are off.
-    fn building_names(&self) -> Option<Vec<&str>> {
+    /// Every kind of building but the generators, guns and storehouses. `None` while buildings
+    /// are off.
+    pub(crate) fn building_names(&self) -> Option<Vec<&str>> {
         let plain = self.buildings.as_ref()?.kinds.iter();
         let works = self.chains.iter().flat_map(|all| &all.kinds);
         let kinds = plain.chain(works.map(|kind| &kind.building));

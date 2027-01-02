@@ -121,7 +121,8 @@ enum Sight {
 pub(crate) enum By {
     Crew(u32),
     Slag(u32),
-    Gun(u32),
+    /// A gun, or a storehouse that blew up.
+    Building(u32),
     Fighter(u32),
 }
 
@@ -540,7 +541,7 @@ impl Sim {
 
     /// Calm began without these crews being down, so what it does for those that are comes now.
     /// After every enemy has hit, or a crew that comes back could be hit again at once.
-    fn care_for_downed(&mut self, stood: &[bool]) {
+    pub(crate) fn care_for_downed(&mut self, stood: &[bool]) {
         self.rescue_if_stuck();
         for (index, _) in stood.iter().enumerate().filter(|(_, stood)| **stood) {
             self.ask_for_treatment(index);
@@ -785,7 +786,7 @@ impl Sim {
         enemy.expect("the enemy was just there")
     }
 
-    fn enemies_at(&self) -> Vec<(u32, Point)> {
+    pub(crate) fn enemies_at(&self) -> Vec<(u32, Point)> {
         let route = self.wave_route();
         let enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
         enemies.map(|enemy| (enemy.id, enemy.at(route))).collect()
@@ -932,7 +933,7 @@ impl Sim {
         match by {
             By::Crew(id) => crew = Some(id),
             By::Slag(id) => zone = Some(id),
-            By::Gun(id) => building = Some(id),
+            By::Building(id) => building = Some(id),
             By::Fighter(id) => fighter = Some(id),
         }
         if shown {

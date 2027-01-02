@@ -24,8 +24,8 @@ use crate::weather::Weather;
 use crate::{
     Rules, Sim, beacon, blueprints, buildings, carry, chains, charges, clock, crews, falls,
     fetching, fighters, guns, hiring, lengths, levels, loss, machines, opponents, pad, people,
-    power, questions, roads, salvage, scouting, settled, shields, stages, trucks, upgrades, walls,
-    waves, weather,
+    power, questions, roads, salvage, scouting, settled, shields, stages, stores, trucks, upgrades,
+    walls, waves, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -324,6 +324,10 @@ impl Sim {
         if let Some(lengths) = &rules.lengths {
             write(&mut out, "lengths", lengths::VERSION, lengths, &());
         }
+        // Only the rules: the goods are in the chains.
+        if let Some(rules) = &rules.stores {
+            write(&mut out, "stores", stores::VERSION, rules, &());
+        }
         with_header(FORMAT, &Value::Object(out).to_string(), build)
     }
 
@@ -393,6 +397,8 @@ impl Sim {
         let (hiring_rules, hiring) = read_if_there(&mut saved, "hiring", hiring::VERSION)?.unzip();
         let (kinds, _) =
             read_if_there::<_, ()>(&mut saved, "enemies", waves::KINDS_VERSION)?.unzip();
+        let (store_rules, _) =
+            read_if_there::<_, ()>(&mut saved, "stores", stores::VERSION)?.unzip();
         let (level_rules, levels) = read_if_there(&mut saved, "levels", levels::VERSION)?.unzip();
         let (fighter_rules, fighters) =
             read_if_there(&mut saved, "fighters", fighters::VERSION)?.unzip();
@@ -436,6 +442,7 @@ impl Sim {
                 hiring: hiring_rules,
                 levels: level_rules,
                 lengths,
+                stores: store_rules,
                 fighters: fighter_rules,
                 enemies: kinds,
             },
@@ -635,6 +642,7 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "charges" => charges::VERSION,
         "blueprints" => blueprints::VERSION,
         "lengths" => lengths::VERSION,
+        "stores" => stores::VERSION,
         "fighters" => fighters::VERSION,
         "enemies" => waves::KINDS_VERSION,
         _ => panic!("{file} needs a version here"),

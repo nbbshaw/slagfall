@@ -173,7 +173,9 @@ impl Settled {
             "the fall it was settled after",
         )?;
         ensure(self.shields.iter().all(|&at| is_on_map(at)), "a shield")?;
-        self.chains.check_settled(chain_rules, self.step)?;
+        let store_rules = self.rules.stores.as_ref();
+        self.chains
+            .check_settled(chain_rules, store_rules, self.step)?;
 
         let fall_steps = self.rules.phases.fall_seconds * STEPS_PER_SECOND;
         let fall_fits = match self.fall_starts {
