@@ -179,7 +179,7 @@ impl Sim {
         } else {
             rules.turn_seconds
         };
-        let pace = self.steps_of_work(crew_id);
+        let pace = self.steps_of_work(crew_id, task);
         if spent < needed {
             self.tell_of_machines(MachineEvent::SiteWorked {
                 site: id,
