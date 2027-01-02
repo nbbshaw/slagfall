@@ -68,8 +68,12 @@ impl Sim {
                     return Err(RefusedReason::TruckBroken);
                 }
                 let at = found.at;
-                let job = self.crews.iter().find(|other| other.id == crew);
-                let job = job.and_then(|crew| crew.task.job());
+                let index = self.crews.iter().position(|other| other.id == crew);
+                let job = index.and_then(|index| match self.fills_up_at(index) {
+                    // The player never chose that pile, so this order ends the work there.
+                    Some(_) => Some(Job::BringHome),
+                    None => self.crews[index].task.job(),
+                });
                 self.order_crew(crew, Task::TakeTruck { truck, job }, at)
             }
             TruckOrder::LeaveTruck { crew } => {
@@ -201,7 +205,8 @@ impl Sim {
                 self.send_crew(index, Task::Shelter, self.pad.at);
                 self.arrivals();
             }
-            (Some(_), None) => self.stop_or_carry_home(index, None),
+            (Some(Job::Gather { .. }), None) => self.stop_or_carry_home(index, None),
+            (Some(Job::BringHome), None) => self.bring_home(index),
         }
     }
 

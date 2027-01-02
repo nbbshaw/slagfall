@@ -466,6 +466,9 @@ impl Sim {
     /// the same work, and a specialist more or less time for building.
     pub(crate) fn work(&mut self) {
         for index in 0..self.crews.len() {
+            if self.stop_filling_up_in_time(index) {
+                continue;
+            }
             let crew = &self.crews[index];
             let task = crew.task;
             if let Task::Gather { pile } = task

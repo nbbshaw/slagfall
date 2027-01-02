@@ -149,8 +149,7 @@ impl Sim {
     /// gather takes home what it has, or fills up its truck first.
     pub(crate) fn stop_or_carry_home(&mut self, index: usize, pile: Option<u32>) {
         let load = self.load_of(index);
-        let may_stay = self.room(index) > 0 && !self.must_stop_filling_up(index);
-        if load.total() == 0 || (pile.is_some() && may_stay) {
+        if load.total() == 0 || (pile.is_some() && self.room(index) > 0) {
             if pile.is_none() {
                 self.finish(index, FinishedReason::PileEmpty);
             }
@@ -161,6 +160,12 @@ impl Sim {
         }
         // It does not come back to a pile that it was not sent to.
         let pile = pile.filter(|_| self.fills_up_at(index).is_none());
+        self.carry_home(index, pile);
+    }
+
+    /// Sends a crew home with its load, and then back to this pile.
+    fn carry_home(&mut self, index: usize, pile: Option<u32>) {
+        let load = self.load_of(index);
         if !self.send_crew(index, Task::Deliver { then: pile }, self.pad.at) {
             self.finish(index, FinishedReason::NoWayThere);
             return;

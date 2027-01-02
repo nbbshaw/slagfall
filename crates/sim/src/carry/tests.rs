@@ -6,6 +6,7 @@ use slagfall_planet::Region;
 
 use super::CarryEvent;
 use crate::falls::Zone;
+use crate::levels::{LevelOrder, LevelPrice, LevelRules, Specialist, SpecialistRules};
 use crate::point::Point;
 use crate::salvage::Pile;
 use crate::shields::Toll;
@@ -283,6 +284,103 @@ fn it_is_never_late_for_a_fall() {
         went_on > 50 && came_home_early > 5,
         "{went_on} {came_home_early}"
     );
+}
+
+/// A builder does not gather in every second, and must watch the time in the others too.
+#[test]
+fn a_slow_crew_is_never_late_either() {
+    let mut rules = rules();
+    rules.crews.gather_per_second = 1;
+    let half = SpecialistRules {
+        gather_percent: 50,
+        build_percent: 100,
+    };
+    rules.levels = Some(LevelRules {
+        prices: vec![LevelPrice {
+            metal: 0,
+            rare_metal: 0,
+        }],
+        gatherer: half,
+        builder: half,
+        names: Vec::new(),
+    });
+    let mut parked = with_piles(rules, &[(20, 0, 2, 0), (26, 3, 300, 0)]);
+    let specialist = Specialist::Builder;
+    parked
+        .order_level(&LevelOrder::BuyLevel { specialist })
+        .unwrap();
+    give(&mut parked, Order::Trucks(TruckOrder::BuildTruck {}));
+    give(&mut parked, take(4, 1));
+    let left = FALL_AT - 900 - parked.step();
+    run(&mut parked, left);
+    assert_eq!(parked.gather_percent(4), 50);
+
+    let mut went_on = 0;
+    while parked.step() < FALL_AT - 150 {
+        let mut sim = reload(&parked);
+        give(&mut sim, Order::Gather { crew: 4, pile: 1 });
+        let left = FALL_AT - sim.step();
+        if !went_on_to(&run(&mut sim, left)).is_empty() {
+            went_on += 1;
+            let load = sim.snapshot().crews.swap_remove(3).load.unwrap();
+            assert_eq!(load.metal, 0, "ordered at step {}", parked.step());
+        }
+        run(&mut parked, 1);
+    }
+    assert!(went_on > 400, "{went_on}");
+}
+
+/// The player can end calm while a truck is on its way.
+#[test]
+fn it_turns_back_if_calm_ends_early() {
+    // The far pile is too far to get home from in a warning this short.
+    let mut rules = rules();
+    rules.phases.warning_seconds = 10;
+    let mut turned_back = 0;
+    for wait in (0..60).step_by(5) {
+        let mut sim = driving(rules.clone(), &[(20, 0, 10, 0), (20, 19, 300, 0)]);
+        give(&mut sim, gather(1));
+        while fills_up_at(&sim).is_none() {
+            run(&mut sim, 1);
+        }
+        run(&mut sim, wait);
+        let home = sim.steps_to_walk(0, sim.crews[0].at, sim.pad.at).unwrap();
+        if home > 90 {
+            // Nothing could bring it home in time from here.
+            continue;
+        }
+        sim.clock.phase_ends = sim.clock.step + 1;
+        let was_on_its_way =
+            crew(&sim).x != crew(&sim).target_x || crew(&sim).y != crew(&sim).target_y;
+        let events = run(&mut sim, 101);
+        assert_eq!(
+            (held(&sim), sim.snapshot().phase),
+            (0, Phase::Fall),
+            "{wait}"
+        );
+        turned_back += u32::from(was_on_its_way && delivered(&events) == [(10, None)]);
+    }
+    assert!(turned_back > 0);
+}
+
+/// The player never chose the pile where the truck fills up.
+#[test]
+fn a_crew_that_fetches_another_truck_does_not_go_back_to_a_pile_it_chose() {
+    for wait in [0, 200] {
+        let mut sim = driving(rules(), &[(25, 25, 10, 0), (28, 28, 300, 0)]);
+        give(&mut sim, Order::Trucks(TruckOrder::BuildTruck {}));
+        give(&mut sim, gather(1));
+        while fills_up_at(&sim).is_none() {
+            run(&mut sim, 1);
+        }
+        run(&mut sim, wait / 10);
+        give(&mut sim, take(1, 2));
+        let events = run(&mut sim, 800);
+        assert_eq!(delivered(&events).len(), 1);
+        assert!(went_on_to(&events).is_empty());
+        assert_eq!(finished(&events), [FinishedReason::PileEmpty]);
+        assert_eq!(crew(&sim).task, TaskKind::Idle);
+    }
 }
 
 #[test]

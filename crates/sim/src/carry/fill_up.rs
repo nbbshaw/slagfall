@@ -6,7 +6,7 @@ use super::CarryEvent;
 use crate::crews::{Job, Task};
 use crate::point::Point;
 use crate::sim::Sim;
-use crate::{Phase, STEPS_PER_SECOND};
+use crate::{FinishedReason, Phase, STEPS_PER_SECOND};
 
 /// The pile the player chose. Any other one that the crew works on, it chose by itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -87,7 +87,8 @@ impl Sim {
             return None;
         }
         let home = self.steps_to_walk(index, crew.at, self.pad.at)?;
-        let left = self.steps_to_be_home();
+        // So that it does not turn round for lack of time just before it gets there.
+        let left = self.steps_to_be_home().saturating_sub(STEPS_PER_SECOND);
         let mut best = None;
         for pile in &self.salvage.piles {
             let may_take = pile.rare_metal == 0 || sent_to.rare_metal;
@@ -117,13 +118,33 @@ impl Sim {
         })
     }
 
-    /// Whether a crew at a pile that it chose by itself would be late if it worked on for
-    /// another second. The player did not send it there, so it must not wait for an order.
-    pub(super) fn must_stop_filling_up(&self, index: usize) -> bool {
-        let home = || self.steps_to_walk(index, self.crews[index].at, self.pad.at);
-        self.fills_up_at(index).is_some()
-            && home()
-                .is_none_or(|home| home.saturating_add(STEPS_PER_SECOND) > self.steps_to_be_home())
+    /// On every step: a crew that is at a pile it chose by itself, or on its way there, heads home
+    /// while it can still be in time. The player did not send it, so it must not wait for an order.
+    pub(crate) fn stop_filling_up_in_time(&mut self, index: usize) -> bool {
+        if self.fills_up_at(index).is_none() {
+            return false;
+        }
+        let home = self.steps_to_walk(index, self.crews[index].at, self.pad.at);
+        // One more step must still leave it enough time. Turning round off the middle of a tile
+        // can cost about half a second.
+        let spare = match self.crews[index].arrived_on_step {
+            Some(_) => 1,
+            None => STEPS_PER_SECOND,
+        };
+        let is_time = home.is_none_or(|home| home.saturating_add(spare) > self.steps_to_be_home());
+        if is_time {
+            self.carry_home(index, None);
+        }
+        is_time
+    }
+
+    /// For a crew that got a truck while it was on its way home, or while it filled up another.
+    pub(crate) fn bring_home(&mut self, index: usize) {
+        if self.load_of(index).total() == 0 {
+            self.finish(index, FinishedReason::PileEmpty);
+        } else {
+            self.carry_home(index, None);
+        }
     }
 
     /// How many steps are left until being away costs something, if calm is as short as it can be.
