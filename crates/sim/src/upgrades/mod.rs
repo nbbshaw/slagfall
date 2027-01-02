@@ -59,7 +59,7 @@ impl Changes {
         match self {
             Self::Crew { .. } | Self::Shield { .. } => None,
             Self::Building { kind, .. } => Some(kind),
-            Self::Beacon { bought_at, .. } => Some(bought_at),
+            Self::Beacon { bought_at, .. } => bought_at.as_ref(),
         }
     }
 
@@ -137,6 +137,12 @@ impl Sim {
                 let index = self.shields.iter().position(|shield| shield.id == id);
                 index.ok_or(RefusedReason::NoSuchShield)?
             }
+            UpgradeTarget::Beacon if changes.kind().is_none() => {
+                if id != 0 {
+                    return Err(RefusedReason::NoSuchBuilding);
+                }
+                0
+            }
             UpgradeTarget::Building | UpgradeTarget::Beacon => {
                 if changes.kind() != Some(&self.kind_of_building(id)?.name) {
                     return Err(RefusedReason::NoSuchUpgrade);
@@ -209,6 +215,7 @@ impl Sim {
                 let at = self.building_middle(id)?;
                 (at, self.rebuild(id))
             }
+            UpgradeTarget::Beacon if id == 0 => (self.pad.at, self.clock.step),
             UpgradeTarget::Beacon => (self.building_middle(id)?, self.clock.step),
         };
         self.say(EventKind::Upgrades(UpgradeEvent::UpgradeFitted {

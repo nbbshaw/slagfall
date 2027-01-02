@@ -58,9 +58,10 @@ pub enum Changes {
         damage_percent: u32,
     },
     /// Counts for every beacon from then on. Bought at a building of this kind, and kept if that
-    /// building is lost.
+    /// building is lost. Without a kind it is bought at the outpost.
     Beacon {
-        bought_at: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bought_at: Option<String>,
         reach_percent: i32,
         /// How much more forecast size a beacon holds.
         #[serde(default)]

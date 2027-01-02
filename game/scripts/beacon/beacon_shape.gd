@@ -11,6 +11,8 @@ const BASE := 0.45
 const DOTS_APART := 3.5
 const MODEL := "res://art/defences/beacon.glb"
 
+## How far a planned one calls slag, in the simulation's units. 0 for one that stands.
+var reach := 0
 var label := MapLabel.new("", HEIGHT + 2.0)
 
 var _parts := Node3D.new()
@@ -24,8 +26,8 @@ var _trail := MultiMeshInstance3D.new()
 var _trail_for := []
 
 
-## `reach` is how far a planned one calls slag, in the simulation's units. 0 for one that stands.
-func _init(reach := 0) -> void:
+func _init(calls_from := 0) -> void:
+	reach = calls_from
 	if reach == 0 and Looks.models:
 		var model := FinishedModel.new()
 		model.show_model(MODEL)
