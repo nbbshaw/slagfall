@@ -92,9 +92,14 @@ impl Production {
     /// The same buildings and belts once every store in between has filled or run low, when goods
     /// that only are kept have endless room and no deposit runs dry. What lies in them now makes no
     /// difference, so its flows say what the lines are good for.
+    ///
+    /// Where belts split and meet, stores can fill and drain in turn for ever. Each belt then
+    /// carries the average of a long stretch.
     pub fn in_the_long_run(&self) -> Self {
-        /// Almost every line needs far fewer. Where belts split and meet, a few never settle.
+        /// Almost every line settles after far fewer.
         const MOST_CHANGES: u32 = 64;
+        /// How many more to take the average of.
+        const STRETCH: u32 = 256;
         /// What takes longer comes only from rounding.
         const LONG: u32 = 100 * 3600 * STEPS_PER_SECOND;
         let mut later = self.clone();
@@ -111,10 +116,29 @@ impl Production {
             }
         }
         later.settle();
+        let goes_on = |later: &Self| later.next_change.filter(|&step| step < LONG);
         for _ in 0..MOST_CHANGES {
-            match later.next_change {
-                Some(step) if step < LONG => later.advance_to(step),
-                _ => break,
+            let Some(step) = goes_on(&later) else {
+                return later;
+            };
+            later.advance_to(step);
+        }
+        let start = later.step;
+        let mut carried = vec![0; later.belts.len()];
+        for _ in 0..STRETCH {
+            let Some(step) = goes_on(&later) else {
+                break;
+            };
+            let steps = u64::from(step - later.step);
+            for (sum, belt) in carried.iter_mut().zip(&later.belts) {
+                *sum += belt.as_ref().map_or(0, |belt| belt.now) * steps;
+            }
+            later.advance_to(step);
+        }
+        let steps = u64::from(later.step - start).max(1);
+        for (sum, belt) in carried.into_iter().zip(&mut later.belts) {
+            if let Some(belt) = belt {
+                belt.now = sum / steps;
             }
         }
         later

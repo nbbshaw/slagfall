@@ -192,6 +192,50 @@ fn deliveries_match_a_model_with_every_item_on_its_belt() {
     }
 }
 
+/// The flows in the long run are what comes to the pad over hours, also where stores fill and drain
+/// in turn.
+#[test]
+fn flows_in_the_long_run_are_what_arrives_over_hours() {
+    const HOURS: u32 = 10;
+    let (mut lines, mut off) = (0, 0);
+    for seed in 0..1_000 {
+        let mut random = Random(seed);
+        let mut layout = Layout::random(&mut random, 3, 5, 2);
+        for plan in &mut layout.plans {
+            if let Plan::Maker { deposit, .. } = plan {
+                *deposit = None;
+            }
+        }
+        let mut region = layout.build();
+        let pad = layout.pad();
+        let later = region.production.in_the_long_run();
+        region.production.advance_to(50_000);
+        assert_eq!(later, region.production.in_the_long_run(), "seed {seed}");
+        let held =
+            |region: &Region, good| region.production.goods(region.sites[pad], good).unwrap();
+        let goods: Vec<_> = (0..pad as u16).map(Good).collect();
+        let before: Vec<u32> = goods.iter().map(|&good| held(&region, good)).collect();
+        region.production.advance_to(50_000 + HOURS * 36_000);
+        for (good, before) in goods.into_iter().zip(before) {
+            let came = held(&region, good) - before;
+            let belts = layout.lines.iter().zip(&region.belts);
+            let belts = belts.filter(|(line, _)| line.to == pad && line.good == good);
+            let told: u32 = belts
+                .map(|(_, &belt)| later.goods_an_hour(belt).unwrap())
+                .sum();
+            let apart = came.abs_diff(told * HOURS);
+            lines += u32::from(came > 0);
+            // Whole goods, and an hour's worth is rounded down for each belt.
+            if apart > 2 * HOURS + 1 + came / 50 {
+                off += 1;
+                println!("seed {seed}: {came} came, not {}", told * HOURS);
+            }
+        }
+    }
+    println!("{off} of {lines}");
+    assert!(off * 200 < lines, "{off} of {lines}");
+}
+
 #[test]
 fn a_whole_deposit_reaches_the_pad_to_the_last_grain() {
     let mut production = Production::new(0);
