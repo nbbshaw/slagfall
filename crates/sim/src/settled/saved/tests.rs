@@ -9,10 +9,13 @@ use crate::{Land, LoadError, RECORDINGS, Replay, Sim};
 
 /// The recording of belts, won after its first fall. A small fall, so that it is won.
 fn settled() -> Settled {
-    let (_, text) = RECORDINGS
-        .iter()
-        .find(|(name, _)| *name == "chains.json")
-        .unwrap();
+    let mut region = settled_from("chains.json");
+    region.shields.push(Point { x: 9000, y: 9000 });
+    region
+}
+
+fn settled_from(name: &str) -> Settled {
+    let (_, text) = RECORDINGS.iter().find(|(other, _)| *other == name).unwrap();
     let mut recording = Replay::from_json(text).unwrap();
     recording.rules.falls.count = 1;
     recording.rules.pad.health = 10_000;
@@ -28,9 +31,7 @@ fn settled() -> Settled {
         }
         sim.advance();
     }
-    let mut region = sim.settle().unwrap();
-    region.shields.push(Point { x: 9000, y: 9000 });
-    region
+    sim.settle().unwrap()
 }
 
 /// At every kind of moment: before a fall, during one with the next already known, and while
@@ -67,7 +68,7 @@ fn body(region: &Settled) -> Value {
 }
 
 fn load(body: &Value) -> Result<Settled, LoadError> {
-    let text = save::with_header(FORMAT, &body.to_string(), "test");
+    let text = save::with_header(FORMAT, save::VERSION, &body.to_string(), "test");
     Settled::load(&text).map(|(region, land)| {
         assert_eq!(land, Land::Flat);
         region
@@ -247,4 +248,42 @@ fn other_versions_and_other_saves_are_told_apart_from_damage() {
     assert!(matches!(Sim::load(&text), Err(LoadError::Damaged(_))));
     let half = &text[..text.len() / 2];
     assert!(matches!(Settled::load(half), Err(LoadError::Damaged(_))));
+}
+
+/// A belt ends at a storehouse, and never starts there.
+#[test]
+fn storehouses_that_cannot_be_are_refused() {
+    let refused = |why: &str| {
+        let why = format!("the save makes no sense: {why}");
+        Err(LoadError::Damaged(why))
+    };
+    let region = settled_from("stores.json");
+    let good = body(&region);
+    assert!(load(&good).is_ok());
+    let chains = &good["settled"]["state"]["chains"];
+    let store = chains["stores"][0].clone();
+    let belts = chains["belts"].as_array().unwrap();
+    let to_store = belts
+        .iter()
+        .position(|belt| belt["to"] == store["building"]);
+    let to_store = to_store.expect("a belt ends there");
+
+    let mut backwards = good.clone();
+    let chains = &mut backwards["settled"]["state"]["chains"];
+    let flow = chains["belts"][to_store]["flow"].as_u64().unwrap() as usize;
+    let turn = |belt: &mut Value| {
+        let from = belt["from"].take();
+        belt["from"] = belt["to"].take();
+        belt["to"] = from;
+    };
+    turn(&mut chains["belts"][to_store]);
+    turn(&mut chains["flows"]["belts"][flow]);
+    assert_eq!(load(&backwards), refused("a belt"));
+
+    let mut roomy = good.clone();
+    let site = store["flow"].as_u64().unwrap() as usize;
+    let sites = &mut roomy["settled"]["state"]["chains"]["flows"]["sites"];
+    let room = &mut sites[site]["stocks"][0]["room"];
+    *room = (room.as_u64().unwrap() * 2).into();
+    assert_eq!(load(&roomy), refused("a storehouse"));
 }

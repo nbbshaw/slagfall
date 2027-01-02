@@ -129,6 +129,10 @@ func _spread_labels() -> void:
 	MapLabel.spread(labels, camera, parts, safe_part.call())
 	for crew: CrewShape in _crews.values():
 		crew.number.follow()
+	# The badges of other units.
+	for label: MapLabel in labels:
+		if label is CrewBadge:
+			(label as CrewBadge).follow()
 
 
 func _pad_on_screen(camera: Camera3D) -> Rect2:

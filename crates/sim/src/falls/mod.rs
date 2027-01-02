@@ -124,6 +124,15 @@ pub(crate) fn place_by_risk(
     random: &mut Random,
     allowed: impl Fn(Point) -> bool,
 ) -> Point {
+    place_by_risk_if_any(region, random, allowed).expect("somewhere is allowed")
+}
+
+/// The same, or `None` if nowhere is allowed.
+pub(crate) fn place_by_risk_if_any(
+    region: &Region,
+    random: &mut Random,
+    allowed: impl Fn(Point) -> bool,
+) -> Option<Point> {
     let corner = |index: usize| Point {
         x: (index % REGION_SIZE) as i32 * UNITS_PER_TILE,
         y: (index / REGION_SIZE) as i32 * UNITS_PER_TILE,
@@ -142,6 +151,9 @@ pub(crate) fn place_by_risk(
     };
     let tiles = 0..region.fall_risk().len();
     let total: u32 = tiles.clone().map(weight).sum();
+    if total == 0 {
+        return None;
+    }
     let mut roll = random.below(total);
     let tile = tiles
         .into_iter()
@@ -153,10 +165,10 @@ pub(crate) fn place_by_risk(
         })
         .expect("the roll is below the total weight");
     let Point { x, y } = corner(tile);
-    Point {
+    Some(Point {
         x: x + random.between(0, UNITS_PER_TILE - 1),
         y: y + random.between(0, UNITS_PER_TILE - 1),
-    }
+    })
 }
 
 fn somewhere_within(centre: Point, radius: i32, random: &mut Random) -> Point {
@@ -264,10 +276,12 @@ impl Sim {
         self.hurt_crews(blast, &mut toll);
         self.hurt_fighters(blast, &mut toll);
         self.hurt_enemies(blast);
+        self.destroy_lost_property(blast, &mut toll);
         // Before the pad, because losing it ends the run.
         self.damage_sites(zone);
         self.damage_nests(zone, called, pile);
         self.damage_buildings(blast, &mut toll);
+        self.broken_stores_explode();
         self.cut_belts(blast, &mut toll);
         self.damage_trucks(blast, &mut toll);
         self.damage_pad(blast, &mut toll);
@@ -290,6 +304,7 @@ impl Sim {
         }
         self.flare_sharpens_forecast();
         self.gale_carries_slag();
+        self.masts_see_forecast();
         self.tell_forecast();
     }
 
@@ -307,6 +322,7 @@ impl Sim {
             drifts_to: furthest.map(|Point { x, y }| Corner { x, y }),
             rough: area.is_rough,
             lands_at_step: self.known_landing(zone),
+            by_mast: self.mast_sight(zone),
         }
     }
 

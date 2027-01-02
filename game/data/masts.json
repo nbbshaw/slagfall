@@ -1,0 +1,20 @@
+{
+  "on": false,
+  "masts": [
+    {
+      "building": {
+        "name": "watch_mast",
+        "width": 1,
+        "depth": 1,
+        "price": { "metal": 50, "rare_metal": 0 },
+        "build_seconds": 5,
+        "health": 30,
+        "damage_per_size": 20
+      },
+      "reach": 2048,
+      "exact_seconds": 15,
+      "shows_spot": true,
+      "shows_size": true
+    }
+  ]
+}

@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::RefusedReason;
+use crate::stores::StoreView;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -84,6 +85,9 @@ pub struct ChainsView {
     /// What the landing pad keeps.
     pub pad: Vec<StockView>,
     pub belts: Vec<BeltView>,
+    /// Left out while storehouses are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stores: Option<Vec<StoreView>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
