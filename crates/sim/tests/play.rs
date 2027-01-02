@@ -145,7 +145,7 @@ fn leaving_an_enemy_alive_gains_next_to_nothing() {
     // Stands in for the guns that the player will have, so that some runs last to the end.
     rules.waves.as_mut().unwrap().crew_hits_for_per_second = 16;
     let total = |plan: Plan| {
-        let runs = (0..3 * SEEDS).map(|seed| play(plan, seed, &rules, Region::flat()));
+        let runs = (0..8 * SEEDS).map(|seed| play(plan, seed, &rules, Region::flat()));
         // As in the report, a haul counts only in a run that survives.
         let survived = runs.filter(|run| run.survived);
         survived.fold((0, 0), |(survived, haul), run| {
@@ -160,8 +160,8 @@ fn leaving_an_enemy_alive_gains_next_to_nothing() {
         let (all, one_left) = (total(plan), total(lingers));
         // The design allows this much more metal, because it is not worth a player's while, and never
         // more runs that survive. Above it, waiting needs a price: do not raise the number. On
-        // 3,200 maps a careful player gains about 2% here, and nobody gains more than 1% with all the
-        // rules of the Falls build.
+        // 3,200 maps a careful player gains less than 1% here, and nobody gains more than 1% with
+        // all the rules of the Falls build.
         assert!(
             one_left.0 <= all.0 && one_left.1 * 100 <= all.1 * 103,
             "{plan:?}: {one_left:?} against {all:?}"
@@ -169,7 +169,7 @@ fn leaving_an_enemy_alive_gains_next_to_nothing() {
     }
 }
 
-/// Two guns, or a gun and a wall, must keep off most of what crews who fight alone let through.
+/// Two guns, or a gun and a wall, must save at least half the runs that crews who fight alone lose.
 #[test]
 fn guns_and_walls_save_the_pad_from_enemies() {
     let on = [
@@ -177,11 +177,12 @@ fn guns_and_walls_save_the_pad_from_enemies() {
         "buildings.on=true",
         "guns.on=true",
         "walls.on=true",
-        // Weak crews, so that the defences do the work.
+        // Weak crews and no guard rigs, so that the defences do the work.
+        "fighters.on=false",
         "waves.crew_hits_for_per_second=10",
     ];
     let rules = setup(&on).unwrap().changed.unwrap();
-    let lost = |guns, walls| -> u32 {
+    let lost = |guns, walls| -> (usize, u32) {
         let plan = Plan {
             defends: Defend {
                 guns,
@@ -196,12 +197,15 @@ fn guns_and_walls_save_the_pad_from_enemies() {
         // On a few maps repairs take the metal before there is enough for a gun.
         let as_planned = |run: &&Run| (run.guns > 0, run.walls > 0) == (guns > 0, walls);
         assert!(runs.iter().filter(as_planned).count() > 95);
-        runs.iter().map(|run| run.pad_lost_to_enemies).sum()
+        let damage = runs.iter().map(|run| run.pad_lost_to_enemies).sum();
+        (runs.iter().filter(|run| !run.survived).count(), damage)
     };
     let alone = lost(0, false);
     for (guns, walls) in [(2, false), (1, true)] {
         let with = lost(guns, walls);
-        assert!(with < alone / 2, "{with} against {alone}");
+        assert!(with.0 * 2 <= alone.0, "{with:?} against {alone:?}");
+        // A looser limit, because a run that is lost early adds no more damage.
+        assert!(with.1 * 100 <= alone.1 * 60, "{with:?} against {alone:?}");
     }
 }
 
@@ -253,6 +257,8 @@ fn a_balance_report_compares_changed_numbers() {
         "seeds=3",
         "land=generated",
         "pad.damage_per_size=0",
+        // Guard rigs need waves.
+        "fighters.on=false",
         "waves.on=false",
         "guns.on=false",
     ];
