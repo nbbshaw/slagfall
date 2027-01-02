@@ -38,3 +38,5 @@ waves.report.crew_down,,Machines knocked out {crew}.,A line in the report after 
 screen.crew.task.defend,,To fight,On a small button. The crew is on its way to fight machines at the outpost.
 screen.crew.short.defend,,Fights,On a very small button. At most seven letters.
 accessibility.crew.defend,,"Crew {number}, {crew}, is on its way to fight the machines at the outpost. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
+screen.refused.no_such_fighter,,That guard rig is gone.,Why an order was refused. A guard rig is a machine that fights for the player.
+screen.refused.too_many_fighters,,The outpost has no room for more guard rigs.,Why an order was refused. Those on order count too.

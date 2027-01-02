@@ -34,7 +34,7 @@ impl Defend {
 
 type At = (i32, i32);
 
-fn far(a: At, b: At) -> i64 {
+pub fn far(a: At, b: At) -> i64 {
     let (dx, dy) = (i64::from(a.0 - b.0), i64::from(a.1 - b.1));
     (dx * dx + dy * dy).isqrt()
 }
@@ -46,7 +46,7 @@ pub fn wave(now: &Snapshot) -> Option<&WaveView> {
 }
 
 /// Places along the way of a wave, about 100 apart, up to the edge of the pad.
-fn way(now: &Snapshot, wave: &WaveView) -> Vec<At> {
+pub fn way(now: &Snapshot, wave: &WaveView) -> Vec<At> {
     let pad = (now.pad.x, now.pad.y);
     let mut places = Vec::new();
     for pair in wave.route.windows(2) {
