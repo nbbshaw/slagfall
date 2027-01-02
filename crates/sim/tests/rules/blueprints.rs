@@ -12,7 +12,7 @@ use crate::fall_loop::content;
 /// The middle between the drill and the workshop of `whole_line_on`.
 const HERE: (i32, i32) = (39 * 256, 31 * 256);
 
-fn blueprint_rules() -> Rules {
+pub(super) fn blueprint_rules() -> Rules {
     let mut rules = chain_rules();
     let text = content("blueprints").replace("\"on\": false,", "");
     rules.blueprints = Some(serde_json::from_str(&text).unwrap());
@@ -29,7 +29,7 @@ fn belt(from: u32, to: Option<u32>) -> BlueprintBelt {
 }
 
 /// A drill, a workshop, and both belts to the pad.
-fn whole_line() -> Blueprint {
+pub(super) fn whole_line() -> Blueprint {
     Blueprint {
         buildings: vec![
             part("sulphur_drill", 512, 0),

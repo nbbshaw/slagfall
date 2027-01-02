@@ -34,6 +34,7 @@ use crate::salvage::{ScrapEvent, UncoveredEvent, VentEvent, VentsView};
 use crate::scouting::{ScoutingEvent, ScoutingView};
 use crate::stages::{StageEvent, StageOrder, StagesView};
 use crate::stores::StoreEvent;
+use crate::supply_orders::{ReliefStage, SupplyCommand, SupplyEvent, SupplyOrdersView};
 use crate::trainings::{TrainingEvent, TrainingOrder, TrainingsView};
 use crate::trucks::{TruckEvent, TruckOrder, TrucksView};
 use crate::upgrades::{UpgradeEvent, UpgradeOrder, UpgradesView};
@@ -126,6 +127,8 @@ pub enum Order {
     Hiring(HiringOrder),
     #[serde(untagged)]
     Levels(LevelOrder),
+    #[serde(untagged)]
+    Supplies(SupplyCommand),
     #[serde(untagged)]
     Fighters(FighterOrder),
     #[serde(untagged)]
@@ -370,6 +373,8 @@ pub enum EventKind {
     #[serde(untagged)]
     Levels(LevelEvent),
     #[serde(untagged)]
+    Supplies(SupplyEvent),
+    #[serde(untagged)]
     Fighters(FighterEvent),
     #[serde(untagged)]
     Rams(RamEvent),
@@ -558,6 +563,14 @@ pub enum RefusedReason {
     HasCharge,
     /// The crew has had nothing to eat for too long.
     CrewResting,
+    /// A relief crew that is on its way out.
+    CrewLeaving,
+    /// Nothing can be fitted to a crew that is only borrowed.
+    ReliefCrew,
+    /// No order can be filled before this fall.
+    TooEarly,
+    /// This calm's order is filled.
+    OneOrderAFall,
     NoSuchMemorial,
     /// The memorial has a place.
     AlreadyPlaced,
@@ -751,6 +764,9 @@ pub struct Snapshot {
     /// `None` while levels are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub levels: Option<LevelsView>,
+    /// `None` while orders for supplies are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supply_orders: Option<SupplyOrdersView>,
     /// `None` while fighters are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fighters: Option<FightersView>,
@@ -848,6 +864,9 @@ pub struct CrewView {
     /// Only for a crew that came with a level or went to foreman school.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub specialist: Option<Specialist>,
+    /// Only for a relief crew, which is borrowed for one fall.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relief: Option<ReliefStage>,
 }
 
 /// Where a crew turns, or stops.

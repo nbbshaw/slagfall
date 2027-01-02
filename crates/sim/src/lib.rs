@@ -53,6 +53,7 @@ mod shields;
 mod sim;
 mod stages;
 mod stores;
+mod supply_orders;
 mod trainings;
 mod trucks;
 mod upgrades;
@@ -73,8 +74,8 @@ pub use buildings::{
 pub use carry::{CarryEvent, CarryRules, LoadView};
 pub use chains::{
     Batch, BeltRefundView, BeltRoute, BeltRules, BeltView, ChainEvent, ChainOrder, ChainRules,
-    ChainsView, DepositRules, DepositView, LandGoods, PadStore, SplitRules, SplitStop, SplitView,
-    Spot, StockView, Work, WorkKind, WorkState, WorkView,
+    ChainsView, DepositRules, DepositView, FirstPrice, LandGoods, PadStore, SplitRules, SplitStop,
+    SplitView, Spot, StockView, Work, WorkKind, WorkState, WorkView,
 };
 pub use charges::{ChargeEvent, ChargeOrder, ChargeRules, ChargesView};
 pub use clock::{CalmPercent, PhaseRules};
@@ -96,8 +97,8 @@ pub use lasting::{
 };
 pub use lengths::{LengthKind, LengthRules, MapRules, RunLength};
 pub use levels::{
-    LevelEvent, LevelOrder, LevelPrice, LevelPriceView, LevelRules, LevelsView, Specialist,
-    SpecialistRules, SpecialistView,
+    GoodsDiscount, LevelEvent, LevelGoodsView, LevelOrder, LevelPrice, LevelPriceView, LevelRules,
+    LevelsView, Specialist, SpecialistRules, SpecialistView,
 };
 pub use lobbers::{LobberEvent, LobberRules, LobberShellView, LobberView, LobbersView};
 pub use loss::{GriefReason, LossEvent, LossOrder, LossRules, MemorialView, NameView, PlaceView};
@@ -141,6 +142,9 @@ pub use sim::Sim;
 pub use stages::{ProvingReason, Stage, StageEvent, StageOrder, StageRules, StagesView};
 pub use stores::{
     ExplosionRules, LostGoods, StoreEvent, StoreKind, StoreKindView, StoreRules, StoreView,
+};
+pub use supply_orders::{
+    ReliefStage, SupplyCommand, SupplyEvent, SupplyOrderRules, SupplyOrdersView, SupplyReward,
 };
 pub use trainings::{
     DrillRules, GoodsPrice, Pay, RallyRules, RallyView, SchoolView, Training, TrainingEvent,

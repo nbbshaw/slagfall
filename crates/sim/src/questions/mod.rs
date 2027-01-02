@@ -10,7 +10,7 @@ pub use messages::{
 };
 pub use rules::{AuditRules, QuestionRules};
 
-use crate::crews::Task;
+use crate::crews::{Crew, Task};
 use crate::save::ensure;
 use crate::sim::Sim;
 use crate::stores::StoreEvent;
@@ -160,6 +160,11 @@ impl Sim {
         }
     }
 
+    /// The crews that the audit looks at. It takes no notice of relief crews, for good or ill.
+    fn own_crews(&self) -> impl Iterator<Item = &Crew> {
+        self.crews.iter().filter(|crew| !self.is_relief(crew.id))
+    }
+
     /// Fails the audit if something it forbids has happened. Runs as a fall begins, and in
     /// every step after slag and weather have done their harm, so that this step's events show it.
     pub(crate) fn watch_audit(&mut self) {
@@ -177,7 +182,7 @@ impl Sim {
                     | EventKind::Waves(WaveEvent::EnemyHitPad { .. })
             )
         };
-        let down = self.crews.iter().find(|crew| crew.health == 0);
+        let down = self.own_crews().find(|crew| crew.health == 0);
         let broken = self.events.iter().find_map(|event| match event.kind {
             EventKind::ShieldFailed { shield, .. }
             | EventKind::ShieldTookBlast {
@@ -196,7 +201,7 @@ impl Sim {
             (AuditFailure::CrewDown, Some(crew.id), None)
         } else if self.events.iter().any(pad_hurt) {
             (AuditFailure::PadHurt, None, None)
-        } else if self.crews.iter().all(|crew| crew.is_sheltered()) {
+        } else if self.own_crews().all(|crew| crew.is_sheltered()) {
             (AuditFailure::NobodyOutside, None, None)
         } else {
             return;
@@ -216,8 +221,11 @@ impl Sim {
     /// Whether the audit would fail for want of a crew outside if this one took shelter too.
     /// One that waits for the watcher of the hive goes in soon, so it does not count.
     pub(crate) fn audit_needs_outside(&self, index: usize) -> bool {
-        let mut others = (0..self.crews.len()).filter(|&other| other != index);
+        let counts = |index: usize| !self.is_relief(self.crews[index].id);
+        let others = (0..self.crews.len()).filter(|&other| other != index);
+        let mut others = others.filter(|&other| counts(other));
         self.audit() == Audit::Running
+            && counts(index)
             && others.all(|other| {
                 self.crews[other].task == Task::Shelter || self.waits_for_watcher(other)
             })
@@ -233,8 +241,9 @@ impl Sim {
             return;
         }
         // The hive can put a crew down after this fall was last watched.
-        if let Some(crew) = self.crews.iter().find(|crew| crew.health == 0) {
-            self.fail_audit(AuditFailure::CrewDown, Some(crew.id), None);
+        let down = self.own_crews().find(|crew| crew.health == 0);
+        if let Some(crew) = down.map(|crew| crew.id) {
+            self.fail_audit(AuditFailure::CrewDown, Some(crew), None);
         } else if self.clock.fall == last {
             self.set_audit(Audit::PrizeWaiting);
             self.say(EventKind::Questions(QuestionEvent::AuditPassed));

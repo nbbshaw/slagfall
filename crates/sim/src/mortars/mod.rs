@@ -118,6 +118,19 @@ impl Sim {
             .then_some((rules.goods.as_str(), rules.holds))
     }
 
+    /// How much of these goods still fits in the mortars that may take any. `None` while mortars are
+    /// off.
+    pub(crate) fn room_in_mortars(&self, goods: &str) -> Option<u32> {
+        let rules = self.rules.mortars.as_ref()?;
+        let mortars = self.mortars.iter().flat_map(|all| &all.mortars);
+        let taking = mortars.filter(|mortar| mortar.powder_on && rules.goods == goods);
+        let room = |mortar: &Mortar| {
+            let inside = self.goods_in_magazine(mortar.building, goods);
+            rules.holds.saturating_sub(inside)
+        };
+        Some(taking.map(room).sum())
+    }
+
     /// Whether the player lets it take goods. True for every other building.
     pub(crate) fn mortar_takes_goods(&self, building: u32) -> bool {
         self.mortar(building).is_none_or(|mortar| mortar.powder_on)

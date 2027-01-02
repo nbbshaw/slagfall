@@ -3,7 +3,7 @@
 use super::levels::levels;
 use super::trainings::{refused, run_to, train, training_rules, trainings};
 use super::*;
-use slagfall_sim::{Land, LevelOrder, Specialist, Training, TrainingEvent, TrainingOrder};
+use slagfall_sim::{Land, LevelOrder, Pay, Specialist, Training, TrainingEvent, TrainingOrder};
 
 /// Every calm from the second on offers this one only.
 fn with_only(mut rules: Rules, training: Training) -> Rules {
@@ -40,6 +40,7 @@ fn with_a_school() -> Sim {
         &mut sim,
         Order::Levels(LevelOrder::BuyLevel {
             specialist: Specialist::Gatherer,
+            pay: Pay::Metal,
         }),
     );
     run_to(&mut sim, CYCLE);

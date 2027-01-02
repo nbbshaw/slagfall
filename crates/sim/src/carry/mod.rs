@@ -74,6 +74,13 @@ impl Sim {
         }
     }
 
+    /// For a crew that leaves for good. Its load must be empty.
+    pub(crate) fn remove_load(&mut self, index: usize) {
+        if let Some(loads) = &mut self.loads {
+            loads.remove(index);
+        }
+    }
+
     fn load_of(&self, index: usize) -> Load {
         let loads = self.loads.as_ref();
         loads.map_or(Load::default(), |loads| loads[index])

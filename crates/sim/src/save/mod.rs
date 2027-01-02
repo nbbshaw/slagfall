@@ -25,7 +25,8 @@ use crate::{
     Rules, Sim, beacon, blueprints, buildings, carry, chains, charges, clock, crews, falls,
     fetching, fighters, guns, hiring, lasting, lengths, levels, lobbers, loss, machines, masts,
     menders, mines, mortars, opponents, pad, people, power, questions, rams, roads, salvage,
-    scouting, settled, shields, stages, stores, trainings, trucks, upgrades, walls, waves, weather,
+    scouting, settled, shields, stages, stores, supply_orders, trainings, trucks, upgrades, walls,
+    waves, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -168,6 +169,7 @@ impl Sim {
             loads,
             hiring,
             levels,
+            supply_orders: supply_state,
             guns,
             fighters: fighters_state,
             rams: rams_state,
@@ -332,6 +334,16 @@ impl Sim {
         if let Some(state) = levels {
             write(&mut out, "levels", levels::VERSION, &rules.levels, state);
         }
+        if let Some(state) = supply_state {
+            let rules = &rules.supply_orders;
+            write(
+                &mut out,
+                "supply_orders",
+                supply_orders::VERSION,
+                rules,
+                state,
+            );
+        }
         if let Some(state) = fighters_state {
             let rules = &rules.fighters;
             write(&mut out, "fighters", fighters::VERSION, rules, state);
@@ -443,6 +455,8 @@ impl Sim {
         let (store_rules, _) =
             read_if_there::<_, ()>(&mut saved, "stores", stores::VERSION)?.unzip();
         let (level_rules, levels) = read_if_there(&mut saved, "levels", levels::VERSION)?.unzip();
+        let (supply_rules, supply_orders) =
+            read_if_there(&mut saved, "supply_orders", supply_orders::VERSION)?.unzip();
         let (fighter_rules, fighters) =
             read_if_there(&mut saved, "fighters", fighters::VERSION)?.unzip();
         let (ram_rules, rams) = read_if_there(&mut saved, "rams", rams::VERSION)?.unzip();
@@ -496,6 +510,7 @@ impl Sim {
                 blueprints: blueprint_rules,
                 hiring: hiring_rules,
                 levels: level_rules,
+                supply_orders: supply_rules,
                 lengths,
                 stores: store_rules,
                 fighters: fighter_rules,
@@ -542,6 +557,7 @@ impl Sim {
             loads,
             hiring,
             levels,
+            supply_orders,
             guns,
             fighters,
             rams,
@@ -595,6 +611,8 @@ impl Sim {
         self.check_saved_guns()?;
         self.check_saved_mortars()?;
         self.check_saved_masts()?;
+        // Before all that counts crews or people.
+        self.check_saved_supply_orders()?;
         self.check_saved_charges()?;
         self.check_saved_loads()?;
         self.check_saved_crews()?;
@@ -718,6 +736,7 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "loss" => loss::VERSION,
         "hiring" => hiring::VERSION,
         "levels" => levels::VERSION,
+        "supply_orders" => supply_orders::VERSION,
         "waves" => waves::VERSION,
         "guns" => guns::VERSION,
         "masts" => masts::VERSION,

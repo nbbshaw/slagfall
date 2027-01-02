@@ -56,6 +56,7 @@ impl Sim {
                 || !at.within(near_pad, self.pad.at)
                 || self.was_told_to_stay(id)
                 || self.food(id) == Food::Resting
+                || self.is_leaving(id)
             {
                 continue;
             }
@@ -103,7 +104,8 @@ impl Sim {
             wave.told_to_stay = None;
         }
         for id in std::mem::take(&mut waves.from_shelter) {
-            let index = id as usize - 1;
+            let index = self.crews.iter().position(|crew| crew.id == id);
+            let Some(index) = index else { continue };
             if self.crews[index].health > 0 && self.crews[index].task == Task::Idle {
                 self.go_to_shelter(index);
             }
@@ -136,6 +138,17 @@ impl Sim {
                 told.push(crew);
                 told.sort_unstable();
             }
+        }
+    }
+
+    /// This crew leaves for good.
+    pub(crate) fn defence_forgets(&mut self, crew: u32) {
+        let Some(waves) = &mut self.waves else {
+            return;
+        };
+        waves.from_shelter.retain(|&other| other != crew);
+        if let Some(told) = (waves.here.as_mut()).and_then(|wave| wave.told_to_stay.as_mut()) {
+            told.retain(|&other| other != crew);
         }
     }
 

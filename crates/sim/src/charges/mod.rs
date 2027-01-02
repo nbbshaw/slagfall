@@ -55,6 +55,30 @@ impl Sim {
         }
     }
 
+    /// A crew that leaves from the pad puts the goods of its charge back, as far as there is room.
+    pub(crate) fn hand_back_charge(&mut self, index: usize) {
+        let Some(rules) = self
+            .rules
+            .charges
+            .as_ref()
+            .filter(|_| self.has_charge(index))
+        else {
+            return;
+        };
+        let (goods, count) = (rules.goods.clone(), rules.goods_each);
+        let crew = &self.crews[index];
+        if crew.health > 0 && self.pad.at.within(self.rules.pad.radius, crew.at) {
+            self.bring_goods(&goods, count);
+        }
+    }
+
+    /// For a crew that leaves for good.
+    pub(crate) fn remove_pack(&mut self, index: usize) {
+        if let Some(charges) = &mut self.charges {
+            charges.crews.remove(index);
+        }
+    }
+
     pub(crate) fn order_charge(&mut self, order: &ChargeOrder) -> Result<(), RefusedReason> {
         let ChargeOrder::FetchCharge { crew, building } = *order;
         let at = self.place_of_charges(building)?;

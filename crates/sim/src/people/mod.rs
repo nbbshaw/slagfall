@@ -209,6 +209,7 @@ impl Sim {
             }
             _ => return None,
         };
+        // Nobody knows the people of a relief crew, so they give no person here.
         let person = self.hurt_person(crew, down)?;
         Some(EventKind::People(PeopleEvent::PersonHurt {
             person,
@@ -253,6 +254,10 @@ impl Sim {
     /// The one who was hurt worst in `other` remembers who came for them, and one person in
     /// `crew` remembers bringing them home.
     fn remember_fetching(&mut self, crew: u32, other: u32) {
+        // A relief crew has nobody with a name, and is gone before anyone could tell of it.
+        if self.is_relief(crew) || self.is_relief(other) {
+            return;
+        }
         let key = (u64::from(self.clock.step) << 32) | u64::from(crew);
         let mut random = Random::for_people(self.seed, key);
         let (Some(rules), Some(people)) = (&self.rules.people, &mut self.people) else {
@@ -317,6 +322,11 @@ impl Sim {
         Some((id, dead.given_name, dead.family_name))
     }
 
+    /// Every crew but relief crews.
+    fn crews_with_people(&self) -> u32 {
+        (self.crews.len() - self.relief_here()) as u32
+    }
+
     /// Somebody new joins the crew. Gives their id. No name comes back from the dead while
     /// there are others left.
     pub(crate) fn add_person(&mut self, crew: u32) -> u32 {
@@ -326,7 +336,7 @@ impl Sim {
             .people
             .as_ref()
             .map_or(0, |rules| rules.crew_size);
-        let id = self.crews.len() as u32 * size + joined as u32 + 1;
+        let id = self.crews_with_people() * size + joined as u32 + 1;
         let fall = self.clock.fall;
         self.bring_in(id, crew, vec![Moment::Joined { fall, crew }]);
         id
@@ -340,7 +350,7 @@ impl Sim {
             .people
             .as_ref()
             .map_or(0, |rules| rules.crew_size);
-        let first = (self.crews.len() as u32 - 1) * size + joined as u32 + 1;
+        let first = (self.crews_with_people() - 1) * size + joined as u32 + 1;
         for id in first..first + size {
             self.bring_in(id, crew, Vec::new());
         }
@@ -380,7 +390,9 @@ impl Sim {
             Moment::Hit { .. } | Moment::Down { .. } | Moment::LostSomeone { .. } => true,
             Moment::Carried { crew, .. }
             | Moment::CarriedOther { crew, .. }
-            | Moment::Joined { crew, .. } => self.crews.iter().any(|one| one.id == crew),
+            | Moment::Joined { crew, .. } => {
+                self.crews.iter().any(|one| one.id == crew) && !self.is_relief(crew)
+            }
         }
     }
 
@@ -408,7 +420,7 @@ impl Sim {
         };
         // Everyone who was ever here has a number, and the dead keep theirs.
         let replaced = self.deaths().iter().filter(|death| death.replaced).count();
-        let everyone = self.crews.len() * rules.crew_size as usize + replaced;
+        let everyone = self.crews_with_people() as usize * rules.crew_size as usize + replaced;
         let mut ids: Vec<u32> = self.deaths().iter().map(|death| death.person).collect();
         ids.extend(people.iter().map(|person| person.id));
         ids.sort_unstable();
@@ -437,7 +449,7 @@ impl Sim {
                 "a person",
             )?;
         }
-        for crew in &self.crews {
+        for crew in self.crews.iter().filter(|crew| !self.is_relief(crew.id)) {
             let missing = self
                 .deaths()
                 .iter()

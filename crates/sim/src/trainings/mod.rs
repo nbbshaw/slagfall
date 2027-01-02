@@ -380,6 +380,13 @@ impl Sim {
 /// The evacuation drill. It knows no more than the player: where the exact zone is, when its
 /// slag lands, and the likely size.
 impl Sim {
+    /// This crew leaves for good.
+    pub(crate) fn drill_forgets(&mut self, crew: u32) {
+        if let Some(all) = &mut self.trainings {
+            all.drilled.retain(|one| one.crew != crew);
+        }
+    }
+
     /// Goes after crews have looked around, and before anything lands.
     pub(crate) fn evacuate(&mut self) {
         if !self.has_taken(Training::EvacuationDrill) {
