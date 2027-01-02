@@ -335,6 +335,12 @@ impl Sim {
         })
     }
 
+    /// Those that can shoot, and where they stand.
+    pub(crate) fn working_guns(&self) -> impl Iterator<Item = (u32, Point)> {
+        let guns = self.guns.iter().flat_map(|all| &all.guns);
+        guns.filter_map(|gun| Some((gun.building, self.covers(gun.building)?.0)))
+    }
+
     pub(crate) fn gun_ids(&self) -> Vec<u32> {
         let guns = self.guns.iter().flat_map(|all| &all.guns);
         guns.map(|gun| gun.building).collect()

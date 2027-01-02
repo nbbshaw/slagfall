@@ -23,9 +23,9 @@ use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
     Rules, Sim, beacon, blueprints, buildings, carry, chains, charges, clock, crews, falls,
-    fetching, fighters, guns, hiring, lengths, levels, loss, machines, opponents, pad, people,
-    power, questions, roads, salvage, scouting, settled, shields, stages, trucks, upgrades, walls,
-    waves, weather,
+    fetching, fighters, guns, hiring, lengths, levels, lobbers, loss, machines, opponents, pad,
+    people, power, questions, roads, salvage, scouting, settled, shields, stages, trucks, upgrades,
+    walls, waves, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -169,6 +169,7 @@ impl Sim {
             levels,
             guns,
             fighters: fighters_state,
+            lobbers: lobbers_state,
             events: _,
         } = self;
         let mut out = Map::new();
@@ -318,6 +319,9 @@ impl Sim {
             let rules = &rules.fighters;
             write(&mut out, "fighters", fighters::VERSION, rules, state);
         }
+        if let Some(state) = lobbers_state {
+            write(&mut out, "lobbers", lobbers::VERSION, &rules.lobbers, state);
+        }
         if let Some(kinds) = &rules.enemies {
             write(&mut out, "enemies", waves::KINDS_VERSION, kinds, &());
         }
@@ -396,6 +400,8 @@ impl Sim {
         let (level_rules, levels) = read_if_there(&mut saved, "levels", levels::VERSION)?.unzip();
         let (fighter_rules, fighters) =
             read_if_there(&mut saved, "fighters", fighters::VERSION)?.unzip();
+        let (lobber_rules, lobbers) =
+            read_if_there(&mut saved, "lobbers", lobbers::VERSION)?.unzip();
         nothing_left(&saved)?;
         let region = core.region()?;
         let mut sim = Self {
@@ -438,6 +444,7 @@ impl Sim {
                 lengths,
                 fighters: fighter_rules,
                 enemies: kinds,
+                lobbers: lobber_rules,
             },
             region,
             region_checksum: core.region_checksum,
@@ -473,6 +480,7 @@ impl Sim {
             levels,
             guns,
             fighters,
+            lobbers,
             events: Vec::new(),
         };
         sim.check_saved().map_err(LoadError::Damaged)?;
@@ -486,6 +494,7 @@ impl Sim {
         sim.find_saved_drives().map_err(LoadError::Damaged)?;
         sim.find_wave_routes();
         sim.check_saved_waves().map_err(LoadError::Damaged)?;
+        sim.check_saved_lobbers().map_err(LoadError::Damaged)?;
         Ok((sim, core.land))
     }
 
@@ -637,6 +646,7 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "lengths" => lengths::VERSION,
         "fighters" => fighters::VERSION,
         "enemies" => waves::KINDS_VERSION,
+        "lobbers" => lobbers::VERSION,
         _ => panic!("{file} needs a version here"),
     }
 }

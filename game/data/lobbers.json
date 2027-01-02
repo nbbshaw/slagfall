@@ -1,0 +1,10 @@
+{
+  "on": false,
+  "stops_within": 2560,
+  "shells": 8,
+  "throws_every_seconds": 4,
+  "flight_seconds": 2,
+  "damage": 8,
+  "pad_damage": 3,
+  "hits_within": 256
+}

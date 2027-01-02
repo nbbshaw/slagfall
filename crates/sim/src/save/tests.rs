@@ -40,6 +40,10 @@ fn every_file_of_rules_has_the_version_of_its_section() {
                 // Roads need it.
                 file["walk_around"] = true.into();
             }
+            if name == "enemies" {
+                // Lobbers need it.
+                file["lobber"]["on"] = true.into();
+            }
             file.to_string()
         });
         let sim = Sim::new(1, rules.unwrap(), Region::flat()).unwrap();
@@ -2018,5 +2022,63 @@ fn a_save_with_impossible_fighters_is_refused() {
         ("fighters are off", &driving, "", Value::Null),
     ] {
         assert!(!with(save, path, value), "{what}");
+    }
+}
+
+/// Each change makes a good save say something about lobbers that no run can.
+#[test]
+fn a_save_with_impossible_lobbers_is_refused() {
+    let replay = recordings().find(|r| r.rules.lobbers.is_some()).unwrap();
+    let mut throwing = None;
+    replay
+        .watch(|sim, _| {
+            let view = sim.snapshot().lobbers.unwrap();
+            if throwing.is_none() && view.all.len() > 1 && view.shells.len() > 1 {
+                throwing = Some(body(sim));
+            }
+        })
+        .unwrap();
+    let save = throwing.unwrap();
+    let loads = |save: &Value| load(&with_header(&save.to_string(), BUILD)).is_ok();
+    assert!(loads(&save));
+    let with = |path: &str, value: Value| {
+        let mut save = save.clone();
+        let path = format!("/lobbers/state{path}");
+        *save.pointer_mut(&path).expect(&path) = value;
+        loads(&save)
+    };
+    assert!(with("/all/0/shells", 1.into()));
+    let step = save["clock"]["state"]["step"].as_u64().unwrap();
+    let aimed = |kind: &str, id: u32| serde_json::json!({ kind: id });
+    assert!(with("/shells/0/aimed_at", aimed("crew", 1)));
+    for (what, path, value) in [
+        ("more shells than it gets", "/all/0/shells", 99.into()),
+        ("stands without shells", "/all/0/shells", 0.into()),
+        ("another enemy", "/all/0/enemy", 99.into()),
+        ("none for an enemy", "/all", Value::Array(Vec::new())),
+        (
+            "throws too late",
+            "/all/0/throws_on_step",
+            (step + 9999).into(),
+        ),
+        ("got away from a wave so small", "/got_away", 99.into()),
+        ("landed already", "/shells/0/lands_on_step", step.into()),
+        (
+            "lands too late",
+            "/shells/1/lands_on_step",
+            (step + 9990).into(),
+        ),
+        (
+            "lands between two seconds",
+            "/shells/0/lands_on_step",
+            (step + 5).into(),
+        ),
+        ("off the map", "/shells/0/at/x", (-1).into()),
+        ("thrown by nobody", "/shells/0/enemy", 0.into()),
+        ("no such crew", "/shells/0/aimed_at", aimed("crew", 99)),
+        ("no such wall", "/shells/0/aimed_at", aimed("wall", 8)),
+        ("lobbers are off", "", Value::Null),
+    ] {
+        assert!(!with(path, value), "{what}");
     }
 }

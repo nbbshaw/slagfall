@@ -17,6 +17,7 @@ use crate::fighters::Fighters;
 use crate::guns::Guns;
 use crate::hiring::Hiring;
 use crate::levels::Levels;
+use crate::lobbers::Lobbers;
 use crate::loss::Loss;
 use crate::machines::Machines;
 use crate::opponents::Hold;
@@ -120,6 +121,8 @@ pub struct Sim {
     pub(crate) guns: Option<Guns>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) fighters: Option<Fighters>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) lobbers: Option<Lobbers>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -165,6 +168,7 @@ impl Sim {
             loads: empty_loads(&rules),
             guns: Guns::new(&rules),
             fighters: None,
+            lobbers: Lobbers::new(&rules),
             pad,
             ways,
             to_scout: ground_to_scout(home),
@@ -415,6 +419,7 @@ impl Sim {
             hiring: self.hiring_view(),
             levels: self.levels_view(),
             fighters: self.fighters_view(),
+            lobbers: self.lobbers_view(),
         }
     }
 

@@ -24,6 +24,7 @@ mod hiring;
 mod hive;
 mod lengths;
 mod levels;
+mod lobbers;
 mod loss;
 mod machines;
 mod pad;

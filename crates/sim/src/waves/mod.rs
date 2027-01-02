@@ -466,7 +466,7 @@ impl Sim {
         self.kind(kind).map(|rules| &rules.numbers).or(marcher)
     }
 
-    fn ignores(&self, kind: EnemyKind, target: EnemyTarget) -> bool {
+    pub(crate) fn ignores(&self, kind: EnemyKind, target: EnemyTarget) -> bool {
         let rules = self.kind(kind);
         rules.is_some_and(|rules| rules.ignores.contains(&target))
     }
@@ -505,6 +505,7 @@ impl Sim {
         if let Some(wave) = waves.here.take() {
             let left = wave.to_come + waves.enemies.len() as u32;
             waves.enemies.clear();
+            let left = left + self.lobbers_end_wave();
             self.unload_guns();
             let fall = wave.fall;
             self.tell_of_wave(WaveEvent::WaveLeft { fall, left });
@@ -515,26 +516,40 @@ impl Sim {
     pub(crate) fn enemies_act(&mut self) {
         if self.waves.as_ref().is_none_or(|waves| waves.here.is_none()) {
             self.end_defence();
+            if self.has_lobber_shells() && self.clock.step.is_multiple_of(STEPS_PER_SECOND) {
+                self.do_harm(Self::lobber_shells_land);
+            }
             return;
         }
         self.move_enemies();
+        self.lobbers_walk_away();
         self.send_next_enemy();
         // After all have moved, and before anything does harm.
         self.lose_sight_of_enemies();
         self.notice_enemies();
+        self.lobbers_stop();
         self.idle_crews_defend();
         if self.clock.step.is_multiple_of(STEPS_PER_SECOND) {
-            let stood = |sim: &Self| sim.crews.iter().map(|crew| crew.health > 0).collect();
-            let before: Vec<bool> = stood(self);
-            self.enemies_hit();
-            if self.clock.phase == Phase::Calm && before != stood(self) {
-                self.care_for_downed(&before);
-            }
+            self.do_harm(|sim| {
+                sim.enemies_hit();
+                sim.lobbers_throw();
+                sim.lobber_shells_land();
+            });
             if self.clock.outcome.is_none() {
                 self.crews_hit_enemies();
                 self.fighters_fire();
                 self.guns_fire();
             }
+        }
+    }
+
+    /// Everything by which enemies can bring down a crew goes through here.
+    fn do_harm(&mut self, harm: impl FnOnce(&mut Self)) {
+        let stood = |sim: &Self| sim.crews.iter().map(|crew| crew.health > 0).collect();
+        let before: Vec<bool> = stood(self);
+        harm(self);
+        if self.clock.phase == Phase::Calm && before != stood(self) {
+            self.care_for_downed(&before);
         }
     }
 
@@ -603,7 +618,7 @@ impl Sim {
     }
 
     /// The fighter that an enemy at this place stops for, to hit it.
-    fn held_by_fighter(&self, kind: EnemyKind, at: Point) -> Option<u32> {
+    pub(crate) fn held_by_fighter(&self, kind: EnemyKind, at: Point) -> Option<u32> {
         if self.ignores(kind, EnemyTarget::Fighter) {
             return None;
         }
@@ -647,6 +662,7 @@ impl Sim {
         let walking = self.waves.iter().flat_map(|waves| &waves.enemies);
         let moved: Vec<(u32, u32, Point)> = walking
             .filter(|enemy| !self.at_pad(enemy.at(route)))
+            .filter(|enemy| !self.comes_no_nearer(enemy.id, enemy.at(route)))
             .filter(|enemy| self.held_by_wall(enemy, route).is_none())
             .filter(|enemy| self.held_by_fighter(enemy.kind, enemy.at(route)).is_none())
             .map(|enemy| {
@@ -701,6 +717,7 @@ impl Sim {
             sight: Sight::Never,
             kind,
         });
+        self.lobber_sets_off(id, kind);
         let at = self.wave_route()[0];
         let Point { x, y } = at;
         self.notice_enemy(id);
@@ -735,6 +752,7 @@ impl Sim {
             || self.crews.iter().any(near)
             || self.building_within(reach, at).is_some()
             || self.is_in_reach_of_a_gun(at)
+            || self.threatens_from_afar(enemy.id, at)
             || self.is_in_reach_of_a_fighter(at)
             || self.held_by_fighter(enemy.kind, at).is_some()
             || self.held_by_wall(enemy, route).is_some()
@@ -797,11 +815,13 @@ impl Sim {
     fn enemies_hit(&mut self) {
         let are_stopped = self.are_stopped();
         for (enemy, at) in self.enemies_at() {
+            if self.is_lobber(enemy) {
+                continue;
+            }
             let kind = self.enemy(enemy).kind;
             let Some(rules) = self.numbers(kind).cloned() else {
                 return;
             };
-            let Point { x, y } = at;
             let at_pad = self.at_pad(at);
             if are_stopped && !at_pad {
                 continue;
@@ -818,24 +838,14 @@ impl Sim {
                 continue;
             }
             if at_pad {
-                let damage = rules.pad_damage_per_second.min(self.pad.health);
-                self.pad.health -= damage;
-                let health = self.pad.health;
-                self.tell_of_wave(WaveEvent::EnemyHitPad {
-                    enemy,
-                    x,
-                    y,
-                    damage,
-                    health,
-                });
-                if health == 0 {
-                    self.end(Outcome::PadLost);
+                self.enemy_hits_pad(enemy, at, rules.pad_damage_per_second);
+                if self.clock.outcome.is_some() {
                     return;
                 }
                 continue;
             }
             let hits_crews = !self.ignores(kind, EnemyTarget::Crew);
-            let near = self.crews.iter_mut().filter(|crew| {
+            let near = self.crews.iter().filter(|crew| {
                 hits_crews
                     && crew.health > 0
                     && !crew.is_sheltered()
@@ -847,27 +857,49 @@ impl Sim {
                 }
                 continue;
             };
-            let (id, task) = (crew.id, crew.task);
-            let damage = rules.crew_damage_per_second.min(crew.health);
-            crew.health -= damage;
-            if crew.health == 0 {
-                crew.stop(self.clock.step);
-            }
-            let event = WaveEvent::EnemyHitCrew {
-                enemy,
-                crew: crew.id,
-                x: crew.at.x,
-                y: crew.at.y,
-                damage,
-                health: crew.health,
-            };
-            let down = crew.health == 0;
-            self.tell_of_wave(event);
-            if down {
-                self.drop_load(id as usize - 1);
-                self.put_down(id, task);
-                self.get_out(id);
-            }
+            self.enemy_hits_crew(enemy, crew.id, rules.crew_damage_per_second);
+        }
+    }
+
+    /// `from` is the enemy, or where its shell lands. The run can end here.
+    pub(crate) fn enemy_hits_pad(&mut self, enemy: u32, from: Point, most: u32) {
+        let damage = most.min(self.pad.health);
+        self.pad.health -= damage;
+        let (health, Point { x, y }) = (self.pad.health, from);
+        self.tell_of_wave(WaveEvent::EnemyHitPad {
+            enemy,
+            x,
+            y,
+            damage,
+            health,
+        });
+        if health == 0 {
+            self.end(Outcome::PadLost);
+        }
+    }
+
+    pub(crate) fn enemy_hits_crew(&mut self, enemy: u32, id: u32, most: u32) {
+        let crew = &mut self.crews[id as usize - 1];
+        let task = crew.task;
+        let damage = most.min(crew.health);
+        crew.health -= damage;
+        if crew.health == 0 {
+            crew.stop(self.clock.step);
+        }
+        let event = WaveEvent::EnemyHitCrew {
+            enemy,
+            crew: id,
+            x: crew.at.x,
+            y: crew.at.y,
+            damage,
+            health: crew.health,
+        };
+        let down = crew.health == 0;
+        self.tell_of_wave(event);
+        if down {
+            self.drop_load(id as usize - 1);
+            self.put_down(id, task);
+            self.get_out(id);
         }
     }
 
@@ -876,6 +908,11 @@ impl Sim {
         let Some(building) = self.building_within(reach, at).filter(|_| most > 0) else {
             return;
         };
+        self.enemy_hits_building(enemy, building, most);
+    }
+
+    /// Only for a building that stands.
+    pub(crate) fn enemy_hits_building(&mut self, enemy: u32, building: u32, most: u32) {
         let (damage, health) = self.hit_building(building, most);
         let Point { x, y } = self.building_middle(building).expect("it was just hit");
         self.tell_of_wave(WaveEvent::EnemyHitBuilding {
@@ -951,11 +988,9 @@ impl Sim {
         if health > 0 {
             return;
         }
-        if let Some(waves) = &mut self.waves {
-            waves.enemies.retain(|enemy| enemy.id != id);
-            if let Some(wave) = &mut waves.here {
-                wave.wrecked_by_slag += u32::from(zone.is_some());
-            }
+        self.remove_enemy(id);
+        if let Some(wave) = self.waves.as_mut().and_then(|waves| waves.here.as_mut()) {
+            wave.wrecked_by_slag += u32::from(zone.is_some());
         }
         if shown {
             self.tell_of_wave(WaveEvent::EnemyWrecked {
@@ -973,7 +1008,33 @@ impl Sim {
         self.end_wave_if_beaten();
     }
 
-    fn end_wave_if_beaten(&mut self) {
+    pub(crate) fn remove_enemy(&mut self, id: u32) {
+        if let Some(waves) = &mut self.waves {
+            waves.enemies.retain(|enemy| enemy.id != id);
+        }
+        self.lobber_gone(id);
+    }
+
+    /// Moves it a step back to where it came from, unless it has to stand still. Gives that place
+    /// once it is there.
+    pub(crate) fn enemy_walks_back(&mut self, id: u32) -> Option<Point> {
+        if self.are_stopped() {
+            return None;
+        }
+        let speed = self.numbers(self.enemy(id).kind)?.speed_per_second;
+        let enemy = self.enemy_mut(id);
+        enemy.walked = enemy.walked.saturating_sub(speed);
+        let is_back = enemy.walked == 0;
+        is_back
+            .then(|| self.wave_route().first().copied())
+            .flatten()
+    }
+
+    pub(crate) fn sees_enemy(&self, id: u32) -> bool {
+        self.enemy(id).sight == Sight::Shown
+    }
+
+    pub(crate) fn end_wave_if_beaten(&mut self) {
         let Some(waves) = &mut self.waves else {
             return;
         };
@@ -982,10 +1043,15 @@ impl Sim {
             return;
         };
         self.unload_guns();
-        self.tell_of_wave(WaveEvent::WaveBeaten {
-            fall: wave.fall,
-            count: wave.count,
-            wrecked_by_slag: wave.wrecked_by_slag,
+        let (fall, left) = (wave.fall, self.lobbers_end_wave());
+        self.tell_of_wave(if left > 0 {
+            WaveEvent::WaveLeft { fall, left }
+        } else {
+            WaveEvent::WaveBeaten {
+                fall,
+                count: wave.count,
+                wrecked_by_slag: wave.wrecked_by_slag,
+            }
         });
         self.crumble_walls();
         if self.clock.phase == Phase::Calm {
@@ -1155,6 +1221,20 @@ impl Sim {
                 u64::from(counts[0].max(counts[1]))
             })
             .sum()
+    }
+
+    /// By id.
+    pub(crate) fn enemies_of_kind(&self, kind: EnemyKind) -> Vec<u32> {
+        self.enemies_with(|enemy| enemy.kind == kind)
+    }
+
+    /// How many of the wave that is here are gone, but not wrecked by slag.
+    pub(crate) fn most_gone_for_good(&self) -> u32 {
+        let waves = self.waves.as_ref();
+        let wave = waves.and_then(|waves| Some((waves.here.as_ref()?, waves.enemies.len())));
+        wave.map_or(0, |(wave, enemies)| {
+            wave.count - wave.to_come - enemies as u32 - wave.wrecked_by_slag
+        })
     }
 
     /// Needs the routes, so it comes after they are worked out again.

@@ -36,6 +36,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `waves/` | Waves of enemies that march on the pad: when they come, their way, and fighting them. `kinds.rs` says what else comes than marchers, off for now |
 | `guns/` | Guns against enemies: setting them up, moving them and shooting. New ones are just entries in `guns.json` |
 | `fighters/` | Machines the player buys to fight enemies, called guard rigs in the game: sending them, sheltering, mending and wrecks. Off for now |
+| `lobbers/` | What sets lobbers apart from other enemies: standing out of reach, throwing shells and walking away. Off for now |
 | `weather/` | Which falls have weather, and what it does. Only the cold snap comes today, because every run is on canyon land |
 | `opponents/` | How the hive and rival companies respond to the way the player plays. `nests/` is the hive's hold on a region, off for now, with its numbers in `hive.json`. Nothing uses the companies yet |
 | `roads/` | Laying, cutting and mending roads. `paths/roads.rs` finds the ways that use them |

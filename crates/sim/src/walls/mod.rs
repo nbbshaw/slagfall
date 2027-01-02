@@ -506,6 +506,15 @@ impl Sim {
         (inside(to) && !inside(from) && walls.health[side] > 0).then_some(side as u32)
     }
 
+    /// The sides with a wall, and where it stands.
+    pub(crate) fn standing_walls(&self) -> impl Iterator<Item = (u32, Point)> {
+        let both = self.rules.walls.as_ref().zip(self.walls.as_ref());
+        both.into_iter().flat_map(|(rules, walls)| {
+            let standing = (0..SIDES).filter(|&side| walls.health[side] > 0);
+            standing.map(|side| (side as u32, place(rules, &self.pad, side)))
+        })
+    }
+
     /// What is left from the fall takes the harm first, so what was raised in this calm lasts.
     pub(crate) fn strike_wall(&mut self, side: u32, enemy: u32, most: u32) {
         let (Some(rules), Some(walls)) = (&self.rules.walls, &mut self.walls) else {

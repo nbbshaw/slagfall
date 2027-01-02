@@ -16,16 +16,16 @@ use slagfall_sim::{
     FetchingRules, FighterEvent, FighterOrder, FighterRules, FighterView, FinishedReason,
     FlareRules, FogRules, Food, GaleRules, GunEvent, GunKind, GunOrder, GunRules, HiringEvent,
     HiringOrder, HiringRules, HiveEvent, HiveOrder, HiveRules, HiveView, HomeReason, Land,
-    LearningRules, LengthRules, LevelEvent, LevelOrder, LevelPrice, LevelRules, LossEvent,
-    LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, MapRules, NestRules,
-    Order, Outcome, PeopleRules, Phase, PileView, PowderRules, PowerEvent, PowerRules, Price,
-    ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason,
-    RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent, RoughRules, Rules, ScoutingEvent,
-    ScoutingRules, ScrapEvent, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot,
-    Specialist, SpecialistRules, StageEvent, StageOrder, StageRules, TaskKind, TruckEvent,
-    TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent,
-    WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind,
-    WeatherRules, WorkView, ZoneView,
+    LearningRules, LengthRules, LevelEvent, LevelOrder, LevelPrice, LevelRules, LobberEvent,
+    LobberRules, LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder,
+    MachineRules, MapRules, NestRules, Order, Outcome, PeopleRules, Phase, PileView, PowderRules,
+    PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder,
+    QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent,
+    RoughRules, Rules, ScoutingEvent, ScoutingRules, ScrapEvent, ShapeEvent, ShapeRules, Sim,
+    SiteRules, SiteView, Snapshot, Specialist, SpecialistRules, StageEvent, StageOrder, StageRules,
+    TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules,
+    UpgradeTarget, WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules,
+    WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -618,6 +618,9 @@ struct Reached {
     rested: u32,
     wrecked_by_fighters: u32,
     other_kinds_wrecked: u32,
+    lobber_hits: u32,
+    lobber_misses: u32,
+    lobbers_left: u32,
     fighters_bought: u32,
     fighters_lost: u32,
     fighters_lost_to_slag: u32,
@@ -879,6 +882,11 @@ fn with_kinds(mut rules: Rules) -> Rules {
         kind.as_mut().unwrap().numbers = marcher.clone();
     }
     rules.enemies = Some(kinds);
+    let text = content("lobbers").replacen("\"on\": false,", "", 1);
+    let mut lobbers: LobberRules = serde_json::from_str(&text).unwrap();
+    // In such short phases, or few would throw.
+    (lobbers.throws_every_seconds, lobbers.shells) = (1, 5);
+    rules.lobbers = Some(lobbers);
     rules
 }
 
@@ -1925,6 +1933,12 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 WaveEvent::EnemyWrecked { zone: Some(_), .. } => reached.wrecked_by_slag += 1,
                 _ => {}
             },
+            EventKind::Lobbers(ref event) => match event {
+                LobberEvent::LobberShellLanded { hit: true, .. } => reached.lobber_hits += 1,
+                LobberEvent::LobberShellLanded { .. } => reached.lobber_misses += 1,
+                LobberEvent::LobberLeft { .. } => reached.lobbers_left += 1,
+                _ => {}
+            },
             EventKind::Fighters(ref event) => match event {
                 FighterEvent::FighterBought { .. } => reached.fighters_bought += 1,
                 FighterEvent::FighterLost { .. } => reached.fighters_lost += 1,
@@ -2276,6 +2290,9 @@ fn random_orders_never_break_a_run() {
             && reached.rested > 0
             && reached.wrecked_by_fighters > 0
             && reached.other_kinds_wrecked > 0
+            && reached.lobber_hits > 0
+            && reached.lobber_misses > 0
+            && reached.lobbers_left > 0
             && reached.fighters_bought > 0
             && reached.fighters_lost > 0
             && reached.fighters_lost_to_slag > 0

@@ -16,6 +16,7 @@ use crate::guns::{GunEvent, GunOrder};
 use crate::hiring::{Food, HiringEvent, HiringOrder, HiringView};
 use crate::lengths::RunLength;
 use crate::levels::{LevelEvent, LevelOrder, LevelsView, Specialist};
+use crate::lobbers::{LobberEvent, LobbersView};
 use crate::loss::{LossEvent, LossOrder, MemorialView};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
 use crate::opponents::{HiveEvent, HiveOrder, HiveView};
@@ -352,6 +353,8 @@ pub enum EventKind {
     #[serde(untagged)]
     Fighters(FighterEvent),
     #[serde(untagged)]
+    Lobbers(LobberEvent),
+    #[serde(untagged)]
     Rough(RoughEvent),
     #[serde(untagged)]
     Scrap(ScrapEvent),
@@ -668,6 +671,9 @@ pub struct Snapshot {
     /// `None` while fighters are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fighters: Option<FightersView>,
+    /// `None` while lobbers don't throw.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lobbers: Option<LobbersView>,
 }
 
 /// Harm done by slag of size 1. Size 2 does twice as much, and so on.

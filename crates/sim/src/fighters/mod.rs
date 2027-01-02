@@ -450,6 +450,20 @@ impl Sim {
         self.fighters_near(at, reach).next().is_some()
     }
 
+    /// The nearest fighter that can shoot at this place.
+    pub(crate) fn fighter_shooting_at(&self, at: Point) -> Option<u32> {
+        let reach = self.rules.fighters.as_ref()?.reach;
+        let near = self.fighters_near(at, reach);
+        near.min_by_key(|fighter| (fighter.at.distance(at), fighter.id))
+            .map(|fighter| fighter.id)
+    }
+
+    /// Where a fighter is. `None` if it is in the shelter or lost.
+    pub(crate) fn fighter_outside(&self, id: u32) -> Option<Point> {
+        let fighter = self.fighter(id).filter(|one| !one.is_sheltered());
+        fighter.map(|fighter| fighter.at)
+    }
+
     fn target_of_fighter(&self, fighter: &Fighter) -> Option<u32> {
         let rules = self.rules.fighters.as_ref()?;
         let fights = !fighter.is_sheltered() && rules.damage_per_second > 0;
