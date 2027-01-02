@@ -48,6 +48,16 @@ impl Sim {
         }
     }
 
+    /// How long it still stands on a wall after its next step, if nothing else holds it up. 0 if it
+    /// walks on.
+    pub(super) fn steps_on_wall(&self, enemy: &Enemy) -> u32 {
+        match self.climb(enemy) {
+            Climb::Over => 0,
+            Climb::Begins { steps, .. } => steps,
+            Climb::Goes { steps_left } => steps_left,
+        }
+    }
+
     /// A step of climbing for an enemy that nothing else holds up. Returns whether it stays where
     /// it is.
     pub(super) fn climbs(&mut self, id: u32) -> bool {
@@ -73,5 +83,42 @@ impl Sim {
                 true
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Replay;
+    use crate::replay::RECORDINGS;
+
+    /// A mortar counts on it.
+    #[test]
+    fn it_is_known_where_a_climber_will_be() {
+        const AHEAD: u32 = 2 * STEPS_PER_SECOND;
+        let (_, text) = RECORDINGS[..]
+            .iter()
+            .find(|(name, _)| *name == "climbers.json")
+            .unwrap();
+        let replay: Replay = serde_json::from_str(text).unwrap();
+        let mut awaited: Vec<(u32, u32, Point)> = Vec::new();
+        let mut on_wall = 0;
+        replay
+            .watch(|sim, _| {
+                let step = sim.clock.step;
+                for enemy in sim.waves.iter().flat_map(|waves| &waves.enemies) {
+                    if enemy.kind != EnemyKind::Climber {
+                        continue;
+                    }
+                    let now = (step, enemy.id);
+                    if let Some((_, _, place)) = awaited.iter().find(|one| (one.0, one.1) == now) {
+                        assert_eq!(enemy.at(sim.wave_route()), *place, "{now:?}");
+                        on_wall += u32::from(enemy.on_wall_steps > 0);
+                    }
+                    awaited.push((step + AHEAD, enemy.id, sim.enemy_after(enemy, AHEAD)));
+                }
+            })
+            .unwrap();
+        assert!(on_wall > 0);
     }
 }

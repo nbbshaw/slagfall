@@ -1,9 +1,9 @@
 //! Mortars throw shells over walls and hills at enemies that stand close together.
 //!
 //! A mortar is a building that a crew sets up, packs and moves like a gun, so that part is in
-//! `guns/`. It takes goods for every shell from a small store of its own, which a belt fills. Its
-//! place in the flows is in `chains/magazines.rs`. Without them it is silent, and it can't aim at what
-//! is near.
+//! `guns/`. It takes goods for every shell from a small store of its own, which a belt fills, or
+//! from a storehouse nearby. Its place in the flows is in `chains/magazines.rs`. Without goods it
+//! is silent, and it can't aim at what is near.
 //! Shells hurt enemies only.
 
 mod messages;
@@ -223,7 +223,13 @@ impl Sim {
         let lands_on_step = step + rules.flight_steps();
         let loaded_on_step = step + rules.reload_steps();
         let Point { x, y } = from;
-        if !self.take_goods(Some(building), &goods, count) {
+        // All from one place, and its own store first.
+        let storehouse = if self.goods_in_magazine(building, &goods) < count {
+            self.shelves(&goods).take_near(from, count)
+        } else {
+            None
+        };
+        if !self.take_goods(storehouse.or(Some(building)), &goods, count) {
             if let Some(mortar) = self.mortar_mut(building) {
                 mortar.told_empty = true;
             }
@@ -255,6 +261,7 @@ impl Sim {
             target_y: target.y,
             lands_at_step: lands_on_step,
             count,
+            storehouse,
         }));
     }
 
@@ -310,12 +317,19 @@ impl Sim {
     pub(crate) fn mortar_view(&self, building: u32) -> Option<MortarView> {
         let (rules, mortar) = (self.rules.mortars.as_ref()?, self.mortar(building)?);
         let powder = self.goods_in_magazine(building, &rules.goods);
+        let in_reach = || {
+            let from = self.building_middle(building).ok();
+            from.is_some_and(|from| {
+                let mut shelves = self.shelves(&rules.goods);
+                shelves.take_near(from, rules.goods_each).is_some()
+            })
+        };
         Some(MortarView {
             setup_steps_left: (rules.setup_seconds - mortar.set_up) * STEPS_PER_SECOND,
             carried_by: self.carrier_of(building),
             powder_on: mortar.powder_on,
             powder,
-            has_powder: powder >= rules.goods_each,
+            has_powder: powder >= rules.goods_each || in_reach(),
             loaded_at_step: mortar.loaded_on_step,
         })
     }
