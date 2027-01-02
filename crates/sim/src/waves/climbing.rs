@@ -115,7 +115,8 @@ mod tests {
                         assert_eq!(enemy.at(sim.wave_route()), *place, "{now:?}");
                         on_wall += u32::from(enemy.on_wall_steps > 0);
                     }
-                    awaited.push((step + AHEAD, enemy.id, sim.enemy_after(enemy, AHEAD)));
+                    let after = sim.enemy_after(enemy, AHEAD).unwrap();
+                    awaited.push((step + AHEAD, enemy.id, after));
                 }
             })
             .unwrap();

@@ -14,7 +14,10 @@ use slagfall_sim::{
 
 fn lobber_rules() -> LobberRules {
     let text = content("lobbers").replacen("\"on\": false,", "", 1);
-    serde_json::from_str(&text).unwrap()
+    let mut rules: LobberRules = serde_json::from_str(&text).unwrap();
+    // Of their own, so that tuning the game never changes what tests expect.
+    rules.shells = 8;
+    rules
 }
 
 /// The calm of fall 7 brings one lobber, and lasts until the wave is beaten.

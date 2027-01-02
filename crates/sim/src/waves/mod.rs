@@ -204,6 +204,24 @@ impl Enemy {
         further
     }
 
+    /// The same enemy after a step back to where it came from. One that was shoved off its way first
+    /// goes straight back to it.
+    fn further_back(&self, speed: u32, route: &[Point]) -> Self {
+        if self.aside.is_some() {
+            return self.further(speed, route);
+        }
+        let walked = self.walked.saturating_sub(speed);
+        Self {
+            walked,
+            ..self.clone()
+        }
+    }
+
+    /// Whether one that walks away is back where its way begins, and leaves the map.
+    fn is_gone(&self) -> bool {
+        self.aside.is_none() && self.walked == 0
+    }
+
     /// Where it is on its way, or comes back to it.
     fn on_way(&self, route: &[Point]) -> Point {
         let mut left = i64::from(self.walked / STEPS_PER_SECOND);
@@ -756,7 +774,6 @@ impl Sim {
         let walking = self.waves.iter().flat_map(|waves| &waves.enemies);
         let moved: Vec<(Enemy, Point)> = walking
             .filter(|enemy| !self.stands(enemy, route))
-            .filter(|enemy| !self.comes_no_nearer(enemy.id, enemy.at(route)))
             .map(|enemy| {
                 let further = enemy.further(self.speed(enemy.kind), route);
                 let at = further.at(route);
@@ -978,18 +995,27 @@ impl Sim {
         enemies.map(|enemy| (enemy.id, enemy.at(route))).collect()
     }
 
-    /// Where each enemy that the player sees will be after so many steps, if nothing changes.
+    /// Where each enemy that the player sees will be after so many steps, if nothing changes. Leaves
+    /// out a lobber that will have left the map by then.
     pub(crate) fn seen_enemies_after(&self, steps: u32) -> Vec<Point> {
         let enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
         let seen = enemies.filter(|enemy| enemy.sight == Sight::Shown);
-        seen.map(|enemy| self.enemy_after(enemy, steps)).collect()
+        seen.filter_map(|enemy| self.enemy_after(enemy, steps))
+            .collect()
     }
 
-    fn enemy_after(&self, enemy: &Enemy, steps: u32) -> Point {
+    fn enemy_after(&self, enemy: &Enemy, steps: u32) -> Option<Point> {
         let route = self.wave_route();
         let (mut enemy, speed) = (enemy.clone(), self.speed(enemy.kind));
         if !self.are_stopped() {
             for _ in 0..steps {
+                if self.walks_away(enemy.id) {
+                    enemy = enemy.further_back(speed, route);
+                    if enemy.is_gone() {
+                        return None;
+                    }
+                    continue;
+                }
                 if self.stands(&enemy, route) {
                     break;
                 }
@@ -999,14 +1025,15 @@ impl Sim {
                 }
             }
         }
-        enemy.at(route)
+        Some(enemy.at(route))
     }
 
-    /// Whether it is where it stays for now: at the pad, or at a wall or a fighter that holds
-    /// it up.
+    /// Whether it goes no further for now: it is at the pad, or a wall or a fighter holds it up,
+    /// or it is a lobber that throws from here or walks away.
     fn stands(&self, enemy: &Enemy, route: &[Point]) -> bool {
         let at = enemy.at(route);
         self.at_pad(at)
+            || self.comes_no_nearer(enemy.id, at)
             || self.held_by_wall(enemy, route).is_some()
             || self.held_by_fighter(enemy.kind, at).is_some()
     }
@@ -1255,16 +1282,10 @@ impl Sim {
             return None;
         }
         let speed = self.numbers(self.enemy(id).kind)?.speed_per_second;
-        if self.enemy(id).aside.is_some() {
-            // First straight back to its way, like any that was shoved off it.
-            let further = self.enemy(id).further(speed, self.wave_route());
-            *self.enemy_mut(id) = further;
-            return None;
-        }
-        let enemy = self.enemy_mut(id);
-        enemy.walked = enemy.walked.saturating_sub(speed);
-        let is_back = enemy.walked == 0;
-        is_back
+        let back = self.enemy(id).further_back(speed, self.wave_route());
+        let is_gone = back.is_gone();
+        *self.enemy_mut(id) = back;
+        is_gone
             .then(|| self.wave_route().first().copied())
             .flatten()
     }
