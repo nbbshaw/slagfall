@@ -2,7 +2,7 @@
   "seed": 44,
   "land": "generated",
   "steps": 1170,
-  "checksum": "94da2ce3096f1e90",
+  "checksum": "904c7db438bd0514",
   "rules": {
     "phases": {
       "calm_seconds": [12],
@@ -32,7 +32,12 @@
       "near_pad_percent": 60,
       "near_pad_distance": 1792,
       "surprise_percent": 50,
-      "blast_radius_per_size": 512
+      "blast_radius_per_size": 512,
+      "rough": {
+        "first_fall": 1,
+        "radius": 1536,
+        "exact_seconds": 4
+      }
     },
     "pad": {
       "health": 1000,

@@ -21,6 +21,27 @@ static func stores(snapshot: Dictionary) -> String:
 	return "\n".join(lines)
 
 
+## What powder is for, in short sentences, or nothing while neither guns nor crews use it.
+static func what_for(snapshot: Dictionary) -> String:
+	var gun := gun_with_powder(snapshot)
+	var lines: Array[String] = []
+	if not gun.is_empty():
+		lines.append(_tr("charges.for_guns").format(
+				{"goods": _capital(ChainWords.goods(gun.powder.goods)), "times": GunWords.times(gun)}))
+	if snapshot.has("charges"):
+		lines.append(_tr("charges.for_crews").format(
+				{"goods": ChainWords.goods(snapshot.charges.goods), "times": snapshot.charges.gather_times}))
+	return " ".join(lines)
+
+
+## The kind of gun that loads with powder, or nothing.
+static func gun_with_powder(snapshot: Dictionary) -> Dictionary:
+	for kind: Dictionary in snapshot.get("buildings", {}).get("kinds", []):
+		if kind.has("powder"):
+			return kind
+	return {}
+
+
 ## The goods for charges that lie at the outpost for `null`, or at a workshop that makes them.
 static func held(building: Variant, snapshot: Dictionary) -> int:
 	var stocks: Array = snapshot.chains.pad

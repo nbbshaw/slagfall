@@ -57,6 +57,13 @@ toggle_mode = true
 theme_type_variation = &"ChoiceButton"
 theme_override_constants/line_spacing = -4
 
+[node name="BeltFromHere" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(72, 48)
+layout_mode = 2
+focus_mode = 3
+text = "chains.lay"
+
 [node name="RemoveBuilding" type="Button" parent="."]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(88, 48)

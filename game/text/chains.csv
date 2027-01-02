@@ -8,7 +8,7 @@ chains.choose_start,,Drag from a drill or workshop to where its goods should go.
 chains.choose_end,,Now choose where the {goods} should go.,Shown after choosing where a belt starts.
 chains.planned,,Takes {goods} to {to}. Drag its middle to bend it.,Shown while a belt is planned. {to} is a building or the outpost.
 chains.bend_here,,"Press once to lead the belt through here, for {metal} metal. Press again to lay it.",In the list of the map. Added to a place on open ground.
-chains.lay,,Lay belt,Button.
+chains.lay,,Lay belt,"Button. Lays the planned belt, or starts to plan one from the chosen building."
 chains.price,,{metal} metal,The price of a belt. On a button and on the map.
 chains.mend,,Mend,Button. Sends a crew to mend the chosen belt.
 chains.take_up,,Take up,Button. Removes the chosen belt.
