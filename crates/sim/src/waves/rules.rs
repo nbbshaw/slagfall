@@ -109,13 +109,16 @@ impl WaveRules {
     /// When the wave of an ordinary fall comes and how large it is, from the rules alone.
     pub(super) fn wave(&self, fall: u32) -> Option<(WaveTiming, u32)> {
         let number = self.number(fall)?;
+        Some((self.timing(number), self.count(number)))
+    }
+
+    pub(super) fn timing(&self, number: u32) -> WaveTiming {
         let every = self.through_a_fall_every;
-        let timing = if every > 0 && (number + 1).is_multiple_of(every) {
+        if every > 0 && (number + 1).is_multiple_of(every) {
             WaveTiming::ThroughTheFall
         } else {
             WaveTiming::InCalm
-        };
-        Some((timing, self.count(number)))
+        }
     }
 
     /// Whether a wave marches through this fall, if the last stand comes with the last fall. Says
