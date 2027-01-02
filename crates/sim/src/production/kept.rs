@@ -49,3 +49,37 @@ impl PartialEq for LongRun {
 }
 
 impl Eq for LongRun {}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{Good, Plan};
+    use super::*;
+
+    #[test]
+    fn it_works_the_flows_out_again_only_for_other_buildings_or_belts() {
+        let good = Good(0);
+        let mut flows = Production::new(0);
+        let drill = flows.add_site(Plan::Maker {
+            takes: Vec::new(),
+            makes: (good, 1),
+            batch_seconds: 1,
+            holds: 10,
+            deposit: None,
+        });
+        let pad = flows.add_site(Plan::Store {
+            goods: vec![good],
+            holds: 10,
+        });
+        let (drill, pad) = (drill.unwrap(), pad.unwrap());
+        let belt = flows.add_belt(drill, pad, good, 60).unwrap();
+        let kept = LongRun::default();
+        kept.look(&flows, pad, |_| ());
+        // Shows whether what is kept was used.
+        let mark = Production::new(0);
+        kept.0.borrow_mut().as_mut().unwrap().later = mark.clone();
+        flows.advance_to(5_000);
+        assert!(kept.look(&flows, pad, |later| *later == mark));
+        flows.set_cut(belt, true).unwrap();
+        assert!(kept.look(&flows, pad, |later| *later == flows.in_the_long_run(pad)));
+    }
+}

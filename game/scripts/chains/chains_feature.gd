@@ -32,6 +32,8 @@ var _from := 0
 ## `spot` is the planned route once it has an end, with its `to` and `bend`.
 var _plan: BeltShape
 var _dragging := Drag.NOTHING
+## The belt that the plan would move, or 0.
+var _old_way := 0
 
 ## The chosen belt, or 0.
 var _chosen := 0
@@ -301,21 +303,22 @@ func _takes_drag(from: Vector2) -> bool:
 		if _building_under(from) != _from:
 			_dragging = Drag.MIDDLE
 			return true
+	if _takes_hold_of_belt(from):
+		return true
 	var building := _building_under(from)
-	if building == 0:
-		return _takes_hold_of_belt(from)
-	if not _start_at(building):
+	if building == 0 or not _start_at(building):
 		return false
 	_dragging = Drag.END
 	return true
 
 
-## A belt that lies there can be bent without choosing its ends again.
+## A belt that lies there can be bent without choosing its ends again. Beside a building the finger means
+## whichever is nearer, or nobody could take hold of a short one.
 func _takes_hold_of_belt(from: Vector2) -> bool:
 	if not _can_wait_and_move():
 		return false
 	var nearest := 0
-	var least := GRIP
+	var least := minf(GRIP, _nearest_building(from)[1])
 	for id in _belts:
 		var distance := _belts[id].distance_on_screen(from, camera)
 		if distance < least:
@@ -416,12 +419,23 @@ func _draw_line(route: Array, words: String) -> void:
 		add_child(_plan)
 	_plan.show_route(route)
 	_plan.label.text = words
+	_mark_old_way()
 
 
 func _remove_preview() -> void:
 	if _plan != null:
 		_plan.queue_free()
 		_plan = null
+	_mark_old_way()
+
+
+## So that the plan stands out from the belt that it would move.
+func _mark_old_way() -> void:
+	var moves: Variant = spot.get("moves") if _plan != null else null
+	var old_way: int = 0 if moves == null else moves
+	if old_way != _old_way:
+		_old_way = old_way
+		_show_belts()
 
 
 func _confirm_if_meant() -> void:
@@ -603,7 +617,7 @@ func _show_belts() -> void:
 		var shape := _belts[one.id]
 		shape.show_route(one.route)
 		shape.show_cuts(one.cuts)
-		shape.show_waiting(one.waits)
+		shape.show_waiting(one.waits, one.id == _old_way)
 		var steps_left: int = one.ready_at_step - _snapshot.step
 		shape.label.text = ChainWords.brings(one)
 		if one.get("slowest", false):
@@ -616,6 +630,8 @@ func _show_belts() -> void:
 			shape.label.text = tr("chains.map.waits")
 		elif steps_left > 0:
 			shape.label.text = tr("screen.map.ready_in").format({"seconds": ceili(float(steps_left) / _steps_per_second)})
+		if one.id == _old_way:
+			shape.label.text = ""
 	for id: int in _belts.keys():
 		if id not in laid:
 			_belts[id].queue_free()
@@ -697,6 +713,11 @@ func _show_rings() -> void:
 
 ## The building at a place on the screen, or 0.
 func _building_under(place: Vector2) -> int:
+	return _nearest_building(place)[0]
+
+
+## Its id and how far its edge is, less than 0 on the building itself. With none in reach, 0 and `GRIP`.
+func _nearest_building(place: Vector2) -> Array:
 	var nearest := 0
 	var least := GRIP
 	for one: Dictionary in _snapshot.buildings.placed:
@@ -708,7 +729,7 @@ func _building_under(place: Vector2) -> int:
 		if distance < least:
 			least = distance
 			nearest = one.id
-	return nearest
+	return [nearest, least]
 
 
 func _ends(building: int) -> Array:

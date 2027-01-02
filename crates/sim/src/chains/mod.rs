@@ -201,9 +201,16 @@ impl Chains {
         left.unwrap_or(self.left[deposit])
     }
 
+    /// Whether another belt leaves this one.
+    fn is_left(&self, id: u32) -> bool {
+        let mut splits = self.belts.iter().filter_map(|belt| belt.split);
+        splits.any(|split| split.belt == id)
+    }
+
     /// The buildings and belts that hold up the rest of their line to the pad, as the flows are in
     /// `later`. Up a line, that is the first building that works as fast as it can, or the belt that
-    /// is full.
+    /// is full. Where stores fill and drain in turn for ever, `later` has the average of each belt but
+    /// only one moment of each building, so there it is one of those that are slow now and then.
     fn slowest(&self, later: &Production) -> (Vec<u32>, Vec<u32>) {
         let carried = |belt: &Belt| later.goods_an_hour(belt.flow).unwrap_or(0);
         let (mut works, mut belts) = (Vec::new(), Vec::new());
@@ -423,7 +430,8 @@ impl Sim {
                 return Err(RefusedReason::BeltIsCut);
             }
             // They would be left without the way that they share.
-            if (self.belts().iter()).any(|other| other.split.is_some_and(|at| at.belt == belt.id)) {
+            let chains = self.chains.as_ref().expect(KNOWN);
+            if chains.is_left(belt.id) {
                 return Err(RefusedReason::BeltSplits);
             }
             if belt.line == plans.line {
@@ -545,6 +553,8 @@ impl Sim {
                 ready_at_step: ready_on_step,
             });
             self.belt_begins(id);
+            // It has no cut, so a crew that still walks to one would go to the old way for nothing.
+            self.end_tasks(Task::RepairBelt { belt: id }, FinishedReason::Repaired);
             return;
         }
         let chains = self.chains.as_mut().expect(KNOWN);
@@ -1244,9 +1254,15 @@ impl Sim {
                     && belt.id <= chains.last_belt
                     && belt.line.is_sound()
                     && (if belt.waits {
+                        let is_laid_at = self.clock.phase_ends;
                         rules.belts.wait_and_move
                             && self.clock.phase == Phase::Salvage
+                            && self.clock.fall < self.last_fall()
                             && !belt.line.is_cut()
+                            && belt.ready_on_step
+                                <= is_laid_at + rules.belts.steps_to_lay(&belt.line)
+                            && belt.split.is_none()
+                            && !chains.is_left(belt.id)
                     } else {
                         belt.ready_on_step <= step + rules.belts.steps_to_lay(&belt.line)
                     })

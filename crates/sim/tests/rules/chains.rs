@@ -1135,3 +1135,34 @@ fn add_land(rules: &mut Rules, goods: &str, holds: u32) {
     let land = &mut rules.chains.as_mut().unwrap().in_land;
     land.push(LandGoods { goods, holds });
 }
+
+/// Both went to the same cut. The one that comes too late has nothing left to do, and its task must
+/// not hold on to a place on the old way.
+#[test]
+fn a_belt_that_moves_ends_the_way_to_its_old_cut() {
+    let mut ended = 0;
+    for delay in (0..80).step_by(4) {
+        let mut rules = rules_that_cut();
+        rules.chains.as_mut().unwrap().belts.wait_and_move = true;
+        let mut sim = whole_line(rules);
+        run_to(&mut sim, SALVAGE_AT);
+        let calm_at = sim.snapshot().phase_ends_at_step;
+        run_to(&mut sim, calm_at + 1);
+        give(&mut sim, repair(1, 1));
+        run(&mut sim, delay);
+        give(&mut sim, repair(2, 1));
+        while !chains(&sim).belts[0].cuts.is_empty() {
+            sim.advance();
+        }
+        let told = give(&mut sim, bent(1, Some(2), ASIDE));
+        let moved =
+            |kind: &EventKind| matches!(kind, EventKind::Chains(ChainEvent::BeltMoved { .. }));
+        assert!(moved(&told[0]), "{told:?}");
+        ended += told.len() - 1;
+        let crews = sim.snapshot().crews;
+        assert!(crews.iter().all(|crew| crew.task != TaskKind::RepairBelt));
+        let loaded = Sim::load(&sim.save("test", Land::Flat)).unwrap().0;
+        assert_eq!(loaded.checksum(), sim.checksum());
+    }
+    assert!(ended > 0, "nobody was still on the way");
+}

@@ -390,6 +390,48 @@ func test_a_belt_that_is_there_moves() -> void:
 	_check(orders.placing == null and "moving" in _text("Notice"), "and that is all: " + _text("Notice"))
 
 
+func test_a_short_belt_can_be_taken_hold_of() -> void:
+	var sim := _new_chain_run()
+	sim.change({"wait_and_move": true})
+	for one: Dictionary in sim.state.buildings.placed:
+		if one.id == 2:
+			one.y = DRILL.y + 5 * 256
+	sim.lay({"route": [{"x": DRILL.x, "y": DRILL.y + 384}, {"x": DRILL.x, "y": DRILL.y + 896}], "tiles": 3})
+	_show(sim)
+	await _tap_in_build("Belt")
+	var middle := _camera.unproject_position(_feature()._belts[1].middle)
+	_check(_feature()._building_under(middle) != 0, "a building is in reach too")
+	await _drag([middle, _at(GROUND)])
+	await _frames()
+	_check(_feature().spot.get("moves") == 1, "but the belt is nearer: %s" % _feature().spot)
+	await _press_key(KEY_ESCAPE)
+	await _tap_in_build("Belt")
+	await _drag([_at(DRILL), _at(GROUND)])
+	await _frames()
+	_check(_feature()._from == 1 and _feature()._dragging == ChainsFeature.Drag.NOTHING and _feature().spot.get("moves") == null,
+			"on the building, a new one starts: %s" % _feature().spot)
+
+
+func test_the_old_way_looks_unlike_the_plan() -> void:
+	var sim := _new_chain_run()
+	sim.state.phase = "salvage"
+	sim.change({"wait_and_move": true})
+	sim.lay({"waits": true, "ready_at_step": 900})
+	_show(sim)
+	await _tap_in_build("Belt")
+	var belt: BeltShape = _feature()._belts[1]
+	var color := func() -> Color: return belt._strip.multimesh.mesh.material.albedo_color
+	_check(color.call() == Palette.LAMP, "one that waits looks like a plan")
+	await _drag([_camera.unproject_position(belt.middle), _at(GROUND)])
+	await _frames()
+	_check(color.call() == Palette.ASH_DARK and belt.label.text.is_empty(), "but not beside the plan")
+	_show(sim)
+	_check(belt.label.text.is_empty(), "also later")
+	await _press_key(KEY_ESCAPE)
+	await _frames()
+	_check(color.call() == Palette.LAMP and belt.label.text == tr("chains.map.waits"), "and it does again after that")
+
+
 func test_belts_in_the_salvage() -> void:
 	var sim := _new_chain_run()
 	sim.state.phase = "salvage"
