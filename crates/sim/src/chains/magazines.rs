@@ -60,8 +60,7 @@ impl Sim {
         };
         let good = rules.good(goods);
         let step = self.clock.step;
-        let open = |belt: &&Belt| self.is_in_use(belt.from) && chains.is_open(belt, step);
-        let belts: Vec<&Belt> = chains.belts.iter().filter(open).collect();
+        let brings = |belt: &&Belt| chains.flows.carries(belt.flow) == Ok(true);
         let mut missed: BTreeMap<Option<u32>, MissedView> = BTreeMap::new();
         for &Magazine { building, .. } in &chains.magazines {
             let holds = self
@@ -75,15 +74,20 @@ impl Sim {
                 continue;
             }
             let mut places = BTreeSet::new();
-            for belt in belts.iter().filter(|belt| belt.to == Some(building)) {
-                places.insert(Some(belt.from));
+            let to_it = || chains.belts.iter().filter(|belt| belt.to == Some(building));
+            // While nothing comes, it can't come more slowly either.
+            for from in to_it().filter(brings).map(|belt| belt.from) {
+                places.insert(Some(from));
                 // One that comes first loses nothing to the others.
-                if chains.flows.is_first(belt.flow) == Ok(true) {
+                let mut from_there = to_it().filter(|belt| belt.from == from);
+                if from_there.any(|belt| chains.flows.is_first(belt.flow) == Ok(true)) {
                     continue;
                 }
-                let others = belts.iter().filter(|other| other.from == belt.from);
+                // These may stand still only because their end is full.
+                let others = chains.belts.iter().filter(|other| other.from == from);
+                let others = others.filter(|other| chains.is_open(other, step));
                 places.extend(others.map(|other| other.to).filter(|&to| {
-                    to.is_none_or(|to| chains.store_of(to).is_some())
+                    to.is_none_or(|to| chains.store_of(to).is_some() && self.is_in_use(to))
                         && chains
                             .flow_of(to)
                             .is_some_and(|flow| chains.flows.goods(flow, good).is_ok())
