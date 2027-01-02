@@ -601,10 +601,7 @@ impl Sim {
     }
 
     pub(crate) fn building_repaired(&mut self, id: u32, crew: u32, health: u32) {
-        let found = self.placed_mut().iter_mut().find(|other| other.id == id);
-        let building = found.expect("removing a building ends its repairs");
-        building.health = health;
-        let Point { x, y } = building.tiles.middle();
+        let Point { x, y } = self.set_building_health(id, health);
         self.tell(BuildingEvent::BuildingRepaired {
             building: id,
             crew,
@@ -612,7 +609,16 @@ impl Sim {
             y,
             health,
         });
+    }
+
+    /// For repairs. Returns where its middle is.
+    pub(crate) fn set_building_health(&mut self, id: u32, health: u32) -> Point {
+        let found = self.placed_mut().iter_mut().find(|other| other.id == id);
+        let building = found.expect("removing a building ends its repairs");
+        building.health = health;
+        let middle = building.tiles.middle();
         self.work_changed(id);
+        middle
     }
 
     pub(crate) fn building_middle(&self, id: u32) -> Result<Point, RefusedReason> {

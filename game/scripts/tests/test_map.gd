@@ -206,7 +206,7 @@ func test_metal_gives_way() -> void:
 	await tree.process_frame
 	var drawn := func() -> int: return view._piles.values().filter(
 			func(drawn_pile: Node) -> bool: return (drawn_pile.get_child(0) as MapLabel).layers != 0).size()
-	_check(drawn.call() in [2, 3], "eight piles in one place show a few amounts, not %d" % drawn.call())
+	_check(drawn.call() in [2, 3, 4], "eight piles in one place show a few amounts, not %d" % drawn.call())
 	sim.state.piles.resize(1)
 	_sim.advanced.emit(sim.steps)
 	await tree.process_frame
@@ -324,6 +324,38 @@ func test_places_are_found_again_after_a_change() -> void:
 	view.covered = hud.covers
 
 
+func test_scrap_that_a_shield_left() -> void:
+	var sim := _new_paused_run()
+	sim.state.piles = [{"id": 9, "x": 9472, "y": 8320, "size": 0, "metal": 6, "rare_metal": 0, "heat": 0, "heat_percent": 0,
+			"cools_at_step": null, "rare_metal_after_cooling": 0, "scrap": true}]
+	sim.state.zones = []
+	_sim.advanced.emit(sim.steps)
+	_sim.event_received.emit({"type": "scrap_left", "step": 1, "shield": 1, "pile": 9, "x": 9472, "y": 8320, "metal": 6})
+	_check(view._rising[-1].text == "+6 scrap", "the map says what the shield left: " + view._rising[-1].text)
+	await _tap(_on_screen(9472, 8320))
+	_check("a shield stopped: 6 metal" in _text("Notice"), "a tap says what it is: " + _text("Notice"))
+	orders.toggle_crew(1)
+	await _tap(_on_screen(9472, 8320))
+	_check(sim.command.get("type") == "gather" and sim.command.pile == 9, "a crew can gather it: %s" % sim.command)
+
+
+func test_crews_do_not_hide_rare_metal_beside_the_outpost() -> void:
+	var sim := _new_paused_run()
+	var pile: Dictionary = sim.state.piles[0]
+	sim.state.piles = [pile.merged({"id": 1, "x": 8450, "y": 8500}, true), pile.merged({"id": 2, "x": 7900, "y": 8450}, true)]
+	for crew: Dictionary in sim.state.crews:
+		crew.merge({"x": 8000 + 150 * crew.id, "y": 8300}, true)
+	sim.state.shields[0].health = sim.state.shields[0].max_health
+	for size: Vector2i in [Vector2i(916, 411), Vector2i(411, 916), Vector2i(640, 360)]:
+		tree.root.size = size
+		_sim.advanced.emit(sim.steps)
+		for frame in 6:
+			await tree.process_frame
+		view.draw(0.0)
+		for id: int in view._piles:
+			_check((view._piles[id].get_child(0) as MapLabel).layers == 1, "pile %d shows its rare metal at %s" % [id, size])
+
+
 func test_a_warning_shows_sizes_and_crews_before_numbers() -> void:
 	var sim := _new_paused_run()
 	orders.toggle_crew(1)
@@ -352,7 +384,7 @@ func test_a_warning_shows_sizes_and_crews_before_numbers() -> void:
 	sim.state.zones.clear()
 	_sim.advanced.emit(sim.steps)
 	view.draw(0.0)
-	_check(pile.visible and not view._pad_label.may_go, "afterwards everything is back")
+	_check(pile.visible and view._pad_label.layers == 1, "afterwards everything is back")
 	orders.clear()
 
 

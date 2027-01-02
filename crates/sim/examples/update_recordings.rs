@@ -52,6 +52,9 @@ fn main() {
             None if line.starts_with("{\"metal_cost\":") && line.contains("\"rations\":") => {
                 &guide.hiring
             }
+            None if line.starts_with("{\"metal_cost\":") && line.contains("\"metal_floor\":") => {
+                &guide.menders
+            }
             None if line.starts_with("{\"metal_cost\":") && line.contains("ready_seconds") => {
                 &guide.fighters
             }
