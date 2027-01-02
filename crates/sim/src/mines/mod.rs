@@ -209,7 +209,7 @@ impl Sim {
         let trigger = rules.trigger_distance;
         let laid: Vec<Mine> = self.laid().copied().collect();
         for mine in laid {
-            if let Some(enemy) = self.nearest_enemy(mine.at, trigger) {
+            if let Some(enemy) = self.nearest_to_come_by(mine.at, trigger) {
                 self.set_off(mine, SetOffBy::Enemy(enemy));
             }
         }

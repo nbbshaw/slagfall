@@ -1804,6 +1804,65 @@ fn a_save_with_an_impossible_wave_is_refused() {
     }
 }
 
+/// The same for a wave with other kinds than the marcher.
+#[test]
+fn a_save_with_impossible_kinds_of_enemies_is_refused() {
+    let replay = recordings().find(|r| r.rules.enemies.is_some()).unwrap();
+    let mut mixed = None;
+    replay
+        .watch(|sim, _| {
+            let save = body(sim);
+            let state = &save["waves"]["state"];
+            let other = |enemy: &Value| enemy["kind"] != Value::Null;
+            let enemies = state["enemies"].as_array().unwrap();
+            if enemies.iter().any(other) && !enemies.iter().all(other) {
+                mixed.get_or_insert(save);
+            }
+        })
+        .unwrap();
+    let good = mixed.expect("a wave with two kinds is on its way in the recording");
+    let load = |save: &Value| load(&with_header(&save.to_string(), BUILD));
+    assert!(load(&good).is_ok());
+    let enemies = good["waves"]["state"]["enemies"].as_array().unwrap();
+    let marcher = enemies.iter().position(|one| one["kind"] == Value::Null);
+    let other = enemies.iter().position(|one| one["kind"] != Value::Null);
+    let (marcher, other) = (marcher.unwrap(), other.unwrap());
+    let kind = enemies[other]["kind"].clone();
+    let line_up = &good["waves"]["state"]["here"]["line_up"];
+    let all_marchers = vec!["marcher"; line_up.as_array().unwrap().len()];
+    for (what, path, value) in [
+        (
+            "a marcher changed",
+            format!("/enemies/{marcher}/kind"),
+            kind,
+        ),
+        (
+            "another became a marcher",
+            format!("/enemies/{other}/kind"),
+            "marcher".into(),
+        ),
+        (
+            "only marchers were sent",
+            "/here/line_up".to_owned(),
+            all_marchers.into(),
+        ),
+        (
+            "nothing was sent",
+            "/here/line_up".to_owned(),
+            Vec::<Value>::new().into(),
+        ),
+    ] {
+        let mut save = good.clone();
+        let (holder, key) = path.rsplit_once('/').unwrap();
+        save["waves"]["state"].pointer_mut(holder).unwrap()[key] = value;
+        assert!(matches!(load(&save), Err(LoadError::Damaged(_))), "{what}");
+    }
+    // The rules themselves, without which no other kind could have come.
+    let mut save = good.clone();
+    save.as_object_mut().unwrap().remove("enemies");
+    assert!(matches!(load(&save), Err(LoadError::Damaged(_))));
+}
+
 /// The same for the powder in them.
 #[test]
 fn a_save_with_impossible_powder_is_refused() {

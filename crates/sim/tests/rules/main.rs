@@ -15,6 +15,7 @@ mod charges;
 mod clock;
 mod content;
 mod crews;
+mod enemy_kinds;
 mod falls;
 mod fetching;
 mod fighters;

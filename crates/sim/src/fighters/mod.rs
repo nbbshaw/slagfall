@@ -424,10 +424,10 @@ impl Sim {
     }
 
     /// The fighter that holds up an enemy at this place: the nearest one that the enemy can hit.
-    /// It can't hit one over a wall.
-    pub(crate) fn fighter_holding(&self, at: Point, reach: i32) -> Option<u32> {
+    /// It can't hit one over a wall, unless it ignores walls.
+    pub(crate) fn fighter_holding(&self, at: Point, reach: i32, over_walls: bool) -> Option<u32> {
         let near = (self.fighters_near(at, reach))
-            .filter(|fighter| self.wall_ahead(at, fighter.at).is_none());
+            .filter(|fighter| over_walls || self.wall_ahead(at, fighter.at).is_none());
         near.min_by_key(|fighter| (fighter.at.distance(at), fighter.id))
             .map(|fighter| fighter.id)
     }

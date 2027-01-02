@@ -1,13 +1,15 @@
 //! Mines on the way of a wave. Slag does no harm here unless a test says so.
 
 use super::chains::{chain_rules, chains, refused, whole_line};
+use super::enemy_kinds::{calm_with, only};
 use super::waves::{
     calm_behind_a_wall, on_show, rules_with_walls, rules_with_waves, until, waves, with_fog_of_war,
 };
 use super::*;
+use slagfall_planet::RegionPos;
 use slagfall_sim::{
-    FighterOrder, FighterRules, LevelOrder, LevelRules, MineEvent, MineOrder, MineRules, MinesView,
-    ShieldStart, Specialist, WaveEvent,
+    EnemyKind, FighterOrder, FighterRules, LevelOrder, LevelRules, MineEvent, MineOrder, MineRules,
+    MinesView, ShieldStart, Specialist, WaveEvent,
 };
 
 fn shipped_mines() -> MineRules {
@@ -187,9 +189,8 @@ fn numbers_that_make_no_sense_are_refused() {
         (|rules| mine_rules(rules).bury_seconds = 0, "bury_seconds"),
         (|rules| mine_rules(rules).most = 0, "most"),
         (|rules| mine_rules(rules).hurts_most = 0, "hurts_most"),
-        // An enemy walks 28.8 a step.
         (
-            |rules| mine_rules(rules).trigger_distance = 28,
+            |rules| mine_rules(rules).trigger_distance = 3,
             "trigger_distance",
         ),
     ] {
@@ -488,6 +489,59 @@ fn two_mines_wreck_six_that_a_fighter_held_up() {
         assert_eq!(wrecked.iter().filter(|(_, by)| *by == mine).count(), 3);
     }
     assert_eq!(waves(&sim).enemies.len(), 1);
+}
+
+/// It walks 52 in a step, and a mine catches what comes within 32. None may step over one,
+/// wherever in its step the mine lies, and the second of a pair is still in the blast.
+#[test]
+fn a_climber_never_steps_over_a_mine() {
+    for further in (0..52).step_by(4) {
+        let mut rules = only(EnemyKind::Climber, |_| {});
+        rules.mines = free_mines().mines;
+        mine_rules(&mut rules).slag_reach = 0;
+        rules.crews.speed_per_second = MAP_SIZE;
+        // So that the climbers come first.
+        rules.waves.as_mut().unwrap().marcher.speed_per_second = 10;
+        let (mut sim, _) = calm_with(rules);
+        let mine = lay_at(&mut sim, 2000 + further);
+        let events = until(&mut sim, |now| now.mines.as_ref().unwrap().laid.is_empty());
+        let kinds = events.iter().filter_map(|event| match event.kind {
+            EventKind::Waves(WaveEvent::EnemyWrecked { kind, mine: by, .. }) => Some((kind, by)),
+            _ => None,
+        });
+        let climber = (EnemyKind::Climber, Some(mine));
+        assert_eq!(kinds.collect::<Vec<_>>(), [climber; 2], "{further}");
+    }
+}
+
+/// A mine in a corner of the way, where the step of an enemy goes round it.
+#[test]
+fn nobody_cuts_a_corner_past_a_mine() {
+    let mut rules = free_mines();
+    rules.waves.as_mut().unwrap().marcher.speed_per_second = 5_000;
+    mine_rules(&mut rules).trigger_distance = 4;
+    mine_rules(&mut rules).slag_reach = 0;
+    let mut corners = 0;
+    for seed in 1..9 {
+        let canyon = Region::generate(seed, RegionPos { x: 0, y: 0 });
+        let mut sim = Sim::new(seed, rules.clone(), canyon).unwrap();
+        until(&mut sim, |now| now.fall == 2);
+        let route = waves(&sim).coming.unwrap().route;
+        if route.len() < 3 {
+            continue;
+        }
+        corners += 1;
+        let corner = route[route.len() - 2];
+        give(&mut sim, lay(1, (corner.x, corner.y)));
+        run(&mut sim, 50);
+        assert_eq!(mines(&sim).laid.len(), 1);
+        let events = until(&mut sim, |now| now.mines.as_ref().unwrap().laid.is_empty());
+        assert!(
+            matches!(set_off(&events)[..], [(1, Some(1), None)]),
+            "{seed}"
+        );
+    }
+    assert!(corners > 0);
 }
 
 /// Otherwise crews could bury one after another under machines that a wall holds up.
