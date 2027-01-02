@@ -38,6 +38,9 @@ var steps_per_second := 1
 var feature_things := func() -> Array[Dictionary]: return []
 ## Gives the id of the crew whose badge is at a place on the screen, or 0.
 var crew_at_badge := func(_at: Vector2) -> int: return 0
+## The same for a unit of a feature, which comes as a thing with `badge`. A press may miss the
+## badge by the second number.
+var unit_at_badge := func(_at: Vector2, _reach: float) -> Dictionary: return {}
 ## The feature that the next chosen place is for.
 var placing: RegionFeature
 ## Said first when the player starts to place a new shield, for example that it will lack power.
@@ -285,6 +288,12 @@ func place_with(feature: RegionFeature, hint: String) -> void:
 	_give_hint(hint)
 
 
+## The same for units that a feature leads. Goes on if that is so already, with a new hint.
+func lead_with(feature: RegionFeature, hint: String) -> void:
+	_choose(Choice.PLACE, 0, feature)
+	_give_hint(hint)
+
+
 ## Chooses a thing of a feature, until something else is chosen or it is gone.
 func choose_thing(feature: RegionFeature, id: int, hint: String) -> void:
 	_choose(Choice.THING, id, feature)
@@ -402,6 +411,8 @@ func tap(point: Vector3, to_screen: Callable) -> bool:
 	match choice:
 		Choice.CREW, Choice.SHIELD, Choice.NOTHING, Choice.THING when not badge.is_empty():
 			target = badge
+		Choice.PLACE when not badge.is_empty() and placing.leads_units():
+			target = badge
 		Choice.SHIELD:
 			target = _tapped_with_shield(tapped, to_screen)
 		Choice.CREW:
@@ -410,7 +421,7 @@ func tap(point: Vector3, to_screen: Callable) -> bool:
 			target = _tapped_with_nothing(at, tapped, to_screen)
 		Choice.PLACE:
 			target = {"kind": "place", "id": 0, "x": at.x, "y": at.y,
-					"thing": _nearest(feature_things.call(), tapped, to_screen, REACH)}
+					"thing": _nearest(_things_in_sight(), tapped, to_screen, REACH)}
 	return pick(target if not target.is_empty() else {"kind": "place", "id": 0, "x": at.x, "y": at.y})
 
 
@@ -420,7 +431,11 @@ func tap(point: Vector3, to_screen: Callable) -> bool:
 func pick(target: Dictionary) -> bool:
 	if _snapshot.is_empty():
 		return false
+	if target.get("badge", false):
+		return target.feature.pick(target, 0)
 	match choice:
+		Choice.PLACE when target.kind == "crew" and placing.leads_units():
+			toggle_crew(target.id)
 		Choice.NEW_SHIELD:
 			shield_placer.place(Vector2i(target.x, target.y), {})
 		Choice.PLACE:
@@ -497,9 +512,12 @@ func _pick_from_feature(target: Dictionary) -> bool:
 func _tapped_badge(at: Vector2i, tapped: Vector2) -> Dictionary:
 	var pad: Dictionary = _snapshot.pad
 	var on_pad: bool = Vector2(at.x - pad.x, at.y - pad.y).length() <= pad.radius
-	if on_pad and (choice == Choice.SHIELD or choice == Choice.CREW and _snapshot.phase in ["warning", "fall"]):
+	if on_pad and (choice == Choice.SHIELD or choice in [Choice.CREW, Choice.PLACE] and _snapshot.phase in ["warning", "fall"]):
 		return {}
-	var id: int = crew_at_badge.call(tapped)
+	var unit: Dictionary = unit_at_badge.call(tapped, 0.0)
+	var id: int = crew_at_badge.call(tapped) if unit.is_empty() else 0
+	if id == 0:
+		return unit if not unit.is_empty() else unit_at_badge.call(tapped, RegionView.BADGE_REACH)
 	return _target("crew", _find(_snapshot.crews, id))
 
 
@@ -521,7 +539,7 @@ func _tapped_with_crew(at: Vector2i, tapped: Vector2, to_screen: Callable) -> Di
 	if other.is_empty():
 		# The crew itself lets it go. Less near than for another one, it can be sent a short way.
 		other = _nearest(_crews_in_sight(), tapped, to_screen, OWN_REACH)
-	var thing := _nearest(feature_things.call(), tapped, to_screen, ORDER_REACH)
+	var thing := _nearest(_things_in_sight(), tapped, to_screen, ORDER_REACH)
 	if _is_at(other, pile) or _is_at(other, shield) or _is_at(other, thing):
 		other = {}
 	var pad: Dictionary = _snapshot.pad
@@ -542,7 +560,7 @@ func _tapped_with_crew(at: Vector2i, tapped: Vector2, to_screen: Callable) -> Di
 func _tapped_with_nothing(at: Vector2i, tapped: Vector2, to_screen: Callable) -> Dictionary:
 	var crew := _nearest(_crews_in_sight(), tapped, to_screen, REACH)
 	var shield := _nearest(_snapshot.shields, tapped, to_screen, REACH)
-	var thing := _nearest(feature_things.call(), tapped, to_screen, REACH)
+	var thing := _nearest(_things_in_sight(), tapped, to_screen, REACH)
 	if _is_at(crew, shield) or _is_at(crew, thing):
 		crew = {}
 	var pile := _nearest(_snapshot.piles, tapped, to_screen, REACH)
@@ -580,6 +598,12 @@ func _dome_at(at: Vector2i, tapped: Vector2, to_screen: Callable) -> Dictionary:
 func _is_at(crew: Dictionary, thing: Dictionary) -> bool:
 	return (not crew.is_empty() and not thing.is_empty()
 			and Vector2(crew.x - thing.x, crew.y - thing.y).length() <= SAME_PLACE)
+
+
+## What features have on the map that can be touched. The list of the map has more, such as what is
+## in the shelter.
+func _things_in_sight() -> Array:
+	return feature_things.call().filter(func(thing: Dictionary) -> bool: return not thing.get("hidden", false))
 
 
 ## Something from the snapshot as a target, or nothing for nothing.
