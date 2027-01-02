@@ -16,11 +16,8 @@ const CLIMBS := 9.0
 const TURNS := 3.0
 ## The second ring around one that stands still to throw, counted in its first.
 const STANDS_RING := 1.35
-## The sign of a roof hangs this far above a health bar, and this high above a gun.
+## The sign of a roof hangs this far above a health bar.
 const SIGN_ABOVE_BAR := 1.5
-const SIGN_ABOVE_GUN := 6.0
-## A gun shoots once a second, so the sign above it stays while it goes on hitting a roof.
-const SIGN_SECONDS := 1.3
 ## How a roofback stands whose roof is down: its front this low, and all of it a little lower.
 const DROPPED_TILT := 0.2
 const DROPPED_BY := 0.5
@@ -48,7 +45,7 @@ var _rings := many()
 ## Under those that do no harm any more.
 var _spent_rings := many()
 var _bars := many(true)
-## A small roof above each enemy that one covers, and above each gun that has just hit one.
+## A small roof above each enemy that one covers.
 var _signs := many()
 var _hits_by_enemies := many()
 var _hits_by_crews := many()
@@ -62,9 +59,6 @@ var _enemies: Dictionary[int, Dictionary] = {}
 var _hits: Dictionary[String, Dictionary] = {}
 ## Each has a kind, a place and when it goes.
 var _wrecked: Array[Dictionary] = []
-## When the sign above a gun goes, by where the gun stands.
-var _bounced: Dictionary[Vector3, float] = {}
-var _covered: Array[Transform3D] = []
 var _now := 0.0
 var _part_step := -1.0
 var _settling := false
@@ -83,7 +77,6 @@ func clear() -> void:
 	_enemies.clear()
 	_hits.clear()
 	_wrecked.clear()
-	_bounced.clear()
 	_part_step = -1.0
 	_draw_enemies(1.0, 0.0)
 	_draw_effects()
@@ -184,34 +177,23 @@ func show_wreck(at: Vector3, id: int, kind := "marcher") -> void:
 	_draw_effects()
 
 
-## The sign of a roof above a gun that has hit one, because it does little harm.
-func show_bounce(gun: Vector3) -> void:
-	_bounced[gun] = _now + SIGN_SECONDS
-	_draw_signs()
-	set_process(true)
-
-
 func _process(delta: float) -> void:
 	_now += delta
 	for who: String in _hits.keys():
 		if _now >= _hits[who].starts + HIT_SECONDS:
 			_hits.erase(who)
 	_wrecked = _wrecked.filter(func(wreck: Dictionary) -> bool: return _now < wreck.ends)
-	for gun: Vector3 in _bounced.keys():
-		if _now >= _bounced[gun]:
-			_bounced.erase(gun)
-			_draw_signs()
 	_draw_effects()
-	set_process(not _hits.is_empty() or not _wrecked.is_empty() or not _bounced.is_empty())
+	set_process(not _hits.is_empty() or not _wrecked.is_empty())
 
 
 func _draw_enemies(part_step: float, delta: float) -> void:
 	_settling = false
 	places.clear()
-	_covered.clear()
 	var bodies := _by_kind()
 	var tops := _by_kind()
 	var rings: Array[Transform3D] = []
+	var signs: Array[Transform3D] = []
 	var spent_rings: Array[Transform3D] = []
 	_make_room(_bars.multimesh, _enemies.size())
 	var index := 0
@@ -259,7 +241,7 @@ func _draw_enemies(part_step: float, delta: float) -> void:
 		_bars.multimesh.set_instance_transform(index, Transform3D(Basis.IDENTITY, at + Vector3.UP * kind.bar))
 		_bars.multimesh.set_instance_custom_data(index, Color(enemy.health, 0.0, 0.0))
 		if enemy.covered:
-			_covered.append(Transform3D(Basis.IDENTITY, at + Vector3.UP * (kind.bar + SIGN_ABOVE_BAR)))
+			signs.append(Transform3D(Basis.IDENTITY, at + Vector3.UP * (kind.bar + SIGN_ABOVE_BAR)))
 		index += 1
 	for kind in _bodies:
 		place_all(_bodies[kind].multimesh, bodies[kind])
@@ -267,12 +249,7 @@ func _draw_enemies(part_step: float, delta: float) -> void:
 		place_all(_tops[kind].multimesh, tops[kind])
 	place_all(_rings.multimesh, rings)
 	place_all(_spent_rings.multimesh, spent_rings)
-	_draw_signs()
-
-
-func _draw_signs() -> void:
-	place_all(_signs.multimesh, _covered + _bounced.keys().map(
-			func(gun: Vector3) -> Transform3D: return Transform3D(Basis.IDENTITY, gun + Vector3.UP * SIGN_ABOVE_GUN)))
+	place_all(_signs.multimesh, signs)
 
 
 ## An empty list for each kind that can be drawn.
