@@ -1793,7 +1793,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             }),
             55 => Order::Rams(RamOrder::BuyRam),
             45 => Order::Trainings(TrainingOrder::Train {
-                training: Training::ALL[random.below(3) as usize],
+                training: Training::ALL[random.below(4) as usize],
                 pay: Pay::Metal,
             }),
             46 => Order::Trainings(TrainingOrder::Rally),

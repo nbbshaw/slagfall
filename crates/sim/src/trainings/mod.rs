@@ -1,6 +1,7 @@
 //! Trainings: what the governor learns during a run, and keeps until it ends. The player buys
 //! them one at a time, each from a card that a calm brings.
 
+mod aid;
 mod messages;
 mod rules;
 mod school;
@@ -8,9 +9,9 @@ mod school;
 use serde::{Deserialize, Serialize};
 
 pub use messages::{
-    Pay, RallyView, SchoolView, Training, TrainingEvent, TrainingOrder, TrainingsView,
+    AidView, Pay, RallyView, SchoolView, Training, TrainingEvent, TrainingOrder, TrainingsView,
 };
-pub use rules::{DrillRules, GoodsPrice, RallyRules, TrainingRules};
+pub use rules::{AidRules, DrillRules, GoodsPrice, RallyRules, TrainingRules};
 
 use school::Schooled;
 
@@ -22,7 +23,7 @@ use crate::sim::Sim;
 use crate::{EventKind, Phase, RefusedReason, Rules, STEPS_PER_SECOND};
 
 /// Raise this when what a save holds of this feature changes shape.
-pub(crate) const VERSION: u32 = 2;
+pub(crate) const VERSION: u32 = 3;
 
 /// Sixteen directions, each 256 long.
 const DIRECTIONS: [(i32, i32); 16] = [
@@ -65,6 +66,8 @@ pub(crate) struct Trainings {
     /// The crews that the drill has made leave since then, in that order.
     drilled: Vec<Drilled>,
     schooled: Option<Schooled>,
+    /// The first crew that has gone down since the last calm began.
+    first_down: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -523,6 +526,7 @@ impl Sim {
                 .has_taken(Training::EvacuationDrill)
                 .then(|| all.drilled.iter().map(|one| one.crew).collect()),
             foreman_school: self.school_view(),
+            first_aid_course: self.aid_view(),
         })
     }
 
@@ -562,6 +566,7 @@ impl Sim {
             "a training that was used",
         )?;
         self.check_saved_school(all.schooled)?;
+        self.check_saved_aid(all.first_down)?;
         let (Some(rally), Some(rules)) = (all.rally, &rules.rally) else {
             return Ok(());
         };

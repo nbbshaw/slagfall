@@ -13,10 +13,16 @@ pub enum Training {
     Rally,
     EvacuationDrill,
     ForemanSchool,
+    FirstAidCourse,
 }
 
 impl Training {
-    pub const ALL: [Self; 3] = [Self::Rally, Self::EvacuationDrill, Self::ForemanSchool];
+    pub const ALL: [Self; 4] = [
+        Self::Rally,
+        Self::EvacuationDrill,
+        Self::ForemanSchool,
+        Self::FirstAidCourse,
+    ];
 }
 
 /// What pays besides the rare metal.
@@ -75,6 +81,13 @@ pub enum TrainingEvent {
         x: i32,
         y: i32,
     },
+    /// It lay there since the last fall, and is up again with this much health.
+    CrewGotUp {
+        crew: u32,
+        x: i32,
+        y: i32,
+        health: u32,
+    },
     /// It keeps this for the rest of the run.
     CrewSchooled {
         crew: u32,
@@ -105,6 +118,16 @@ pub struct TrainingsView {
     pub drilled: Option<Vec<u32>>,
     /// `None` without that training.
     pub foreman_school: Option<SchoolView>,
+    /// `None` without that training.
+    pub first_aid_course: Option<AidView>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct AidView {
+    /// Whether a crew has gone down since the last calm began. The next one needs treatment.
+    pub used: bool,
+    /// The crew that gets up as the next calm begins, if it is not up already.
+    pub gets_up: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

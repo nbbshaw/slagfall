@@ -732,6 +732,7 @@ impl Sim {
     /// As calm begins, crews that are down wait for treatment.
     pub(crate) fn care_for_crews(&mut self) {
         self.calm_finds_home();
+        self.first_aid();
         self.rescue_if_stuck();
         for index in 0..self.crews.len() {
             self.ask_for_treatment(index);

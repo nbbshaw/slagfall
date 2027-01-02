@@ -19,6 +19,7 @@ pub(super) fn training_rules() -> TrainingRules {
     let text = content("trainings").replacen("\"on\": false,", "", 1);
     let mut rules: TrainingRules = serde_json::from_str(&text).unwrap();
     rules.first_card_fall = 2;
+    rules.first_aid_course = None;
     rules.choices = 2;
     rules.metal = 0;
     rules.rare_metal = vec![0, 0, 0];

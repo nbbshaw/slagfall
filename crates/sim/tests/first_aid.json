@@ -1,0 +1,133 @@
+{
+  "seed": 44,
+  "land": "generated",
+  "steps": 1170,
+  "checksum": "590f511c67023312",
+  "rules": {
+    "phases": {
+      "calm_seconds": [
+        12
+      ],
+      "calm_percent": {
+        "flat": 100,
+        "glass_desert": 85,
+        "slag_sea": 90,
+        "fungus_forest": 100,
+        "polar_ice": 110,
+        "canyon": 110,
+        "megastructure": 100
+      },
+      "hard_fall_seconds": 0,
+      "shortest_calm_seconds": 1,
+      "warning_seconds": 5,
+      "fall_seconds": 5,
+      "salvage_seconds": 15
+    },
+    "falls": {
+      "count": 3,
+      "first_zones": 4,
+      "extra_zones": 1,
+      "first_slag": 8,
+      "extra_slag": 2,
+      "largest_size": 3,
+      "zone_radius": 768,
+      "near_pad_percent": 60,
+      "near_pad_distance": 1792,
+      "surprise_percent": 50,
+      "blast_radius_per_size": 16384,
+      "rough": {
+        "first_fall": 1,
+        "radius": 1536,
+        "exact_seconds": 4
+      }
+    },
+    "pad": {
+      "health": 10000,
+      "radius": 640,
+      "damage_per_size": 15
+    },
+    "shields": {
+      "health": 400,
+      "radius": 1400,
+      "damage_per_size": 30,
+      "setup_seconds": 15,
+      "metal_cost": 20,
+      "metal_cost_rise": 15,
+      "rare_metal_cost": 10,
+      "rare_metal_cost_rise": 5,
+      "start": []
+    },
+    "crews": {
+      "health": 100,
+      "speed_per_second": 384,
+      "damage_per_size": 100,
+      "heal_per_second": 2,
+      "treatment_cost": 5,
+      "gather_per_second": 20,
+      "repair_per_second": 2,
+      "repair_metal_per_second": 1,
+      "walk_around": true,
+      "start": [
+        {
+          "name": "Anvil",
+          "x": -768,
+          "y": 0
+        },
+        {
+          "name": "Bellows",
+          "x": 0,
+          "y": -768
+        },
+        {
+          "name": "Crucible",
+          "x": 768,
+          "y": 0
+        }
+      ]
+    },
+    "salvage": {
+      "old_piles": 10,
+      "old_pile_metal": 60,
+      "metal_per_size": 10,
+      "rare_metal_per_size": [
+        9,
+        6,
+        3
+      ],
+      "cooling_step_seconds": 20
+    },
+    "trainings": {
+      "first_card_fall": 2,
+      "choices": 2,
+      "metal": 5,
+      "rare_metal": [
+        0,
+        0
+      ],
+      "first_aid_course": {
+        "health_percent": 50
+      }
+    }
+  },
+  "commands": [
+    {
+      "step": 0,
+      "type": "gather",
+      "crew": 2,
+      "pile": 8
+    },
+    {
+      "step": 385,
+      "type": "train",
+      "training": "first_aid_course",
+      "pay": "metal"
+    },
+    {
+      "step": 395,
+      "type": "move_crew",
+      "crew": 1,
+      "x": 9000,
+      "y": 7000
+    }
+  ]
+}

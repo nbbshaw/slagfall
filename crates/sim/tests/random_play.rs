@@ -894,6 +894,7 @@ struct Reached {
     menders_saved: u32,
     menders_repaired: u32,
     crews_schooled: u32,
+    got_up: u32,
 }
 
 /// The shipped ones, switched on, with a stake that random orders can pay. They hardly ever
@@ -1383,6 +1384,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
             matches!(event.kind, EventKind::CrewHurt { crew, .. }
                 | EventKind::CrewRecovered { crew, .. }
                 | EventKind::Hive(HiveEvent::HiveHurtCrew { crew, .. })
+                | EventKind::Trainings(TrainingEvent::CrewGotUp { crew, .. })
                 | EventKind::Waves(WaveEvent::EnemyHitCrew { crew, .. })
                 | EventKind::Stores(StoreEvent::ExplosionHurtCrew { crew, .. })
                 | EventKind::Weather(WeatherEvent::FogHurtCrew { crew, .. }) if crew == is.id)
@@ -2677,6 +2679,7 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 TrainingEvent::CrewsRested => reached.rallies_over += 1,
                 TrainingEvent::CrewEvacuated { .. } => reached.crews_evacuated += 1,
                 TrainingEvent::CrewSchooled { .. } => reached.crews_schooled += 1,
+                TrainingEvent::CrewGotUp { .. } => reached.got_up += 1,
                 _ => {}
             },
             EventKind::Stores(ref event) => match event {
@@ -3228,7 +3231,8 @@ fn random_orders_never_break_a_run() {
             && reached.menders_down > 0
             && reached.menders_saved > 0
             && reached.menders_repaired > 0
-            && reached.crews_schooled > 0,
+            && reached.crews_schooled > 0
+            && reached.got_up > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }
