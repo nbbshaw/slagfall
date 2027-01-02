@@ -68,6 +68,9 @@ var looks_closer := false
 var _snapshot := {}
 ## The message that says what to tap for the present choice.
 var _hint := ""
+## What the screen says about the order that is being given, unless it was refused or something
+## more urgent has to be said.
+var words_if_taken := ""
 
 
 ## Takes in what there is to choose from. Drops a choice that is gone.
@@ -253,7 +256,7 @@ func how_to_treat(crew: Dictionary) -> String:
 		return tr("screen.crew.chosen_treatable").format({"crew": crew.name, "rare": price_to_treat(crew, _snapshot)})
 	if can_be_fetched(crew):
 		return tr("fetching.chosen_down").format({"crew": crew.name})
-	return tr("screen.crew.chosen_down").format({"crew": crew.name})
+	return tr("screen.crew.chosen_down").format({"crew": crew.name, "rare": price_to_treat(crew, _snapshot)})
 
 
 ## Why the simulation refused an order, in words.
@@ -309,31 +312,82 @@ func shelter() -> void:
 	_order_crew({"type": "shelter_crew"})
 
 
+## Without a chosen crew, the first one that is down and can be treated.
 func treat() -> void:
-	_order_crew({"type": "treat_crew"})
+	var waiting := waits_for_treatment(_snapshot.get("crews", []))
+	if choice == Choice.CREW or waiting.is_empty():
+		_order_crew({"type": "treat_crew"})
+	else:
+		# It costs score, so the player has to hear whom it is for.
+		_give({"type": "treat_crew", "crew": waiting.id}, tr("screen.crew.treating").format({
+				"crew": waiting.name, "rare": price_to_treat(waiting, _snapshot)}))
 
 
+## The first crew that can be treated now, or nothing.
+static func waits_for_treatment(crews: Array) -> Dictionary:
+	for crew: Dictionary in crews:
+		if crew.health == 0 and crew.can_be_treated:
+			return crew
+	return {}
+
+
+## Without a chosen crew, one that is free goes. The same for shields.
 func repair_pad() -> void:
-	_order_crew({"type": "repair_pad"})
+	if choice == Choice.CREW:
+		_order_crew({"type": "repair_pad"})
+	else:
+		_send_free_crew({"type": "repair_pad"}, _snapshot.get("pad", {}))
 
 
-## Repairs the damaged shield closest to the chosen crew. A tap picks another one.
+## Repairs the chosen shield, or else the damaged one closest to the chosen crew or the outpost,
+## first of those that no other crew is repairing. A tap picks another one.
 func repair_shield() -> void:
+	var shield := _find(_snapshot.get("shields", []), chosen_shield())
+	if not shield.is_empty() and shield.health < shield.max_health:
+		_send_free_crew({"type": "repair_shield", "shield": shield.id}, shield)
+		return
 	var crew := _find(_snapshot.get("crews", []), chosen_crew())
 	if crew.is_empty():
-		notice_wanted.emit(tr("screen.crew.choose"))
+		crew = _snapshot.get("pad", {})
+	if crew.is_empty():
 		return
-	var closest := 0
-	var least := INF
-	for shield: Dictionary in _snapshot.shields:
-		var distance := Vector2(shield.x - crew.x, shield.y - crew.y).length()
-		if shield.health < shield.max_health and distance < least:
-			least = distance
-			closest = shield.id
-	if closest == 0:
+	var damaged: Array = _snapshot.shields.filter(func(shield: Dictionary) -> bool: return shield.health < shield.max_health)
+	if damaged.is_empty():
 		notice_wanted.emit(tr("screen.shield.none_damaged"))
+		return
+	var busy: Array = _snapshot.crews.filter(func(other: Dictionary) -> bool: return (
+			other.health > 0 and other.task == "repair_shield" and other.id not in chosen_crews())).map(
+			func(other: Dictionary) -> int: return _closest(_snapshot.shields, other.target_x, other.target_y).id)
+	var free := damaged.filter(func(shield: Dictionary) -> bool: return shield.id not in busy)
+	var to := _closest(damaged if free.is_empty() else free, crew.x, crew.y)
+	var command := {"type": "repair_shield", "shield": to.id}
+	if choice == Choice.CREW:
+		_order_crew(command)
 	else:
-		_order_crew({"type": "repair_shield", "shield": closest})
+		_send_free_crew(command, to)
+
+
+## Gives an order to the free crew closest to where it is needed, and says which one goes. Then
+## nothing stays chosen, so that the next tap does not move the shield.
+func _send_free_crew(command: Dictionary, to: Dictionary) -> void:
+	if to.is_empty():
+		return
+	var is_quiet: bool = _snapshot.phase in ["calm", "salvage"]
+	var free: Array = _snapshot.crews.filter(func(crew: Dictionary) -> bool: return (
+			_can_join(crew) and (crew.task == "idle" or is_quiet and crew.task == "shelter")))
+	if free.is_empty():
+		notice_wanted.emit(tr("screen.crew.none_free"))
+		return
+	var crew := _closest(free, to.x, to.y)
+	command["crew"] = crew.id
+	clear()
+	_give(command, tr("screen.crew.sent." + command.type).format({"crew": crew.name}))
+
+
+func _closest(things: Array, x: int, y: int) -> Dictionary:
+	var away := func(thing: Dictionary) -> float: return Vector2(thing.x - x, thing.y - y).length()
+	return things.reduce(func(best: Dictionary, thing: Dictionary) -> Dictionary:
+		return thing if away.call(thing) < away.call(best) else best)
 
 
 ## Works out what a tap on the map means. `to_screen` turns a place in the world into a
@@ -422,7 +476,8 @@ func _pick_with_nothing(target: Dictionary) -> bool:
 			toggle_crew(target.id)
 		"shield":
 			_choose(Choice.SHIELD, target.id)
-			_give_hint(tr("screen.shield.tap_to_move"))
+			var shield := _find(_snapshot.shields, target.id)
+			_give_hint(tr("screen.shield.repair_or_move" if shield.health < shield.max_health else "screen.shield.tap_to_move"))
 		"pile":
 			var pile := _find(_snapshot.piles, target.id)
 			notice_wanted.emit(tr("screen.refused.no_such_pile") if pile.is_empty() else _describe(pile))
@@ -595,8 +650,10 @@ func _order_crew(command: Dictionary) -> void:
 	_give(command)
 
 
-func _give(command: Dictionary) -> void:
+func _give(command: Dictionary, words := "") -> void:
+	words_if_taken = words
 	command_given.emit(command)
+	words_if_taken = ""
 
 
 func _give_hint(text: String) -> void:

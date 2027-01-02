@@ -6,12 +6,26 @@ extends RefCounted
 const BELT_RULES := "res://data/chains.json"
 
 
-## In words, or nothing if there is enough for a start, or if `command` is not a repair.
+## In words, or nothing if there is enough for a start, and for the whole if more than one crew works on it, or if `command` is not a repair.
 static func words(command: Dictionary, snapshot: Dictionary) -> String:
 	var needs := _needs(command, snapshot)
-	if needs.is_empty() or needs.steps <= 0 or snapshot.metal >= needs.price:
+	if needs.is_empty() or needs.steps <= 0:
 		return ""
+	if snapshot.metal >= needs.price:
+		# One crew may begin, but more of them only run out of metal sooner.
+		if snapshot.metal >= needs.steps * needs.price or _count_at_work(command, snapshot) < 2:
+			return ""
+		return str(TranslationServer.translate("screen.repair.too_little")).format(
+				{"needs": needs.steps * needs.price, "metal": snapshot.metal})
 	return str(TranslationServer.translate("screen.repair.no_metal")).format({"metal": needs.steps * needs.price})
+
+
+## How many crews are at the same repair after an order, or on their way to it.
+static func _count_at_work(command: Dictionary, snapshot: Dictionary) -> int:
+	var one := _find(snapshot.get("crews", []), command.get("crew", 0))
+	return snapshot.get("crews", []).filter(func(crew: Dictionary) -> bool: return (
+			crew.health > 0 and crew.task == command.type
+			and Vector2(crew.target_x - one.target_x, crew.target_y - one.target_y).length() <= Orders.SAME_PLACE)).size()
 
 
 ## The `price` of each step of a repair in metal, and how many `steps` are left. Nothing for what
