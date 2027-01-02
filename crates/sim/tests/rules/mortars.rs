@@ -618,6 +618,29 @@ fn a_belt_fills_it_while_it_may_take_powder() {
     assert_eq!(chains(&sim).belts[2].to, Some(id));
 }
 
+/// The Mortar gets nothing either way, so it loses nothing.
+#[test]
+fn no_place_slows_a_mortar_that_gets_nothing() {
+    let mut rules = with_charges(with_stores(rules_with_mortars()));
+    mortars(&mut rules).holds = 200;
+    let mut sim = calm_with_line(rules);
+    accept(&mut sim, place(STORE, FAR.0, FAR.1));
+    accept(&mut sim, lay(2, Some(3)));
+    let at = beside_the_way(&sim, 100, -1500.0);
+    let id = mortar_on_a_belt(&mut sim, at);
+    let places = |sim: &Sim| missed(sim).iter().map(|one| one.0).collect::<Vec<_>>();
+    assert_eq!(places(&sim), [None, Some(2), Some(3)]);
+    // What is left in the workshop still goes there.
+    remove(&mut sim, 1);
+    while !missed(&sim).is_empty() {
+        run(&mut sim, 1);
+    }
+    let now = mortar(&sim, id).powder;
+    assert!(now < 200);
+    run(&mut sim, 50);
+    assert_eq!(mortar(&sim, id).powder, now);
+}
+
 /// The places, and what is missed there.
 fn missed(sim: &Sim) -> Vec<(Option<u32>, u32, u32)> {
     let places = sim.snapshot().charges.unwrap().mortars_need.unwrap();
@@ -650,10 +673,24 @@ fn it_says_where_taking_powder_slows_its_supply() {
     assert_eq!(missed(&sim), both[1..], "the pad gets only what it leaves");
     give(&mut sim, first(false));
 
+    // Of two belts to it, one that comes first is enough.
+    give(&mut sim, lay(2, Some(id)));
+    assert_eq!(missed(&sim).len(), 2);
+    give(&mut sim, first(true));
+    run(&mut sim, 200);
+    assert_eq!(missed(&sim).len(), 1, "{:?}", missed(&sim));
+    give(&mut sim, first(false));
+    give(&mut sim, Order::Chains(ChainOrder::RemoveBelt { belt: 4 }));
+    let lacks = 200 - mortar(&sim, id).powder;
+    let both = [(None, 1, lacks), (Some(2), 1, lacks)];
+    assert_eq!(missed(&sim), both);
+
     // Without the belt home, the pad has nothing to do with it.
     let take_up = |belt| Order::Chains(ChainOrder::RemoveBelt { belt });
     give(&mut sim, take_up(2));
     assert_eq!(missed(&sim), both[1..]);
+    give(&mut sim, lay(2, None));
+    assert_eq!(missed(&sim), both[1..], "nor while it is being laid");
     give(&mut sim, take_up(3));
     assert_eq!(missed(&sim), [], "nothing comes anyway");
 }

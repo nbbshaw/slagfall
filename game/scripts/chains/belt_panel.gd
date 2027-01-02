@@ -10,6 +10,8 @@ signal take_up_pressed
 
 ## The width of the words beside two buttons, so that all three share a line on a phone.
 const NARROW := 112.0
+## Of Mend and Fill first, as in the scene.
+const LEAST_WIDTH := 72.0
 ## Of the words on a phone held sideways, which has more width than height to spare.
 const WIDE := 300.0
 
@@ -51,9 +53,13 @@ func show_belt(belt: Dictionary, words: String, asks: bool, can_be_first: bool) 
 		_mend_came_at = Time.get_ticks_msec()
 	_show_only([_first if can_be_first and belt.cuts.is_empty() else _mend, _take_up])
 	_first.text = tr("chains.share" if belt.get("first", false) else "chains.put_first")
-	# With room for both words from the start, a press moves no button.
-	_first.custom_minimum_size.x = maxf(ceilf(TextSize.button_width(_first, tr("chains.share"))),
-			ceilf(TextSize.button_width(_first, tr("chains.put_first"))))
+	# With room for each of the words from the start, neither a press nor a cut moves a button.
+	var widest := LEAST_WIDTH
+	if can_be_first:
+		for words_on_it in ["chains.share", "chains.put_first", "chains.mend"]:
+			widest = maxf(widest, ceilf(TextSize.button_width(_first, tr(words_on_it))))
+	_first.custom_minimum_size.x = widest
+	_mend.custom_minimum_size.x = widest
 	_wants_map = false
 	_say(words, WIDE if _is_low() else NARROW)
 	_mend.disabled = belt.cuts.is_empty()
@@ -68,6 +74,7 @@ func show_belt(belt: Dictionary, words: String, asks: bool, can_be_first: bool) 
 func show_cut(words: String) -> void:
 	leaves_crews = true
 	_show_only([_mend])
+	_mend.custom_minimum_size.x = LEAST_WIDTH
 	_wants_map = false
 	_say(words, WIDTH)
 	_mend.disabled = false
