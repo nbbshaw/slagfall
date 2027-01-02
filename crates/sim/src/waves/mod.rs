@@ -108,6 +108,7 @@ pub(crate) enum By {
     Crew(u32),
     Slag(u32),
     Gun(u32),
+    Mine(u32),
 }
 
 /// A wave of this run, whether or not it has started.
@@ -463,6 +464,7 @@ impl Sim {
         // After all have moved, and before anything does harm.
         self.lose_sight_of_enemies();
         self.notice_enemies();
+        self.enemies_set_off_mines();
         self.idle_crews_defend();
         if self.clock.step.is_multiple_of(STEPS_PER_SECOND) {
             let stood = |sim: &Self| sim.crews.iter().map(|crew| crew.health > 0).collect();
@@ -520,6 +522,16 @@ impl Sim {
     /// Whether a wave that the player knows of is still to set off.
     pub(crate) fn wave_will_set_off(&self) -> bool {
         self.coming_wave().is_some() || self.has_wave_here() && !self.wave_is_on_its_way()
+    }
+
+    /// The nearest place to this one on the way of a wave that is here or has been announced.
+    /// `None` without such a wave.
+    pub(crate) fn nearest_on_announced_way(&self, at: Point) -> Option<Point> {
+        let coming = self.coming_wave().map_or(&[][..], |plan| plan.route);
+        let lines = [self.wave_route(), coming].into_iter();
+        let lines = lines.flat_map(|route| route.windows(2));
+        let places = lines.map(|line| at.nearest_on_line(line[0], line[1]));
+        places.min_by_key(|place| at.squared_distance(*place))
     }
 
     /// How far this place is from the way of the wave that is here, squared.
@@ -645,10 +657,15 @@ impl Sim {
     /// Shows an enemy that has come into view, and tells of it the first time.
     fn notice_enemy(&mut self, id: u32) {
         let enemy = self.enemy(id);
-        let before = enemy.sight;
-        if before == Sight::Shown || !self.can_see_enemy(enemy) {
+        if enemy.sight == Sight::Shown || !self.can_see_enemy(enemy) {
             return;
         }
+        self.show_enemy(id);
+    }
+
+    fn show_enemy(&mut self, id: u32) {
+        let enemy = self.enemy(id);
+        let before = enemy.sight;
         let Point { x, y } = enemy.at(self.wave_route());
         self.enemy_mut(id).sight = Sight::Shown;
         if before == Sight::Never {
@@ -659,6 +676,24 @@ impl Sim {
                 y,
             });
         }
+    }
+
+    /// Every enemy this near, which the player sees in this step even if nothing else shows it.
+    pub(crate) fn show_enemies_within(&mut self, reach: i32, at: Point) -> Vec<u32> {
+        let near = self.enemies_at().into_iter();
+        let near = near.filter(|(_, enemy)| enemy.within(reach, at));
+        let near: Vec<u32> = near.map(|(id, _)| id).collect();
+        for &id in &near {
+            self.show_enemy(id);
+        }
+        near
+    }
+
+    /// Asks only about those on show, so that the answer gives no hidden one away.
+    pub(crate) fn sees_enemy_within(&self, reach: i32, at: Point) -> bool {
+        let shown = self.enemies_with(|enemy| enemy.sight == Sight::Shown);
+        let mut near = shown.into_iter().map(|id| self.enemy_there(id).0);
+        near.any(|enemy| enemy.within(reach, at))
     }
 
     /// Also at the end of every step and order, because both can bring something to see from.
@@ -822,10 +857,11 @@ impl Sim {
         let damage = most.min(enemy.health);
         let health = enemy.health - damage;
         self.enemy_mut(id).health = health;
-        let (crew, zone, building) = match by {
-            By::Crew(crew) => (Some(crew), None, None),
-            By::Slag(zone) => (None, Some(zone), None),
-            By::Gun(building) => (None, None, Some(building)),
+        let (crew, zone, building, mine) = match by {
+            By::Crew(crew) => (Some(crew), None, None, None),
+            By::Slag(zone) => (None, Some(zone), None, None),
+            By::Gun(building) => (None, None, Some(building), None),
+            By::Mine(mine) => (None, None, None, Some(mine)),
         };
         if shown {
             self.tell_of_wave(WaveEvent::EnemyHurt {
@@ -833,6 +869,7 @@ impl Sim {
                 crew,
                 zone,
                 building,
+                mine,
                 x,
                 y,
                 damage,
@@ -855,6 +892,7 @@ impl Sim {
                 crew,
                 zone,
                 building,
+                mine,
                 x,
                 y,
             });

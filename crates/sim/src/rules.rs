@@ -24,6 +24,7 @@ use crate::hiring::HiringRules;
 use crate::lengths::LengthRules;
 use crate::loss::LossRules;
 use crate::machines::MachineRules;
+use crate::mines::MineRules;
 use crate::opponents::HiveRules;
 use crate::pad::PadRules;
 use crate::people::PeopleRules;
@@ -105,6 +106,8 @@ pub struct Rules {
     pub hiring: Option<HiringRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lengths: Option<LengthRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mines: Option<MineRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -113,7 +116,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 32] = [
+    pub const FILES: [&str; 33] = [
         "phases",
         "falls",
         "pad",
@@ -146,6 +149,7 @@ impl Rules {
         "blueprints",
         "hiring",
         "lengths",
+        "mines",
     ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
@@ -185,6 +189,7 @@ impl Rules {
             blueprints: from_file("blueprints", &read)?,
             hiring: from_file("hiring", &read)?,
             lengths: from_file("lengths", &read)?,
+            mines: from_file("mines", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -269,6 +274,12 @@ impl Rules {
                 self.waves.as_ref().map_or(Ok(()), WaveRules::check),
             ),
             ("guns", self.check_guns()),
+            (
+                "mines",
+                (self.mines.as_ref()).map_or(Ok(()), |all| {
+                    all.check(self.waves.as_ref(), self.chains.as_ref())
+                }),
+            ),
             (
                 "blueprints",
                 (self.blueprints.as_ref()).map_or(Ok(()), BlueprintRules::check),

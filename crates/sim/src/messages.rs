@@ -16,6 +16,7 @@ use crate::hiring::{Food, HiringEvent, HiringOrder, HiringView};
 use crate::lengths::RunLength;
 use crate::loss::{LossEvent, LossOrder, MemorialView};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
+use crate::mines::{MineEvent, MineOrder, MinesView};
 use crate::opponents::{HiveEvent, HiveOrder, HiveView};
 use crate::people::{PeopleEvent, PersonView};
 use crate::power::{PowerEvent, PowerView};
@@ -110,6 +111,8 @@ pub enum Order {
     Loss(LossOrder),
     #[serde(untagged)]
     Hiring(HiringOrder),
+    #[serde(untagged)]
+    Mines(MineOrder),
 }
 
 /// One thing that happened, for the game to show or play a sound for.
@@ -340,6 +343,8 @@ pub enum EventKind {
     Hiring(HiringEvent),
     #[serde(untagged)]
     Rough(RoughEvent),
+    #[serde(untagged)]
+    Mines(MineEvent),
 }
 
 /// Why a shield did not save something.
@@ -408,6 +413,14 @@ pub enum FinishedReason {
     Built,
     /// A landing zone ahead came to light after the crew set off. The same order again goes on.
     SlagAhead,
+    MineLaid,
+    MineDugUp,
+    /// The mine it was to dig up went off, or another crew has it.
+    MineGone,
+    /// The goods for a mine went elsewhere before the crew was done.
+    NoGoods,
+    /// An enemy came so near that a mine would go off under the crew's hands.
+    EnemyNear,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -493,6 +506,16 @@ pub enum RefusedReason {
     /// The memorial has no place yet.
     NotPlaced,
     AlreadyBuilt,
+    /// No wave that the player knows of is coming or here.
+    NoWaveAnnounced,
+    /// No wave that the player knows of comes by here.
+    NotOnTheWay,
+    TooCloseToPad,
+    /// As many lie ready, or are being buried, as there can be.
+    TooManyMines,
+    EnemyNear,
+    NotEnoughGoods,
+    NoSuchMine,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -533,6 +556,8 @@ pub enum TaskKind {
     FetchCharge,
     BuildMemorial,
     Deliver,
+    LayMine,
+    DigUpMine,
 }
 
 /// How long this calm is, and why.
@@ -639,6 +664,9 @@ pub struct Snapshot {
     /// `None` while hiring is off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hiring: Option<HiringView>,
+    /// `None` while mines are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mines: Option<MinesView>,
 }
 
 /// Harm done by slag of size 1. Size 2 does twice as much, and so on.

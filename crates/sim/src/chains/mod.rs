@@ -747,6 +747,17 @@ impl Sim {
             .flow_of(from)
             .is_some_and(|flow| chains.flows.take(flow, good, count).is_ok())
     }
+
+    /// Puts goods in the pad's store, and returns how many it had room for.
+    pub(crate) fn bring_goods(&mut self, goods: &str, count: u32) -> u32 {
+        let (Some(rules), Some(chains)) = (&self.rules.chains, &mut self.chains) else {
+            return 0;
+        };
+        let (pad, good) = (chains.pad, rules.good(goods));
+        let mut counts = (1..=count).rev();
+        let fits = counts.find(|&count| chains.flows.put(pad, good, count).is_ok());
+        fits.unwrap_or(0)
+    }
 }
 
 /// The snapshot and saves.

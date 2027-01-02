@@ -98,6 +98,11 @@ pub(crate) enum Task {
     CarryGun {
         building: u32,
     },
+    /// Where it goes is the crew's target.
+    LayMine,
+    DigUpMine {
+        mine: u32,
+    },
 }
 
 /// The position is worked out from where the crew set off, so rounding never adds up.
@@ -215,6 +220,8 @@ impl Task {
             Self::FetchCharge { .. } => TaskKind::FetchCharge,
             Self::BuildMemorial { .. } => TaskKind::BuildMemorial,
             Self::Deliver { .. } => TaskKind::Deliver,
+            Self::LayMine => TaskKind::LayMine,
+            Self::DigUpMine { .. } => TaskKind::DigUpMine,
         }
     }
 }
@@ -469,6 +476,8 @@ impl Sim {
                     self.work_on_gun(index, task);
                 }
                 Task::BuildMemorial { memorial } => self.build_memorial(index, memorial),
+                Task::LayMine => self.lay_mine(index, second),
+                Task::DigUpMine { mine } => self.dig_up_mine(index, mine, second),
             }
         }
     }
@@ -861,6 +870,8 @@ impl Sim {
                 Task::FetchCharge { building } => {
                     self.place_of_charges(building) == Ok(crew.target)
                 }
+                Task::LayMine => self.rules.mines.is_some(),
+                Task::DigUpMine { mine } => self.has_mine_at(mine, crew.target),
                 Task::Deliver { then } => {
                     crew.arrived_on_step.is_none()
                         && crew.target == self.pad.at

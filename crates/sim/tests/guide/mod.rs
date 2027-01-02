@@ -46,6 +46,8 @@ pub struct Guide {
     pub load: String,
     /// The part of the snapshot that is there only while hiring is on.
     pub hiring: String,
+    /// The same for mines, once one lies ready.
+    pub mines: String,
 }
 
 pub fn to_text(message: &impl Serialize) -> String {
@@ -186,6 +188,12 @@ pub fn guide() -> Guide {
                     && guide.charges.is_empty()
                 {
                     guide.charges = to_text(&charges);
+                }
+                if let Some(mines) = sim.snapshot().mines
+                    && !mines.laid.is_empty()
+                    && guide.mines.is_empty()
+                {
+                    guide.mines = to_text(&mines);
                 }
                 let crews = sim.snapshot().crews;
                 let mut loads = crews.iter().filter_map(|crew| crew.load.as_ref());
