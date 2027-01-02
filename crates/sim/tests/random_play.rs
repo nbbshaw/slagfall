@@ -52,7 +52,7 @@ const RUNS_WITH_STORES: u64 = 12;
 /// The same for fighters, always with waves.
 const RUNS_WITH_FIGHTERS: u64 = 8;
 /// The same for trainings, always with zones that start out rough.
-const RUNS_WITH_TRAININGS: u64 = 8;
+const RUNS_WITH_TRAININGS: u64 = 12;
 /// The same with lasting upgrades, and a pad weak enough that Grace period is used.
 const RUNS_WITH_LASTING: u64 = 8;
 /// The same for menders, with belts, guns and walls for them.
@@ -286,20 +286,30 @@ impl Random {
                 HiveOrder::BreakNest { crew, nest }
             }),
             _ if now.trainings.is_some() && self.one_in(8) => {
-                let training = if self.one_in(2) {
-                    Training::Rally
+                let card = now.trainings.iter().flat_map(|all| &all.card);
+                let card: Vec<Training> = card.copied().collect();
+                let all = if card.is_empty() || self.one_in(4) {
+                    &Training::ALL[..]
                 } else {
-                    Training::EvacuationDrill
+                    &card
                 };
+                let training = all[self.between(0, all.len() as i32 - 1) as usize];
                 let pay = if self.one_in(3) {
                     Pay::Goods
                 } else {
                     Pay::Metal
                 };
-                Order::Trainings(if self.one_in(2) {
-                    TrainingOrder::Train { training, pay }
-                } else {
-                    TrainingOrder::Rally
+                Order::Trainings(match self.between(0, 4) {
+                    0..=2 => TrainingOrder::Train { training, pay },
+                    3 => TrainingOrder::Rally,
+                    _ => TrainingOrder::SchoolCrew {
+                        crew,
+                        specialist: if self.one_in(2) {
+                            Specialist::Gatherer
+                        } else {
+                            Specialist::Builder
+                        },
+                    },
                 })
             }
             _ if now.trucks.is_some() && self.one_in(5) => {
@@ -876,6 +886,7 @@ struct Reached {
     menders_down: u32,
     menders_saved: u32,
     menders_repaired: u32,
+    crews_schooled: u32,
 }
 
 /// The shipped ones, switched on, with a stake that random orders can pay. They hardly ever
@@ -2648,6 +2659,7 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 TrainingEvent::Trained { .. } => reached.trained += 1,
                 TrainingEvent::CrewsRested => reached.rallies_over += 1,
                 TrainingEvent::CrewEvacuated { .. } => reached.crews_evacuated += 1,
+                TrainingEvent::CrewSchooled { .. } => reached.crews_schooled += 1,
                 _ => {}
             },
             EventKind::Stores(ref event) => match event {
@@ -3192,7 +3204,8 @@ fn random_orders_never_break_a_run() {
             && reached.menders_sheltered > 0
             && reached.menders_down > 0
             && reached.menders_saved > 0
-            && reached.menders_repaired > 0,
+            && reached.menders_repaired > 0
+            && reached.crews_schooled > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }

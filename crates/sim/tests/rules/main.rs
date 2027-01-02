@@ -21,6 +21,7 @@ mod enemy_kinds;
 mod falls;
 mod fetching;
 mod fighters;
+mod foreman_school;
 mod guns;
 mod handover;
 mod hiring;

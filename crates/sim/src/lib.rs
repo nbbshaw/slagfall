@@ -140,8 +140,8 @@ pub use stores::{
     ExplosionRules, LostGoods, StoreEvent, StoreKind, StoreKindView, StoreRules, StoreView,
 };
 pub use trainings::{
-    DrillRules, GoodsPrice, Pay, RallyRules, RallyView, Training, TrainingEvent, TrainingOrder,
-    TrainingRules, TrainingsView,
+    DrillRules, GoodsPrice, Pay, RallyRules, RallyView, SchoolView, Training, TrainingEvent,
+    TrainingOrder, TrainingRules, TrainingsView,
 };
 pub use trucks::{TruckEvent, TruckOrder, TruckRules, TruckView, TrucksView};
 pub use upgrades::{

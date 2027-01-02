@@ -270,6 +270,8 @@ static func sound_for(event: Dictionary) -> String:
 			return "power_back"
 		"rally_over":
 			return "power_short"
+		"crew_schooled":
+			return "upgrade_fitted"
 		"crew_evacuated":
 			return "crew_ordered"  # The crew answers as if it had been sent.
 		"store_exploded":

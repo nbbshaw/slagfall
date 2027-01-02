@@ -571,6 +571,10 @@ pub enum RefusedReason {
     AllCrewsDown,
     /// A rally is for the warning, the fall and the salvage.
     NoRallyInCalm,
+    /// Only one crew a run goes to foreman school.
+    AlreadySchooled,
+    /// That is for the crews that a run starts with.
+    NotFromStart,
     NotEnoughGoods,
     NoSuchMender,
     /// Those on order and those that are down count too.
@@ -830,7 +834,7 @@ pub struct CrewView {
     /// The next calm has nothing for it, as things are now. Only for a crew that was hired.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub food_runs_out: Option<bool>,
-    /// Only for a crew that came with a level.
+    /// Only for a crew that came with a level or went to foreman school.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub specialist: Option<Specialist>,
 }
