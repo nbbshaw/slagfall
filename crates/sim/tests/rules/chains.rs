@@ -78,7 +78,7 @@ pub(super) fn repair(crew: u32, belt: u32) -> Order {
     Order::Chains(ChainOrder::RepairBelt { crew, belt })
 }
 
-fn remove(belt: u32) -> Order {
+pub(super) fn remove(belt: u32) -> Order {
     Order::Chains(ChainOrder::RemoveBelt { belt })
 }
 
@@ -384,7 +384,7 @@ fn a_direct_hit_cuts_a_belt_until_a_crew_mends_it() {
     ));
 }
 
-fn chain_events_of(events: Vec<EventKind>) -> Vec<ChainEvent> {
+pub(super) fn chain_events_of(events: Vec<EventKind>) -> Vec<ChainEvent> {
     let only = |event| match event {
         EventKind::Chains(event) => Some(event),
         _ => None,

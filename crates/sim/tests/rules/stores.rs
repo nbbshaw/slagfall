@@ -10,9 +10,9 @@ use slagfall_sim::{
     QuestionOrder, QuestionRules, ShieldStart, StoreEvent, StoreRules, WaveEvent,
 };
 
-const STORE: &str = "storehouse";
+pub(super) const STORE: &str = "storehouse";
 /// Out by the slag, 12 tiles from the pad.
-const FAR: (i32, i32) = (44 * 256, 37 * 256);
+pub(super) const FAR: (i32, i32) = (44 * 256, 37 * 256);
 
 /// The shipped storehouse, but cheap, and full at 10 powder.
 pub(super) fn with_stores(mut rules: Rules) -> Rules {
@@ -28,14 +28,14 @@ pub(super) fn store_rules(rules: &mut Rules) -> &mut StoreRules {
     rules.stores.as_mut().unwrap()
 }
 
-fn with_charges(mut rules: Rules) -> Rules {
+pub(super) fn with_charges(mut rules: Rules) -> Rules {
     let charges = content("charges").replace("\"on\": false,", "");
     rules.charges = Some(serde_json::from_str(&charges).unwrap());
     rules.crews.shelter_after_work = false;
     rules
 }
 
-fn accept(sim: &mut Sim, order: Order) {
+pub(super) fn accept(sim: &mut Sim, order: Order) {
     let events = give(sim, order);
     let is_refused = matches!(events[0], EventKind::OrderRefused { .. });
     assert!(!is_refused, "{events:?}");
@@ -69,7 +69,7 @@ fn remove(building: u32) -> Order {
     Order::Buildings(BuildingOrder::RemoveBuilding { building })
 }
 
-fn fetch(crew: u32, building: u32) -> Order {
+pub(super) fn fetch(crew: u32, building: u32) -> Order {
     let building = Some(building);
     Order::Charges(ChargeOrder::FetchCharge { crew, building })
 }
@@ -85,7 +85,7 @@ fn at_pad(sim: &Sim) -> u32 {
     chains(sim).pad[0].count
 }
 
-fn told(events: &[Event]) -> Vec<StoreEvent> {
+pub(super) fn told(events: &[Event]) -> Vec<StoreEvent> {
     let only = events.iter().filter_map(|event| match &event.kind {
         EventKind::Stores(said) => Some(said.clone()),
         _ => None,
@@ -104,7 +104,7 @@ fn loads(events: &[Event]) -> Vec<u32> {
 
 /// Until slag breaks the storehouse, which is the weakest there is. Blasts reach everything, and
 /// no shield is in the way.
-fn slag_breaks(mut rules: Rules, before: impl Fn(&mut Sim)) -> (Sim, Vec<Event>) {
+pub(super) fn slag_breaks(mut rules: Rules, before: impl Fn(&mut Sim)) -> (Sim, Vec<Event>) {
     rules.falls = rules_with_small_slag(1).falls;
     rules.falls.near_pad_percent = 0;
     store_rules(&mut rules).kinds[0].building.health = 1;

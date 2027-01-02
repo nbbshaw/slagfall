@@ -44,6 +44,7 @@ mod scrap;
 mod settled;
 mod shapes;
 mod shields;
+mod splits;
 mod stages;
 mod stores;
 mod trucks;

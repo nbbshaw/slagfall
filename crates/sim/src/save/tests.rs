@@ -568,6 +568,74 @@ fn a_drill_off_the_map_is_refused() {
     }
 }
 
+/// Each change makes a good save say something about splits that no run can.
+#[test]
+fn impossible_splits_are_refused() {
+    let replay = recordings().find(|r| r.rules.splits.is_some()).unwrap();
+    let mut good = None;
+    replay
+        .watch(|sim, _| {
+            let belts = sim.snapshot().chains.map_or(0, |all| all.belts.len());
+            // Once both are finished, so that a cut is the only thing that stops one.
+            if belts == 2 && sim.step() == 300 {
+                good = Some(body(sim));
+            }
+        })
+        .unwrap();
+    let good = good.expect("the recording splits a belt");
+    let why = |change: &dyn Fn(&mut Value)| {
+        let mut save = good.clone();
+        change(&mut save);
+        match load(&with_header(&save.to_string(), BUILD)) {
+            Ok(_) => String::new(),
+            Err(LoadError::Damaged(why)) => why,
+            Err(other) => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(why(&|_| {}), "");
+    let split = good["chains"]["state"]["belts"][1]["split"].clone();
+    assert_eq!(split["belt"], 1);
+    let place = split["place"].as_u64().unwrap();
+    let wrong = "the save makes no sense: where a belt splits";
+    for (belt, place) in [
+        (9, place),
+        (1, 0),
+        (1, place + 1),
+        (1, u64::from(u32::MAX)),
+        // It leaves itself.
+        (2, 1),
+    ] {
+        let found = why(&|save| {
+            save["chains"]["state"]["belts"][1]["split"] =
+                serde_json::json!({"belt": belt, "place": place});
+        });
+        assert_eq!(found, wrong, "{belt} {place}");
+    }
+    // Each leaves the other.
+    let found = why(&|save| {
+        let tiles = save["chains"]["state"]["belts"][1]["line"]["tiles"].clone();
+        let belt = &mut save["chains"]["state"]["belts"][0];
+        let line = belt["line"]["tiles"].as_array_mut().unwrap();
+        line.splice(..place as usize, [tiles[1].clone()]);
+        belt["split"] = serde_json::json!({"belt": 2, "place": 1});
+        save["chains"]["state"]["belts"][1]["split"]["place"] = 1.into();
+    });
+    assert_eq!(found, wrong);
+    // A cut before the split stops both.
+    let found = why(&|save| {
+        save["chains"]["state"]["belts"][0]["line"]["cuts"] = serde_json::json!([1]);
+        save["chains"]["state"]["flows"]["belts"][0]["cut"] = true.into();
+        save["chains"]["state"]["flows"]["belts"][0]["now"] = 0.into();
+        // The workshop that it fed has nothing to work with.
+        save["chains"]["state"]["flows"]["sites"][2]["work"]["now"] = 0.into();
+    });
+    assert_eq!(found, "the save makes no sense: which belts are open");
+    let found = why(&|save| {
+        save.as_object_mut().unwrap().remove("splits");
+    });
+    assert_eq!(found, "the save makes no sense: belts that split");
+}
+
 /// Something in the flows that is nowhere on the map could close a loop with a belt laid later.
 #[test]
 fn flows_with_more_in_them_than_the_map_are_refused() {
@@ -1599,6 +1667,8 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         // Most runs are over soon, so those with blueprints try them often.
         let pick = if sim.rules.blueprints.is_some() && random.below(3) == 0 {
             30
+        } else if sim.rules.splits.is_some() && random.below(3) == 0 {
+            50 + random.below(2)
         } else {
             random.below(50)
         };
@@ -1733,6 +1803,18 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             }),
             48 => Order::Mines(MineOrder::LayMine { crew, x, y }),
             49 => Order::Mines(MineOrder::DigUpMine { crew, mine: truck }),
+            51 => Order::Chains(ChainOrder::SetBeltFirst {
+                belt,
+                on: random.below(4) > 0,
+            }),
+            50 => Order::Chains(ChainOrder::SplitBelt {
+                belt,
+                x,
+                y,
+                to: (random.below(4) > 0).then_some(to),
+                bend_x: None,
+                bend_y: None,
+            }),
             37 => Order::Hive(HiveOrder::BreakNest { crew, nest: site }),
             38 => Order::Hive(HiveOrder::BreakPods { crew }),
             _ => Order::Gather { crew, pile },

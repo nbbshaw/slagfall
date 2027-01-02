@@ -19,6 +19,26 @@ pub enum ChainOrder {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         bend_y: Option<i32>,
     },
+    /// Lays a belt that leaves another one at its tile nearest to `x` and `y`, and takes the same
+    /// goods to another end.
+    SplitBelt {
+        belt: u32,
+        x: i32,
+        y: i32,
+        /// As in `LayBelt`, and so is the bend.
+        #[serde(deserialize_with = "Option::deserialize")]
+        to: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bend_x: Option<i32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bend_y: Option<i32>,
+    },
+    /// Whether this belt takes all it can before the other belts from the same building get any.
+    /// If none does, they share evenly.
+    SetBeltFirst {
+        belt: u32,
+        on: bool,
+    },
     RemoveBelt {
         belt: u32,
     },
@@ -70,6 +90,17 @@ pub enum ChainEvent {
         /// What the player got back.
         metal: u32,
     },
+    BeltFirstSet {
+        belt: u32,
+        on: bool,
+    },
+    /// One way of a split takes nothing, and its goods go the other way.
+    BeltPassedBy {
+        belt: u32,
+        x: i32,
+        y: i32,
+        why: SplitStop,
+    },
     DepositEmpty {
         building: u32,
         x: i32,
@@ -85,6 +116,9 @@ pub struct ChainsView {
     /// What the landing pad keeps.
     pub pad: Vec<StockView>,
     pub belts: Vec<BeltView>,
+    /// What a split costs on top of its belt. `None` while belts cannot split.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub split_metal: Option<u32>,
     /// Left out while storehouses are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stores: Option<Vec<StoreView>>,
@@ -157,6 +191,32 @@ pub struct BeltView {
     pub ready_at_step: u32,
     /// The metal that taking it up would give back now.
     pub refund: u32,
+    /// Where it leaves another belt. `None` if it starts at `from` itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub split: Option<SplitView>,
+    /// Whether it takes all it can before the other belts from `from`. Left out if not.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub first: bool,
+}
+
+/// The place where a belt leaves another one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct SplitView {
+    pub belt: u32,
+    pub x: i32,
+    pub y: i32,
+}
+
+/// Why a belt that shares goods with others takes none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SplitStop {
+    /// Here, or on the way that it shares.
+    Cut,
+    /// Its end is.
+    Full,
+    /// The building at its end is broken or not finished.
+    OutOfUse,
 }
 
 /// Where a belt would go, for a preview under the player's finger.

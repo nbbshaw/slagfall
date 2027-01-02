@@ -13,7 +13,7 @@ use crate::beacon::BeaconRules;
 use crate::blueprints::BlueprintRules;
 use crate::buildings::BuildingRules;
 use crate::carry::CarryRules;
-use crate::chains::ChainRules;
+use crate::chains::{ChainRules, SplitRules};
 use crate::charges::ChargeRules;
 use crate::clock::PhaseRules;
 use crate::crews::CrewRules;
@@ -124,6 +124,8 @@ pub struct Rules {
     /// Needs buildings, waves and chains.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mortars: Option<MortarRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub splits: Option<SplitRules>,
     /// Kinds of enemies besides the marcher. Needs waves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enemies: Option<EnemyKindsRules>,
@@ -144,7 +146,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 41] = [
+    pub const FILES: [&str; 42] = [
         "phases",
         "falls",
         "pad",
@@ -181,6 +183,7 @@ impl Rules {
         "stores",
         "fighters",
         "mortars",
+        "splits",
         "enemies",
         "lasting",
         "masts",
@@ -229,6 +232,7 @@ impl Rules {
             stores: from_file("stores", &read)?,
             fighters: from_file("fighters", &read)?,
             mortars: from_file("mortars", &read)?,
+            splits: from_file("splits", &read)?,
             enemies: from_file("enemies", &read)?,
             lasting: from_file("lasting", &read)?,
             masts: from_file("masts", &read)?,
@@ -340,6 +344,10 @@ impl Rules {
                 self.levels.as_ref().map_or(Ok(()), LevelRules::check),
             ),
             ("fighters", self.check_fighters()),
+            (
+                "splits",
+                (self.splits.as_ref()).map_or(Ok(()), |all| all.check(self.chains.is_some())),
+            ),
             (
                 "lasting",
                 self.lasting.as_ref().map_or(Ok(()), LastingRules::check),

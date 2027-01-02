@@ -166,7 +166,7 @@ type Edit = fn(&mut Value);
 #[test]
 fn chains_that_make_no_sense_are_refused() {
     let good = body(&settled());
-    let edits: [(&str, Edit); 11] = [
+    let edits: [(&str, Edit); 12] = [
         ("what is left in the ground", |chains| {
             chains["left"].as_array_mut().unwrap().clear();
         }),
@@ -183,7 +183,7 @@ fn chains_that_make_no_sense_are_refused() {
             chains["belts"][0]["ready_on_step"] = json!(u32::MAX);
         }),
         // Its flow says otherwise.
-        ("a belt", |chains| {
+        ("which belts are open", |chains| {
             chains["belts"][0]["line"]["cuts"] = json!([1]);
         }),
         ("a belt", |chains| {
@@ -201,6 +201,9 @@ fn chains_that_make_no_sense_are_refused() {
             for site in &mut chains["flows"]["sites"].as_array_mut().unwrap()[1..] {
                 site["work"]["now"] = json!(0);
             }
+        }),
+        ("belts that split", |chains| {
+            chains["flows"]["ends_once"] = json!(true);
         }),
         ("the number of belts", |chains| {
             chains["last_belt"] = json!(u32::MAX);

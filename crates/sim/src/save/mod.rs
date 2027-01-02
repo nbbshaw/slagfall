@@ -313,6 +313,9 @@ impl Sim {
         if let Some(state) = charges {
             write(&mut out, "charges", charges::VERSION, &rules.charges, state);
         }
+        if let Some(rules) = &rules.splits {
+            write(&mut out, "splits", chains::SPLITS_VERSION, rules, &());
+        }
         if let Some(rules) = &rules.blueprints {
             write(&mut out, "blueprints", blueprints::VERSION, rules, &());
         }
@@ -414,6 +417,8 @@ impl Sim {
             .map(|(rules, ())| rules);
         let (wave_rules, waves) = read_if_there(&mut saved, "waves", waves::VERSION)?.unzip();
         let (gun_rules, guns) = read_if_there(&mut saved, "guns", guns::VERSION)?.unzip();
+        let (split_rules, _) =
+            read_if_there::<_, ()>(&mut saved, "splits", chains::SPLITS_VERSION)?.unzip();
         let (mast_rules, masts) = read_if_there(&mut saved, "masts", masts::VERSION)?.unzip();
         let (mine_rules, mines) = read_if_there(&mut saved, "mines", mines::VERSION)?.unzip();
         let (blueprint_rules, _) =
@@ -475,6 +480,7 @@ impl Sim {
                 stores: store_rules,
                 fighters: fighter_rules,
                 mortars: mortar_rules,
+                splits: split_rules,
                 enemies: kinds,
                 lasting: lasting_rules,
                 masts: mast_rules,
@@ -691,6 +697,7 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "stores" => stores::VERSION,
         "fighters" => fighters::VERSION,
         "mortars" => mortars::VERSION,
+        "splits" => chains::SPLITS_VERSION,
         "enemies" => waves::KINDS_VERSION,
         "lasting" => lasting::VERSION,
         "menders" => menders::VERSION,
